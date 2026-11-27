@@ -73,6 +73,21 @@ HTML)
                     });
                 }
             }
+
+            // Self-healing schema check: ensures required 'type' column exists in customer_addresses table
+            if (\Illuminate\Support\Facades\Schema::hasTable('customer_addresses')) {
+                if (!\Illuminate\Support\Facades\Schema::hasColumn('customer_addresses', 'type')) {
+                    \Illuminate\Support\Facades\Schema::table('customer_addresses', function (\Illuminate\Database\Schema\Blueprint $table) {
+                        $table->string('type')->default('transport')->nullable()->after('identityname');
+                    });
+                    try {
+                        \Illuminate\Support\Facades\DB::table('customer_addresses')
+                            ->whereNull('type')
+                            ->orWhere('type', '')
+                            ->update(['type' => 'transport']);
+                    } catch (\Throwable $e) {}
+                }
+            }
         } catch (\Throwable $e) {
             // Silently suppress if DB is unreachable during early artisan or composer lifecycle
         }

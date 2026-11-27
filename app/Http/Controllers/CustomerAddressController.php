@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\CustomerAddress;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\DB;
 
 class CustomerAddressController extends Controller
 {
@@ -14,8 +16,23 @@ class CustomerAddressController extends Controller
      */
     public function index(Request $request)
     {
-                $rmn = CustomerAddress::where('customer_id',$request["customer_id"])->get();
-             return response()->json(["status"=>true,"code"=>100,"msg"=>"Successfully Show","data"=>$rmn]);
+        $customerId = $request->input('customer_id');
+        $rmn = CustomerAddress::where('customer_id', $customerId)->get();
+
+        // Ensure every address has a valid type (fallback to 'transport' if null/empty)
+        $rmn->transform(function ($item) {
+            if (empty($item->type)) {
+                $item->type = 'transport';
+            }
+            return $item;
+        });
+
+        return response()->json([
+            "status" => true,
+            "code" => 100,
+            "msg" => "Successfully Show",
+            "data" => $rmn
+        ]);
     }
 
     /**
@@ -36,46 +53,78 @@ class CustomerAddressController extends Controller
      */
     public function store(Request $request)
     {
-        $memberid =  $request['customer_id'];
-        $name =  $request['name'];
-        $landmark1 =  $request['landmark1'];
-        $landmark2 =  $request['landmark2'];
-        $city =  $request['city'];
-        $state =  $request['state'];
-        $country =  $request['country'];
-        $pincode =  $request['pincode'];
-        $phoneno =  $request['phoneno'];
-        $location =  $request['location'];
-        $identityname =  $request['identityname'];
-        $type =  $request['type'];
-        $data = array(
-                "customer_id"=>$memberid,
-                "name"=>$name,
-                "landmark1"=>$landmark1,
-                "landmark2"=>$landmark2,
-                "city"=>$city,
-                "state"=>$state,
-                "country"=>$country,
-                "pincode"=>$pincode,
-                "phoneno"=>$phoneno,
-                "location"=>$location,
-                "identityname"=>$identityname,
-                "type"=>$type
-            );
+        // Auto-heal schema if 'type' column is missing from database
+        try {
+            if (Schema::hasTable('customer_addresses') && !Schema::hasColumn('customer_addresses', 'type')) {
+                Schema::table('customer_addresses', function (\Illuminate\Database\Schema\Blueprint $table) {
+                    $table->string('type')->default('transport')->nullable()->after('identityname');
+                });
+            }
+        } catch (\Throwable $e) {}
+
+        $memberid = $request->input('customer_id');
+        $name = $request->input('name');
+        $landmark1 = $request->input('landmark1') ?: $request->input('address');
+        $landmark2 = $request->input('landmark2') ?: $request->input('landmark');
+        $city = $request->input('city');
+        $state = $request->input('state');
+        $country = $request->input('country') ?: 'India';
+        $pincode = $request->input('pincode');
+        $phoneno = $request->input('phoneno');
+        $location = $request->input('location') ?: 'NA';
+        $identityname = $request->input('identityname');
+        $type = $request->input('type') ?: 'transport';
+
+        $data = [
+            "customer_id" => $memberid,
+            "name" => $name,
+            "landmark1" => $landmark1,
+            "landmark2" => $landmark2,
+            "city" => $city,
+            "state" => $state,
+            "country" => $country,
+            "pincode" => $pincode,
+            "phoneno" => $phoneno,
+            "location" => $location,
+            "identityname" => $identityname,
+        ];
+
+        if (Schema::hasColumn('customer_addresses', 'type')) {
+            $data["type"] = $type;
+        }
+
         $insrt = CustomerAddress::insertGetId($data);
-        $dataw = CustomerAddress::where("id",$insrt)->first();
-        return response()->json(["status"=>true,"code"=>100,"msg"=>"Successfully Added","data"=>$dataw]);
+        $dataw = CustomerAddress::where("id", $insrt)->first();
+        if ($dataw && empty($dataw->type)) {
+            $dataw->type = $type;
+        }
+
+        return response()->json([
+            "status" => true,
+            "code" => 100,
+            "msg" => "Successfully Added",
+            "data" => $dataw
+        ]);
     }
 
     /**
      * Display the specified resource.
      *
-     * @param  \App\Models\CustomerAddress  $customerAddress
+     * @param  mixed  $id
      * @return \Illuminate\Http\Response
      */
-    public function show(CustomerAddress $id)
+    public function show($id)
     {
-             return response()->json(["status"=>true,"code"=>100,"msg"=>"Successfully Show","data"=>$id]);
+        $address = CustomerAddress::find($id);
+        if ($address && empty($address->type)) {
+            $address->type = 'transport';
+        }
+        return response()->json([
+            "status" => true,
+            "code" => 100,
+            "msg" => "Successfully Show",
+            "data" => $address
+        ]);
     }
 
     /**
@@ -93,48 +142,78 @@ class CustomerAddressController extends Controller
      * Update the specified resource in storage.
      *
      * @param  \Illuminate\Http\Request  $request
-     * @param  \App\Models\CustomerAddress  $customerAddress
+     * @param  mixed  $id
      * @return \Illuminate\Http\Response
      */
     public function update(Request $request, $id)
     {
-         $memberid =  $request['customer_id'];
-        $name =  $request['name'];
-        $landmark1 =  $request['landmark1'];
-        $landmark2 =  $request['landmark2'];
-        $city =  $request['city'];
-        $state =  $request['state'];
-        $country =  $request['country'];
-        $pincode =  $request['pincode'];
-        $phoneno =  $request['phoneno'];
-        $location =  $request['location'];
-        $identityname =  $request['identityname'];
-        $data = array(
-                "customer_id"=>$memberid,
-                "name"=>$name,
-                "landmark1"=>$landmark1,
-                "landmark2"=>$landmark2,
-                "city"=>$city,
-                "state"=>$state,
-                "country"=>$country,
-                "pincode"=>$pincode,
-                "phoneno"=>$phoneno,
-                "location"=>$location,
-                "identityname"=>$identityname,
-            );
-        $insrt = CustomerAddress::where("id",$id)->update($data);
-        return response()->json(["status"=>true,"code"=>100,"msg"=>"Successfully Updated","data"=>$data]);
+        // Auto-heal schema if 'type' column is missing from database
+        try {
+            if (Schema::hasTable('customer_addresses') && !Schema::hasColumn('customer_addresses', 'type')) {
+                Schema::table('customer_addresses', function (\Illuminate\Database\Schema\Blueprint $table) {
+                    $table->string('type')->default('transport')->nullable()->after('identityname');
+                });
+            }
+        } catch (\Throwable $e) {}
+
+        $memberid = $request->input('customer_id');
+        $name = $request->input('name');
+        $landmark1 = $request->input('landmark1') ?: $request->input('address');
+        $landmark2 = $request->input('landmark2') ?: $request->input('landmark');
+        $city = $request->input('city');
+        $state = $request->input('state');
+        $country = $request->input('country') ?: 'India';
+        $pincode = $request->input('pincode');
+        $phoneno = $request->input('phoneno');
+        $location = $request->input('location') ?: 'NA';
+        $identityname = $request->input('identityname');
+        $type = $request->input('type');
+
+        $data = [
+            "customer_id" => $memberid,
+            "name" => $name,
+            "landmark1" => $landmark1,
+            "landmark2" => $landmark2,
+            "city" => $city,
+            "state" => $state,
+            "country" => $country,
+            "pincode" => $pincode,
+            "phoneno" => $phoneno,
+            "location" => $location,
+            "identityname" => $identityname,
+        ];
+
+        if ($type && Schema::hasColumn('customer_addresses', 'type')) {
+            $data["type"] = $type;
+        }
+
+        CustomerAddress::where("id", $id)->update($data);
+        $updated = CustomerAddress::where("id", $id)->first();
+        if ($updated && empty($updated->type)) {
+            $updated->type = $type ?: 'transport';
+        }
+
+        return response()->json([
+            "status" => true,
+            "code" => 100,
+            "msg" => "Successfully Updated",
+            "data" => $updated ?: $data
+        ]);
     }
 
     /**
      * Remove the specified resource from storage.
      *
-     * @param  \App\Models\CustomerAddress  $customerAddress
+     * @param  mixed  $id
      * @return \Illuminate\Http\Response
      */
-    public function destroy(CustomerAddress $id)
+    public function destroy($id)
     {
-         $id->delete();
-         return response()->json(["status"=>true,"code"=>100,"msg"=>"Successfully Deleted"]);
+        CustomerAddress::where("id", $id)->delete();
+        return response()->json([
+            "status" => true,
+            "code" => 100,
+            "msg" => "Successfully Deleted"
+        ]);
     }
 }

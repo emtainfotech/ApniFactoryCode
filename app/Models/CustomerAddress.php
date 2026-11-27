@@ -21,7 +21,8 @@ class CustomerAddress extends Model
         'pincode',
         'phoneno',
         'location',
-        'identityname'
+        'identityname',
+        'type'
     ];
     
     public function customer(){
