@@ -76,7 +76,10 @@ class ProductController extends Controller
         }
 
         // Auto-run pending migrations if column has not been added on live database yet
-        if (!\Illuminate\Support\Facades\Schema::hasColumn('products', 'has_gst_included') || !\Illuminate\Support\Facades\Schema::hasColumn('products', 'shade_groups')) {
+        if (!\Illuminate\Support\Facades\Schema::hasColumn('products', 'home_image') ||
+            !\Illuminate\Support\Facades\Schema::hasColumn('products', 'show_on_home') ||
+            !\Illuminate\Support\Facades\Schema::hasColumn('products', 'has_gst_included') ||
+            !\Illuminate\Support\Facades\Schema::hasColumn('products', 'shade_groups')) {
             try {
                 \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
             } catch (\Throwable $e) {
@@ -139,7 +142,21 @@ class ProductController extends Controller
             $pary['shade_groups'] = json_encode($parsedGroups);
         }
 
-        $pid = Product::insertGetId($pary);
+        try {
+            $pid = Product::insertGetId($pary);
+        } catch (\Illuminate\Database\QueryException $e) {
+            if ($e->getCode() == '42S22' || str_contains($e->getMessage(), 'Unknown column')) {
+                // If any optional column is missing, strip it and retry safely
+                foreach (['home_image', 'show_on_home', 'has_gst_included', 'submitted_at', 'shade_groups'] as $col) {
+                    if (str_contains($e->getMessage(), $col)) {
+                        unset($pary[$col]);
+                    }
+                }
+                $pid = Product::insertGetId($pary);
+            } else {
+                throw $e;
+            }
+        }
         
         $pricingService = app(\App\Services\PaintPricingService::class);
         $commissionRate = $pricingService->getEffectiveCommissionRate(Auth::id(), null, $cid, null, $mid);
