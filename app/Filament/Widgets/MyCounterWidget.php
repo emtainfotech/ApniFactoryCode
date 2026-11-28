@@ -54,10 +54,26 @@ class MyCounterWidget extends BaseWidget
                     ->where('os1.status', '=', 'Order Processed')
                          ->on('os1.created_at', '=', 'os2.last_status_time');
                 });
+
+        $totalCreditNotes = DB::table('wallet')->where('credit', '>', 0)->count();
+        $totalCreditAmount = (float) DB::table('wallet')->where('credit', '>', 0)->sum('credit');
+
+        $pendingEligibleCreditOrders = DB::table('order_status as os')
+            ->join('transections as t', 'os.order_no', '=', 't.order_no')
+            ->join('order_tracks as ot', 'os.order_no', '=', 'ot.orderno')
+            ->join('orders as o', 'os.order_no', '=', 'o.orderno')
+            ->where('os.status', 'delivered')
+            ->where('t.status', 'success')
+            ->where('ot.status', '1')
+            ->whereNotExists(function ($query) {
+                $query->select(DB::raw(1))
+                      ->from('wallet')
+                      ->whereColumn('wallet.orderno', 'os.order_no');
+            })
+            ->count();
+
         return [
                 Card::make('Total App Customer', Customer::count())
-                // ->description('All orders in the system')
-                // ->descriptionIcon('heroicon-m-shopping-bag')
                 ->color('primary'),
                 Card::make('Total Web Sellers', User::count()),
                 Card::make('Total Category', Category::count()),
@@ -68,7 +84,15 @@ class MyCounterWidget extends BaseWidget
                 Card::make('Total order', Order::count()),
                 Card::make('Processing Orders', $processingord->count()),
                 Card::make('Pending Orders', $pendingord->count()),
-                Card::make('Total Revenue',number_format(Order::sum('grandtotal'), 2)),
+                Card::make('Total Revenue', '₹' . number_format(Order::sum('grandtotal'), 2)),
+                Card::make('Generated Credit Notes', $totalCreditNotes)
+                    ->description('₹' . number_format($totalCreditAmount, 2) . ' Total Credited')
+                    ->descriptionIcon('heroicon-s-receipt-refund')
+                    ->color('success'),
+                Card::make('Pending Credit Notes', $pendingEligibleCreditOrders)
+                    ->description($pendingEligibleCreditOrders > 0 ? "{$pendingEligibleCreditOrders} orders awaiting generation" : 'All delivered orders settled')
+                    ->descriptionIcon('heroicon-s-clock')
+                    ->color($pendingEligibleCreditOrders > 0 ? 'warning' : 'success'),
         ];
     }
 }

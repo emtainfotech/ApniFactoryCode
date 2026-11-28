@@ -159,6 +159,77 @@
             </div>
         </div>
 
+        @if(auth()->check() && auth()->user()->isAdmin())
+        @php
+            $dashCreditCount = \DB::table('wallet')->where('credit', '>', 0)->count();
+            $dashCreditSum = (float) \DB::table('wallet')->where('credit', '>', 0)->sum('credit');
+            $dashPendingEligible = \DB::table('order_status as os')
+                ->join('transections as t', 'os.order_no', '=', 't.order_no')
+                ->join('order_tracks as ot', 'os.order_no', '=', 'ot.orderno')
+                ->join('orders as o', 'os.order_no', '=', 'o.orderno')
+                ->where('os.status', 'delivered')
+                ->where('t.status', 'success')
+                ->where('ot.status', '1')
+                ->whereNotExists(function ($query) {
+                    $query->select(\DB::raw(1))
+                          ->from('wallet')
+                          ->whereColumn('wallet.orderno', 'os.order_no');
+                })
+                ->count();
+        @endphp
+        <!-- Admin Operations Row -->
+        <div class="row g-4 mb-5">
+            <div class="col-md-6 col-lg-4">
+                <div class="card border-0 shadow-sm stat-card h-100 border-start border-success border-4">
+                    <div class="card-body p-4">
+                        <div class="d-flex align-items-center justify-content-between mb-3">
+                            <div class="rounded-circle bg-success bg-opacity-10 d-inline-flex align-items-center justify-content-center" style="width: 52px; height: 52px;">
+                                <i class="fas fa-receipt text-success fs-4"></i>
+                            </div>
+                            <span class="badge bg-success bg-opacity-10 text-success fw-bold px-3 py-2 rounded-pill">
+                                ₹{{ number_format($dashCreditSum, 2) }}
+                            </span>
+                        </div>
+                        <h5 class="card-title fw-bold">Generate Credit Notes</h5>
+                        <p class="card-text text-muted small mb-3">
+                            {{ $dashCreditCount }} credit notes issued.
+                            @if($dashPendingEligible > 0)
+                                <span class="text-danger fw-bold"><i class="fas fa-exclamation-circle"></i> {{ $dashPendingEligible }} delivered order(s) awaiting settlement.</span>
+                            @else
+                                <span class="text-success"><i class="fas fa-check-circle"></i> All delivered orders settled.</span>
+                            @endif
+                        </p>
+                        <div class="d-flex gap-2">
+                            <a href="{{ route('admin.creditnotes.index') }}" class="btn btn-success btn-sm flex-fill">
+                                <i class="fas fa-bolt me-1"></i> Generate & View
+                            </a>
+                            <a href="{{ url('/admin/wallets') }}" class="btn btn-outline-secondary btn-sm" title="Filament Admin">
+                                <i class="fas fa-sliders-h"></i>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6 col-lg-4">
+                <div class="card border-0 shadow-sm stat-card h-100 border-start border-primary border-4">
+                    <div class="card-body p-4">
+                        <div class="d-flex align-items-center justify-content-between mb-3">
+                            <div class="rounded-circle bg-primary bg-opacity-10 d-inline-flex align-items-center justify-content-center" style="width: 52px; height: 52px;">
+                                <i class="fas fa-shield-halved text-primary fs-4"></i>
+                            </div>
+                            <span class="badge bg-primary bg-opacity-10 text-primary fw-bold px-3 py-2 rounded-pill">Admin Console</span>
+                        </div>
+                        <h5 class="card-title fw-bold">Filament Admin Panel</h5>
+                        <p class="card-text text-muted small mb-3">Manage products, categories, reviews, commission trees, and full database resources.</p>
+                        <a href="{{ url('/admin') }}" class="btn btn-primary btn-sm">
+                            <i class="fas fa-arrow-up-right-from-square me-1"></i> Open Admin Panel
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        @endif
+
         <!-- Getting Started Guide -->
         <div class="row">
             <div class="col-12">

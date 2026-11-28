@@ -478,6 +478,10 @@ Route::delete('/product/filter/{id}', [ProductController::class, 'destroyFilter'
         Route::post('/admin/integrations/reconciliation/scan',       [\App\Http\Controllers\AdminIntegrationSyncWebController::class, 'scanDiscrepancies'])->name('admin.integrations.reconciliation.scan');
         Route::post('/admin/integrations/reconciliation/{id}/resolve',[\App\Http\Controllers\AdminIntegrationSyncWebController::class, 'resolveReconciliation'])->name('admin.integrations.reconciliation.resolve')->whereNumber('id');
 
+        // --- Admin Credit Notes & Settlements ---
+        Route::get('/admin/creditnotes', [PageController::class, 'adminCreditNotesIndex'])->name('admin.creditnotes.index');
+        Route::post('/admin/creditnotes/generate', [PageController::class, 'adminGenerateCreditNotes'])->name('admin.creditnotes.generate');
+
 });
 
 // Customer Mobile App Simulator & Experience Preview

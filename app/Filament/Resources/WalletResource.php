@@ -24,8 +24,11 @@ class WalletResource extends Resource
 {
     protected static ?string $model = Wallet::class;
 
-    protected static ?string $navigationIcon = 'heroicon-o-collection';
-        public static function form(Form $form): Form
+    protected static ?string $navigationIcon = 'heroicon-o-receipt-refund';
+    protected static ?string $navigationLabel = 'Credit Notes & Wallets';
+    protected static ?string $navigationGroup = 'Financial Management';
+
+    public static function form(Form $form): Form
     {
         return $form
             ->schema([

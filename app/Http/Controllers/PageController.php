@@ -78,12 +78,83 @@ class PageController extends Controller
     }
        public function creditnotesofseller()
     {
-             $data['list']  = DB::table("wallet")->where("user_id",Auth::user()->id)->get();
-             $balance = DB::table("wallet")->where("user_id",Auth::user()->id)->orderby("id","desc")->first();
+             $userId = Auth::user()->id;
+             $query = DB::table("wallet");
+             if (!Auth::user()->isAdmin()) {
+                 $query->where("user_id", $userId);
+             }
+             $data['list'] = $query->where("credit", ">", 0)->orderBy('id', 'desc')->get();
+             $balance = DB::table("wallet")->where("user_id", $userId)->orderby("id","desc")->first();
              if(empty($balance)){$curblnce = 0;}else{$curblnce =$balance->balance;}
-                $data['title'] = 'Credit';
+                $data['title'] = 'Credit Notes';
                 $data['currentbalance'] = $curblnce;
+                $data['isAdmin'] = Auth::user()->isAdmin();
                 return view('seller.creditnotes',$data);
+    }
+
+    public function adminCreditNotesIndex(Request $request)
+    {
+        $query = DB::table('wallet')
+            ->leftJoin('users', 'wallet.user_id', '=', 'users.id')
+            ->leftJoin('companies', 'wallet.user_id', '=', 'companies.user_id')
+            ->select(
+                'wallet.*',
+                'users.name as seller_name',
+                'users.email as seller_email',
+                'companies.name as company_name'
+            )
+            ->where('wallet.credit', '>', 0)
+            ->orderBy('wallet.id', 'desc');
+
+        if ($request->filled('seller')) {
+            $sellerSearch = $request->input('seller');
+            $query->where(function($q) use ($sellerSearch) {
+                $q->where('users.name', 'like', "%{$sellerSearch}%")
+                  ->orWhere('companies.name', 'like', "%{$sellerSearch}%")
+                  ->orWhere('wallet.orderno', 'like', "%{$sellerSearch}%");
+            });
+        }
+
+        $list = $query->paginate(20)->withQueryString();
+
+        $totalCreditsCount = DB::table('wallet')->where('credit', '>', 0)->count();
+        $totalCreditedAmount = (float) DB::table('wallet')->where('credit', '>', 0)->sum('credit');
+        $totalCommissionDeducted = (float) DB::table('wallet')->where('credit', '>', 0)->sum('commission');
+
+        $pendingEligibleCount = DB::table('order_status as os')
+            ->join('transections as t', 'os.order_no', '=', 't.order_no')
+            ->join('order_tracks as ot', 'os.order_no', '=', 'ot.orderno')
+            ->join('orders as o', 'os.order_no', '=', 'o.orderno')
+            ->where('os.status', 'delivered')
+            ->where('t.status', 'success')
+            ->where('ot.status', '1')
+            ->whereNotExists(function ($q) {
+                $q->select(DB::raw(1))
+                  ->from('wallet')
+                  ->whereColumn('wallet.orderno', 'os.order_no');
+            })
+            ->count();
+
+        $data = [
+            'title' => 'Generated Credit Notes & Settlements',
+            'list' => $list,
+            'totalCreditsCount' => $totalCreditsCount,
+            'totalCreditedAmount' => $totalCreditedAmount,
+            'totalCommissionDeducted' => $totalCommissionDeducted,
+            'pendingEligibleCount' => $pendingEligibleCount,
+        ];
+
+        return view('admin.creditnotes', $data);
+    }
+
+    public function adminGenerateCreditNotes(Request $request)
+    {
+        $result = \App\Console\Commands\ProcessSellerCreditNote::processEligibleCreditNotes();
+        if (($result['count'] ?? 0) > 0) {
+            return redirect()->back()->with('success', $result['message']);
+        }
+
+        return redirect()->back()->with('info', $result['message']);
     }
      
       public function helppageofseller()

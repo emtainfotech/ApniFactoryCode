@@ -259,6 +259,12 @@
                 <div class="menu-title">Sync Reconciliation Diffs</div>
             </a>
         </li>
+        <li>
+            <a href="{{ route('admin.creditnotes.index') }}">
+                <div class="parent-icon"><i class="fa-solid fa-receipt text-success"></i></div>
+                <div class="menu-title">Generate Credit Notes</div>
+            </a>
+        </li>
         @endif
         
     </ul>
