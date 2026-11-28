@@ -1056,88 +1056,244 @@ class OrderController extends Controller
              }
          } catch (\Throwable $e) {}
         }
-if ($action == 'trackstatus') {
-    // 1. Capture and normalize form input properties
-    $statusInput = $request->input('status'); // Values will be 'Accept' or 'Reject'
-    $note = $request->input('anote', '');
-    $orderno = $order->orderno;
+        // =========================================================================
+        // ORDER WORKFLOW ACTIONS: Accept, Dispatch/Tracking, Update Tracking, Reject
+        // =========================================================================
+        $orderno = $order->orderno;
+        $buyer = $order->customer_id ? Customer::find($order->customer_id) : null;
+        $buyerMobile = $request->buyermobile ?: ($buyer?->mobile ?: '');
 
-    // 2. Set conditional variables based on user selection state
-    if ($statusInput == 'Accept') {
-        $st = '1';
-        $transname = $request->input('transname');
-        $transcontact = $request->input('transcontact');
-        $lrno = $request->input('lrno');
-        $invoiceno = $request->input('invoiceno');
-        
-        // Handle file updates only if new media is attached
-        $billty = $request->hasFile('builty_file') ? $request->file('builty_file')->store('tracking', 'public') : 'NA';
-        $invoice = $request->hasFile('invoice_file') ? $request->file('invoice_file')->store('tracking', 'public') : 'NA';
-    } else {
-        // Rejection Logic Configuration
-        $st = '0';
-        $transname = '';
-        $transcontact = '';
-        $lrno = '';
-        $invoiceno = '';
-        $billty = 'NA';
-        $invoice = 'NA';
-    }
-    // 3. Construct unified data tracking schema mapping
-    $arry = [
-        "order_id"     => $order->id,
-        "transname"    => $transname,
-        "text"         => $note, // Captures rejection note or buyer message seamlessly
-        "transcontact" => $transcontact,
-        "lrno"         => $lrno,
-        "invoiceno"    => $invoiceno,
-        "status"       => $st,
-        "orderno"      => $orderno,
-        "creditamnt"   => '0',
-        "billty"       => $billty,
-        "invoice"      => $invoice,
-    ];
+        // 1. REJECT ORDER ACTION
+        if ($action == 'reject_order' || ($action == 'trackstatus' && $request->input('status') == 'Reject')) {
+            $note = $request->input('rnote') ?: $request->input('anote') ?: 'Order rejected by seller.';
+            
+            DB::table("order_status")->insert([
+                "order_id"   => $order->id,
+                "order_no"   => $orderno,
+                "user_id"    => $order->user_id,
+                "status"     => 'Rejected',
+                "msg"        => $note,
+                "created_at" => now(),
+                "updated_at" => now(),
+            ]);
 
-    // 4. Update existing tracking dataset or create fresh record entry
-    $record = DB::table('order_tracks')->where("order_id", $order->id)->first();
-    
-    if (is_null($record)) {
-        DB::table('order_tracks')->insert($arry);
-                 ////////////////send to seller that he accept the order/////////////////
-                $sendwhatsapp = $this->sendwhatsappmsg($company->mobile,'trackingdetail_updated',$order->orderno);
-    } else {
-        // Keep existing files intact if new media wasn't uploaded during an update action
-        if ($statusInput == 'Accept') {
-            if (!$request->hasFile('builty_file')) unset($arry['billty']);
-            if (!$request->hasFile('invoice_file')) unset($arry['invoice']);
-            $this->orderinvoiceuploadmsgtoseller($company->mobile, Auth::user()->name,$orderno,$invoiceno);
+            $trackRecord = DB::table('order_tracks')->where("order_id", $order->id)->first();
+            $trackData = [
+                "order_id"     => $order->id,
+                "transname"    => '',
+                "text"         => $note,
+                "transcontact" => '',
+                "lrno"         => '',
+                "invoiceno"    => '',
+                "status"       => '0',
+                "orderno"      => $orderno,
+                "creditamnt"   => '0',
+                "billty"       => 'NA',
+                "invoice"      => 'NA',
+            ];
+            if (is_null($trackRecord)) {
+                DB::table('order_tracks')->insert($trackData);
+            } else {
+                DB::table('order_tracks')->where("order_id", $order->id)->update($trackData);
+            }
+
+            try {
+                if ($company?->mobile) {
+                    $this->sendwhatsappmsg($company->mobile, 'order_rejected', $orderno);
+                }
+                if ($buyerMobile) {
+                    static::sendtobuyerthatorderstatuschangedororderplaced((string)$buyerMobile, 'Rejected', (string)$orderno, "Order rejected. Reason: {$note}");
+                }
+                if ($buyer) {
+                    \App\Helper\Helper::addnotificationindb(
+                        $buyer->id,
+                        'customer',
+                        "Your Order #{$orderno} was Rejected",
+                        "Order #{$orderno} was rejected by seller. Reason: {$note}"
+                    );
+                }
+                \Illuminate\Support\Facades\Cache::forget("seller_pending_orders_{$order->user_id}");
+                \App\Helper\Helper::$orderStatusCache = [];
+            } catch (\Throwable $e) {}
+
+            return back()->withSuccess(["Order #{$orderno} has been rejected."]);
         }
-        DB::table('order_tracks')->where("order_id", $order->id)->update($arry);
-    }
-    if($statusInput == 'Reject'){
-         $arry = array( 
-                            "order_id"=> $order->id,
-                            "order_no"=> $orderno,
-                            "user_id"=> $order->user_id,
-                            "status"=> 'Rejected',
-                            "msg" => $note
-                        );
-        $track = DB::table("order_status")->insert($arry);
-                 ////////////////send to seller that he reject the order/////////////////
-                $sendwhatsapp = $this->sendwhatsappmsg($company->mobile,'order_rejected',$order->orderno);
-    }
-    /////////set the parameters here
-            // //////////////firebase notification to buyermobile
-            // $token = Customer::where("mobile",$request->buyermobile)->first();
-            // $tokenid = $token->firebaseid;
-            // $title = 'Your Order Status is Updated !!!';
-            // $screendataid = '';
-            // $mobilescreen = '';
-            // $body = 'Your Order of OrderID #'.$order_id.' status has Changed to '.$request->status.' Please Check Your Order Details';
-            // $this->sendnotificationfcm($tokenid,$title,$body,$mobilescreen,$screendataid);
-            //   $savenotification = array("customer_id"=>$token->id,"title"=>"Your Order #'.$order_id.' Status Changed","body"=>$body,"msgread"=>0,"customertype"=>"customer");
-            // DB::table("notifications")->insert($savenotification); 
-}
+
+        // 2. DISPATCH ORDER ACTION (Tracking Details provided at time of dispatch)
+        $isDispatchAction = ($action == 'dispatch_order') || 
+                            ($action == 'trackstatus' && $request->input('status') == 'Accept' && ($request->filled('lrno') || $request->filled('dispatch_now')));
+
+        if ($isDispatchAction) {
+            $transname    = $request->input('transname', '');
+            $transcontact = $request->input('transcontact', '');
+            $lrno         = $request->input('lrno', '');
+            $invoiceno    = $request->input('invoiceno', '');
+            $note         = $request->input('anote', '');
+
+            $billty = $request->hasFile('builty_file') ? $request->file('builty_file')->store('tracking', 'public') : null;
+            $invoice = $request->hasFile('invoice_file') ? $request->file('invoice_file')->store('tracking', 'public') : null;
+
+            $record = DB::table('order_tracks')->where("order_id", $order->id)->first();
+            $trackData = [
+                "order_id"     => $order->id,
+                "transname"    => $transname,
+                "text"         => $note ?: "Dispatched via {$transname}",
+                "transcontact" => $transcontact,
+                "lrno"         => $lrno,
+                "invoiceno"    => $invoiceno,
+                "status"       => '1',
+                "orderno"      => $orderno,
+                "creditamnt"   => '0',
+            ];
+
+            if ($billty) {
+                $trackData['billty'] = $billty;
+            } elseif (is_null($record)) {
+                $trackData['billty'] = 'NA';
+            }
+
+            if ($invoice) {
+                $trackData['invoice'] = $invoice;
+            } elseif (is_null($record)) {
+                $trackData['invoice'] = 'NA';
+            }
+
+            if (is_null($record)) {
+                DB::table('order_tracks')->insert($trackData);
+            } else {
+                DB::table('order_tracks')->where("order_id", $order->id)->update($trackData);
+            }
+
+            // Insert "In Transit" status
+            $dispatchMsg = "Order dispatched via {$transname}. LR No: {$lrno}" . ($invoiceno ? ", Invoice No: {$invoiceno}" : "");
+            DB::table("order_status")->insert([
+                "order_id"   => $order->id,
+                "order_no"   => $orderno,
+                "user_id"    => $order->user_id,
+                "status"     => "In Transit",
+                "msg"        => $dispatchMsg,
+                "created_at" => now(),
+                "updated_at" => now()
+            ]);
+
+            try {
+                if ($company?->mobile) {
+                    $this->orderinvoiceuploadmsgtoseller($company->mobile, Auth::user()->name ?? 'Seller', $orderno, $invoiceno);
+                }
+                if ($buyerMobile) {
+                    static::sendtobuyerthatorderstatuschangedororderplaced(
+                        (string)$buyerMobile,
+                        'In Transit',
+                        (string)$orderno,
+                        "Order dispatched via {$transname}. LR No: {$lrno}"
+                    );
+                }
+                if ($buyer) {
+                    \App\Helper\Helper::addnotificationindb(
+                        $buyer->id,
+                        'customer',
+                        "Your Order #{$orderno} has been Dispatched",
+                        "Your order #{$orderno} has been dispatched via {$transname} (LR No: {$lrno})."
+                    );
+                }
+                \Illuminate\Support\Facades\Cache::forget("seller_pending_orders_{$order->user_id}");
+                \App\Helper\Helper::$orderStatusCache = [];
+            } catch (\Throwable $e) {}
+
+            return back()->withSuccess(["Order #{$orderno} successfully dispatched with tracking details! Status changed to In Transit."]);
+        }
+
+        // 3. UPDATE TRACKING DETAILS (when already dispatched, seller editing LR/info)
+        if ($action == 'update_tracking') {
+            $transname    = $request->input('transname', '');
+            $transcontact = $request->input('transcontact', '');
+            $lrno         = $request->input('lrno', '');
+            $invoiceno    = $request->input('invoiceno', '');
+            $note         = $request->input('anote', '');
+
+            $trackData = [
+                "transname"    => $transname,
+                "text"         => $note,
+                "transcontact" => $transcontact,
+                "lrno"         => $lrno,
+                "invoiceno"    => $invoiceno,
+            ];
+
+            if ($request->hasFile('builty_file')) {
+                $trackData['billty'] = $request->file('builty_file')->store('tracking', 'public');
+            }
+            if ($request->hasFile('invoice_file')) {
+                $trackData['invoice'] = $request->file('invoice_file')->store('tracking', 'public');
+            }
+
+            DB::table('order_tracks')->where("order_id", $order->id)->update($trackData);
+
+            return back()->withSuccess(["Tracking information updated successfully."]);
+        }
+
+        // 4. ACCEPT ORDER ACTION (Initial confirmation - no tracking required yet)
+        if ($action == 'accept_order' || ($action == 'trackstatus' && $request->input('status') == 'Accept')) {
+            $note = $request->input('anote', '');
+            $acceptMsg = !empty($note) ? $note : "Order accepted by seller and is now being processed.";
+
+            // Insert "Order Processed" status into order_status table
+            DB::table("order_status")->insert([
+                "order_id"   => $order->id,
+                "order_no"   => $orderno,
+                "user_id"    => $order->user_id,
+                "status"     => "Order Processed",
+                "msg"        => $acceptMsg,
+                "created_at" => now(),
+                "updated_at" => now()
+            ]);
+
+            // Save / update order_tracks with accepted status (1)
+            $record = DB::table('order_tracks')->where("order_id", $order->id)->first();
+            $trackData = [
+                "order_id"     => $order->id,
+                "status"       => '1',
+                "text"         => $note ?: 'Order Accepted',
+                "orderno"      => $orderno,
+                "creditamnt"   => '0',
+            ];
+            if (is_null($record)) {
+                $trackData['transname']    = '';
+                $trackData['transcontact'] = '';
+                $trackData['lrno']         = '';
+                $trackData['invoiceno']    = '';
+                $trackData['billty']       = 'NA';
+                $trackData['invoice']      = 'NA';
+                DB::table('order_tracks')->insert($trackData);
+            } else {
+                DB::table('order_tracks')->where("order_id", $order->id)->update($trackData);
+            }
+
+            try {
+                if ($company?->mobile) {
+                    $this->sendwhatsappmsg($company->mobile, 'trackingdetail_updated', $orderno);
+                }
+                if ($buyerMobile) {
+                    static::sendtobuyerthatorderstatuschangedororderplaced(
+                        (string)$buyerMobile,
+                        'Order Processed',
+                        (string)$orderno,
+                        'Your order has been confirmed and accepted by the seller.'
+                    );
+                }
+                if ($buyer) {
+                    \App\Helper\Helper::addnotificationindb(
+                        $buyer->id,
+                        'customer',
+                        "Your Order #{$orderno} has been Accepted",
+                        "The seller has accepted order #{$orderno}. It is now in processing."
+                    );
+                }
+                \Illuminate\Support\Facades\Cache::forget("seller_pending_orders_{$order->user_id}");
+                \App\Helper\Helper::$orderStatusCache = [];
+            } catch (\Throwable $e) {}
+
+            return back()->withSuccess(["Order accepted successfully! Status changed to Order Processed. You can enter tracking details when the order is ready for dispatch."]);
+        }
          return back()->withSuccess(["Request Successfully Updated"]);
     }
 

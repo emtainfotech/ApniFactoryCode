@@ -198,8 +198,9 @@
   </div>
 
   @php
-    $latestStatus = Helper::getstatusoforder($order->orderno);
-    $stLower = strtolower($latestStatus ?? '');
+    $lastStatusRecord = (!empty($status) && count($status) > 0) ? $status->last() : null;
+    $currentStatusStr = $lastStatusRecord ? $lastStatusRecord->status : (Helper::getstatusoforder($order->orderno) ?: 'Pending');
+    $stLower = strtolower(trim($currentStatusStr ?? ''));
     $isPending = in_array($stLower, ['pending', 'wait for confirmation', 'order received', '']);
     $orderCreated = \Carbon\Carbon::parse($order->created_at);
     $deadline = $orderCreated->copy()->addHours(72);
@@ -435,120 +436,360 @@
     </div>
   </div>
 
-  {{-- ── TRACKING DETAILS ── --}}
-   {{-- ── TRACKING DETAILS ── --}}
+  {{-- ── ORDER ACTIONS / TRACKING DETAILS (Two-Stage Flow: Acceptance -> Dispatch) ── --}}
   @php
     $transname = $text = $transcontact = $lrno = '';
     $ewaybillno = $billty = $invoice = '';
     if (!empty($track)) {
-      $transname    = $track->transname;
-      $text         = $track->text;
-      $transcontact = $track->transcontact;
-      $lrno         = $track->lrno;
-      $ewaybillno   = $track->invoiceno;
-      $billty       = $track->billty;
-      $invoice      = $track->invoice;
+      $transname    = $track->transname ?? '';
+      $text         = $track->text ?? '';
+      $transcontact = $track->transcontact ?? '';
+      $lrno         = $track->lrno ?? '';
+      $ewaybillno   = $track->invoiceno ?? '';
+      $billty       = $track->billty ?? '';
+      $invoice      = $track->invoice ?? '';
     }
-    // Determine default status based on data
-    $st = (!empty($track) && $track->status == 1) ? 'Accept' : 'Reject';
+
+    $isRejected = in_array($stLower, ['rejected', 'cancelled', 'returned']);
+    // Has tracking details been provided?
+    $hasTrackingDetails = (!empty($lrno) && $lrno !== 'NA') || (!empty($transname) && $transname !== 'NA');
+    $isDispatched = in_array($stLower, ['in transit', 'out for delivery', 'delivered', 'completed']) || $hasTrackingDetails;
+    $isProcessed = (!$isPending && !$isRejected && !$isDispatched) || in_array($stLower, ['order processed', 'accepted', 'processing']);
   @endphp
 
-  <div class="od-card">
-    <div class="od-card-header" style="display:flex;justify-content:space-between;align-items:center;"><div><span class="icon-badge" style="background:#dcfce7;color:#166534"><i class="bi bi-truck"></i></span> Tracking Details (To-Pay Freight)</div><a href="{{ route('seller.orders.dispatch', $order->id) }}" class="btn btn-sm btn-primary" style="padding:4px 12px;font-size:0.85rem;"><i class="bi bi-box-seam me-1"></i> Multi-Seller Dispatch Hub</a></div>
-    <div class="od-card-body">
+  @if($isRejected)
+    {{-- ── 1. ORDER REJECTED CARD ── --}}
+    <div class="od-card">
+      <div class="od-card-header" style="background:#fef2f2;border-bottom:1px solid #fecaca;">
+        <span class="icon-badge" style="background:#fee2e2;color:#991b1b;"><i class="bi bi-x-circle-fill"></i></span>
+        <span style="color:#991b1b;">Order Status: Rejected</span>
+      </div>
+      <div class="od-card-body">
+        <div class="alert alert-danger mb-0" style="background:#fff5f5;border:1px solid #fecaca;color:#991b1b;">
+          <h6 class="font-weight-bold mb-1"><i class="bi bi-exclamation-triangle-fill me-2"></i> This order was rejected</h6>
+          <p class="mb-0"><strong>Reason:</strong> {{ !empty($text) ? $text : ($lastStatusRecord?->msg ?? 'Order was rejected by seller.') }}</p>
+        </div>
+      </div>
+    </div>
 
-      @foreach($errors->all() as $error)
-        <div class="alert-danger mb-3" style="color: #dc3545; font-weight: bold;"><i class="bi bi-exclamation-triangle me-2"></i>{{ $error }}</div>
-      @endforeach
+  @elseif($isPending)
+    {{-- ── 2. ORDER CONFIRMATION / ACCEPTANCE CARD (No tracking details required yet) ── --}}
+    <div class="od-card">
+      <div class="od-card-header" style="display:flex;justify-content:space-between;align-items:center;">
+        <div>
+          <span class="icon-badge" style="background:#dbeafe;color:#1d4ed8"><i class="bi bi-shield-check"></i></span>
+          Order Action: Accept or Reject Order
+        </div>
+        <a href="{{ route('seller.orders.dispatch', $order->id) }}" class="btn btn-sm btn-outline-secondary" style="padding:4px 12px;font-size:0.85rem;">
+          <i class="bi bi-box-seam me-1"></i> Multi-Seller Dispatch Hub
+        </a>
+      </div>
+      <div class="od-card-body">
 
-      {{-- Combined Tracking Form --}}
-      <form id="orderForm" method="post" enctype="multipart/form-data" action="{{ route('order.update', $order->id) }}" onsubmit="return validateOrderForm()">
-        <input type="hidden" value="{{ $credit }}" name="credit">
-        <input type="hidden" value="trackstatus" name="action">
-        @csrf
+        @foreach($errors->all() as $error)
+          <div class="alert-danger mb-3" style="color: #dc3545; font-weight: bold;"><i class="bi bi-exclamation-triangle me-2"></i>{{ $error }}</div>
+        @endforeach
 
-        {{-- Radio Buttons for Status Selection --}}
-        @php
-          // Determine if the form is already submitted / locked
-          $isLocked = (!empty($track) && $track->invoice != '');
-        @endphp
+        <form id="orderAcceptForm" method="post" enctype="multipart/form-data" action="{{ route('order.update', $order->id) }}" onsubmit="return validateOrderAcceptForm()">
+          <input type="hidden" value="{{ $credit }}" name="credit">
+          <input type="hidden" value="trackstatus" name="action">
+          @csrf
 
-        <div class="mb-4 p-3 bg-light rounded border">
-          <label class="od-label d-block mb-2 font-weight-bold">Select Order Action:</label>
-          <div class="d-flex gap-4">
-            <label class="d-flex align-items-center cursor-pointer" style="gap: 6px;">
-              <!-- Added conditional disabled attribute if locked -->
-              <input type="radio" name="status" value="Accept" id="radioAccept" 
-                     onchange="handleStatusChange('Accept')" 
-                     @if($st == 'Accept') checked @endif
-                     @if($isLocked) disabled @endif>
-              <span class="text-success font-weight-bold"><i class="bi bi-check-circle-fill me-1"></i>Accept Order</span>
-            </label>
-            
-            <label class="d-flex align-items-center cursor-pointer" style="gap: 6px;">
-              <!-- Added conditional disabled attribute if locked -->
-              <input type="radio" name="status" value="Reject" id="radioReject" 
-                     onchange="handleStatusChange('Reject')" 
-                     @if($st == 'Reject') checked @endif
-                     @if($isLocked) disabled @endif>
-              <span class="text-danger font-weight-bold"><i class="bi bi-x-circle-fill me-1"></i>Reject Order</span>
-            </label>
+          {{-- Radio Buttons for Status Selection --}}
+          <div class="mb-3 p-3 bg-light rounded border">
+            <label class="od-label d-block mb-2 font-weight-bold">Select Order Action:</label>
+            <div class="d-flex gap-4">
+              <label class="d-flex align-items-center cursor-pointer" style="gap: 6px;">
+                <input type="radio" name="status" value="Accept" id="radioAccept" checked onchange="toggleAcceptRejectMode('Accept')">
+                <span class="text-success font-weight-bold fs-6"><i class="bi bi-check-circle-fill me-1"></i>Accept Order</span>
+              </label>
+              
+              <label class="d-flex align-items-center cursor-pointer" style="gap: 6px;">
+                <input type="radio" name="status" value="Reject" id="radioReject" onchange="toggleAcceptRejectMode('Reject')">
+                <span class="text-danger font-weight-bold fs-6"><i class="bi bi-x-circle-fill me-1"></i>Reject Order</span>
+              </label>
+            </div>
+          </div>
+
+          {{-- Accept Section --}}
+          <div id="acceptSection">
+            <div class="alert alert-info d-flex align-items-center mb-3" style="background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;font-size:0.9rem;">
+              <i class="bi bi-info-circle-fill fs-5 me-2 text-primary flex-shrink-0"></i>
+              <div>
+                <strong>Order Confirmation:</strong> Accept this order to confirm and start processing.
+                <span class="d-block text-muted" style="font-size:0.85rem;">Tracking & transporter details (Transport Name, L.R. No., Bilty, Invoice) will be requested <strong>when you dispatch</strong> the order.</span>
+              </div>
+            </div>
+
+            <div class="mb-3">
+              <label class="od-label"><i class="bi bi-pencil-square me-1"></i>Note to Buyer (Optional)</label>
+              <input type="text" class="od-input" name="anote" id="accept_note" placeholder="Any confirmation message to buyer (e.g. Order accepted, estimated processing time 2 days)...">
+            </div>
+
+            {{-- Optional "Ready to dispatch now" toggle --}}
+            <div class="mb-3 pt-2 border-top">
+              <label class="d-flex align-items-center gap-2 cursor-pointer text-muted" style="font-size: 0.88rem;">
+                <input type="checkbox" id="check_dispatch_now" name="dispatch_now" value="1" onchange="toggleDispatchNow(this.checked)">
+                <span class="font-weight-500 text-dark"><i class="bi bi-truck me-1 text-primary"></i>Ready to dispatch right now? (Provide tracking details immediately)</span>
+              </label>
+            </div>
+
+            {{-- Optional tracking fields if seller chose to dispatch right now --}}
+            <div id="dispatchNowFields" class="mb-3" style="display: none; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 12px; padding: 18px;">
+              <h6 class="font-weight-bold text-primary mb-3"><i class="bi bi-truck me-1"></i>Enter Dispatch Tracking Details (To-Pay Freight)</h6>
+              <div class="tracking-grid mb-3">
+                <div>
+                  <label class="od-label"><i class="bi bi-truck me-1"></i>Transport Name</label>
+                  <input type="text" class="od-input" name="transname" placeholder="Enter transport name">
+                </div>
+                <div>
+                  <label class="od-label"><i class="bi bi-telephone me-1"></i>Transport Contact</label>
+                  <input type="text" class="od-input" name="transcontact" placeholder="Contact number">
+                </div>
+                <div>
+                  <label class="od-label"><i class="bi bi-receipt me-1"></i>L.R. No.</label>
+                  <input type="text" class="od-input" name="lrno" placeholder="Enter L.R. No.">
+                </div>
+                <div>
+                  <label class="od-label"><i class="bi bi-file-earmark-text me-1"></i>Invoice No.</label>
+                  <input type="text" class="od-input" name="invoiceno" placeholder="Enter invoice number">
+                </div>
+                <div>
+                  <label class="od-label"><i class="bi bi-paperclip me-1"></i>Billty File</label>
+                  <input type="file" name="builty_file" accept=".pdf,.jpg,.png" class="od-input">
+                </div>
+                <div>
+                  <label class="od-label"><i class="bi bi-file-pdf me-1"></i>Invoice File</label>
+                  <input type="file" name="invoice_file" accept=".pdf,.jpg,.png" class="od-input">
+                </div>
+              </div>
+            </div>
+
+            <button type="submit" id="btnSubmitAccept" class="btn btn-success px-4 py-2" style="background:#16a34a;border:none;font-weight:600;border-radius:8px;font-size:0.95rem;">
+              <i class="bi bi-check-circle-fill me-2"></i> Confirm & Accept Order
+            </button>
+          </div>
+
+          {{-- Reject Section --}}
+          <div id="rejectSection" style="display: none;">
+            <div class="alert alert-warning mb-3" style="background:#fffbeb;border:1px solid #fef3c7;color:#92400e;font-size:0.9rem;">
+              <i class="bi bi-exclamation-triangle-fill me-2 text-warning"></i>
+              Please state a clear reason for rejecting this order. The customer will be informed.
+            </div>
+            <div class="mb-3">
+              <label class="od-label"><i class="bi bi-chat-left-text me-1"></i>Reason for Rejection <span class="text-danger">*</span></label>
+              <input type="text" class="od-input" name="rnote" id="rejection_note" placeholder="Enter reason for rejection...">
+              <div id="reject_error_msg" style="color: #dc3545; font-size: 13px; margin-top: 4px; font-weight: bold; display: none;">
+                <i class="bi bi-exclamation-circle-fill me-1"></i>Please provide a reason for rejection.
+              </div>
+            </div>
+            <button type="submit" id="btnSubmitReject" class="btn btn-danger px-4 py-2" style="background:#dc2626;border:none;font-weight:600;border-radius:8px;font-size:0.95rem;">
+              <i class="bi bi-x-circle-fill me-2"></i> Reject Order
+            </button>
+          </div>
+
+        </form>
+      </div>
+    </div>
+
+  @elseif($isProcessed)
+    {{-- ── 3. DISPATCH ORDER & TRACKING DETAILS CARD (Prompted at time of dispatch) ── --}}
+    <div class="od-card">
+      <div class="od-card-header" style="display:flex;justify-content:space-between;align-items:center;">
+        <div>
+          <span class="icon-badge" style="background:#fef3c7;color:#92400e"><i class="bi bi-truck"></i></span>
+          Dispatch Order & Tracking Details (To-Pay Freight)
+        </div>
+        <div>
+          <span class="badge bg-primary px-3 py-2 me-2"><i class="bi bi-gear-fill me-1"></i> Order Processed</span>
+          <a href="{{ route('seller.orders.dispatch', $order->id) }}" class="btn btn-sm btn-primary" style="padding:4px 12px;font-size:0.85rem;">
+            <i class="bi bi-box-seam me-1"></i> Multi-Seller Dispatch Hub
+          </a>
+        </div>
+      </div>
+      <div class="od-card-body">
+        @foreach($errors->all() as $error)
+          <div class="alert-danger mb-3" style="color: #dc3545; font-weight: bold;"><i class="bi bi-exclamation-triangle me-2"></i>{{ $error }}</div>
+        @endforeach
+
+        <div class="alert mb-4 d-flex align-items-center" style="background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;border-radius:10px;">
+          <i class="bi bi-check-circle-fill fs-4 me-3 text-success"></i>
+          <div>
+            <strong class="d-block">Order is Confirmed & In Processing!</strong>
+            <span style="font-size:0.9rem;">Once the goods are packed and handed over to the transporter, enter the tracking details below to mark the order as <strong>Dispatched (In Transit)</strong>.</span>
           </div>
         </div>
 
-        {{-- Accept Fields Container --}}
-        <div id="acceptFieldsContainer" class="mb-3">
+        <form id="dispatchForm" method="post" enctype="multipart/form-data" action="{{ route('order.update', $order->id) }}" onsubmit="return validateDispatchForm()">
+          <input type="hidden" value="{{ $credit }}" name="credit">
+          <input type="hidden" value="dispatch_order" name="action">
+          <input type="hidden" value="Accept" name="status">
+          @csrf
+
           <div class="tracking-grid mb-3">
             <div>
-              <label class="od-label"><i class="bi bi-truck me-1"></i>Transport Name <span class="text-danger accept-asterisk">*</span></label>
-              <input type="text" class="accept-input od-input" name="transname" value="{{ $transname }}" placeholder="Enter transport name">
+              <label class="od-label"><i class="bi bi-truck me-1"></i>Transport Name <span class="text-danger">*</span></label>
+              <input type="text" class="od-input" name="transname" id="dispatch_transname" value="{{ $transname }}" placeholder="Enter transport name" required>
             </div>
             <div>
-              <label class="od-label"><i class="bi bi-telephone me-1"></i>Transport Contact <span class="text-danger accept-asterisk">*</span></label>
-              <input type="number" class="accept-input od-input" name="transcontact" value="{{ $transcontact }}" placeholder="Contact number">
+              <label class="od-label"><i class="bi bi-telephone me-1"></i>Transport Contact <span class="text-danger">*</span></label>
+              <input type="text" class="od-input" name="transcontact" id="dispatch_transcontact" value="{{ $transcontact }}" placeholder="Contact number" required>
             </div>
             <div>
-              <label class="od-label"><i class="bi bi-receipt me-1"></i>L.R. No. <span class="text-danger accept-asterisk">*</span></label>
-              <input type="text" class="accept-input od-input" name="lrno" value="{{ $lrno }}" placeholder="Enter L.R. No.">
+              <label class="od-label"><i class="bi bi-receipt me-1"></i>L.R. No. <span class="text-danger">*</span></label>
+              <input type="text" class="od-input" name="lrno" id="dispatch_lrno" value="{{ $lrno }}" placeholder="Enter L.R. No." required>
             </div>
             <div>
-              <label class="od-label"><i class="bi bi-file-earmark-text me-1"></i>Invoice No. <span class="text-danger accept-asterisk">*</span></label>
-              <input type="text" class="accept-input od-input" name="invoiceno" value="{{ $ewaybillno }}" placeholder="Enter invoice number">
+              <label class="od-label"><i class="bi bi-file-earmark-text me-1"></i>Invoice No. <span class="text-danger">*</span></label>
+              <input type="text" class="od-input" name="invoiceno" id="dispatch_invoiceno" value="{{ $ewaybillno }}" placeholder="Enter invoice number" required>
             </div>
             <div>
               <label class="od-label"><i class="bi bi-paperclip me-1"></i>Billty File</label>
-              <input type="file" name="builty_file" accept=".pdf,.jpg,.png" class="accept-input od-input">
-              @if($st=='Accept' && $billty != '')
-                <a href="{{ asset('storage/app/public/'.$billty) }}" target="_blank" class="file-link mt-2 d-inline-flex"><i class="bi bi-download"></i> Download Billty</a>
+              <input type="file" name="builty_file" accept=".pdf,.jpg,.png" class="od-input">
+              @if(!empty($billty) && $billty !== 'NA')
+                <a href="{{ Helper::imageUrl($billty) }}" target="_blank" class="file-link mt-2 d-inline-flex"><i class="bi bi-download"></i> View Uploaded Billty</a>
               @endif
             </div>
             <div>
               <label class="od-label"><i class="bi bi-file-pdf me-1"></i>Invoice File</label>
-              <input type="file" name="invoice_file" accept=".pdf,.jpg,.png" class="accept-input od-input">
-              @if($st=='Accept' && $invoice != '')
-                <a href="{{ asset('storage/app/public/'.$invoice) }}" target="_blank" class="file-link mt-2 d-inline-flex"><i class="bi bi-download"></i> Download Invoice</a>
+              <input type="file" name="invoice_file" accept=".pdf,.jpg,.png" class="od-input">
+              @if(!empty($invoice) && $invoice !== 'NA')
+                <a href="{{ Helper::imageUrl($invoice) }}" target="_blank" class="file-link mt-2 d-inline-flex"><i class="bi bi-download"></i> View Uploaded Invoice</a>
               @endif
+            </div>
+          </div>
+
+          <div class="mb-4">
+            <label class="od-label"><i class="bi bi-pencil-square me-1"></i>Dispatch Note to Buyer</label>
+            <input type="text" class="od-input" name="anote" value="{{ $text }}" placeholder="Any delivery instructions or note to buyer...">
+          </div>
+
+          <button type="submit" class="btn-submit" style="background:#2563eb;">
+            <i class="bi bi-truck me-2"></i> Dispatch Order & Submit Tracking
+          </button>
+        </form>
+      </div>
+    </div>
+
+  @else
+    {{-- ── 4. TRACKING DETAILS (ALREADY DISPATCHED) ── --}}
+    <div class="od-card">
+      <div class="od-card-header" style="display:flex;justify-content:space-between;align-items:center;">
+        <div class="d-flex align-items-center gap-2">
+          <span class="icon-badge" style="background:#dcfce7;color:#166534"><i class="bi bi-truck"></i></span>
+          <span>Tracking Details (Dispatched - To-Pay Freight)</span>
+          <span class="badge bg-success ms-2 px-3 py-1 font-monospace"><i class="bi bi-check-circle-fill me-1"></i> {{ $currentStatusStr ?: 'In Transit' }}</span>
+        </div>
+        <div>
+          <button type="button" class="btn btn-sm btn-outline-secondary me-2" onclick="toggleEditTracking()">
+            <i class="bi bi-pencil-square me-1"></i> Edit Tracking
+          </button>
+          <a href="{{ route('seller.orders.dispatch', $order->id) }}" class="btn btn-sm btn-outline-primary" style="padding:4px 12px;font-size:0.85rem;">
+            <i class="bi bi-box-seam me-1"></i> Multi-Seller Dispatch Hub
+          </a>
+        </div>
+      </div>
+      <div class="od-card-body">
+        {{-- Read-only Tracking Summary Cards --}}
+        <div class="row g-3 mb-3">
+          <div class="col-md-3 col-sm-6">
+            <div class="p-3 bg-light rounded border">
+              <span class="text-muted d-block small mb-1"><i class="bi bi-truck me-1"></i> Transporter</span>
+              <strong class="fs-6 text-dark">{{ $transname ?: 'N/A' }}</strong>
+            </div>
+          </div>
+          <div class="col-md-3 col-sm-6">
+            <div class="p-3 bg-light rounded border">
+              <span class="text-muted d-block small mb-1"><i class="bi bi-telephone me-1"></i> Contact</span>
+              <strong class="fs-6 text-dark">{{ $transcontact ?: 'N/A' }}</strong>
+            </div>
+          </div>
+          <div class="col-md-3 col-sm-6">
+            <div class="p-3 bg-light rounded border">
+              <span class="text-muted d-block small mb-1"><i class="bi bi-receipt me-1"></i> L.R. Number</span>
+              <strong class="fs-6 text-primary">{{ $lrno ?: 'N/A' }}</strong>
+            </div>
+          </div>
+          <div class="col-md-3 col-sm-6">
+            <div class="p-3 bg-light rounded border">
+              <span class="text-muted d-block small mb-1"><i class="bi bi-file-earmark-text me-1"></i> Invoice Number</span>
+              <strong class="fs-6 text-dark">{{ $ewaybillno ?: 'N/A' }}</strong>
             </div>
           </div>
         </div>
 
-        {{-- Note Field Container (Acts as note for accept, reason note for reject) --}}
-        <div class="mb-4">
-          <label class="od-label" id="noteLabel"><i class="bi bi-pencil-square me-1"></i>Note to Buyer</label>
-          <input type="text" class="od-input" name="anote" id="buyer_note" value="{{ $text }}" placeholder="Any message to the buyer..." @if($isLocked) readonly @endif>
-          <div id="note_error_msg" style="color: #dc3545; font-size: 13px; margin-top: 4px; font-weight: bold; display: none;">
-            <i class="bi bi-exclamation-circle-fill me-1"></i>Please provide a reason for rejection in this field.
-          </div>
+        <div class="d-flex gap-3 flex-wrap align-items-center mb-2">
+          @if(!empty($billty) && $billty !== 'NA')
+            <a href="{{ Helper::imageUrl($billty) }}" target="_blank" class="btn btn-sm btn-outline-success">
+              <i class="bi bi-file-earmark-arrow-down me-1"></i> Download / View Billty
+            </a>
+          @else
+            <span class="text-muted small"><i class="bi bi-paperclip me-1"></i> Billty: Not attached</span>
+          @endif
+
+          @if(!empty($invoice) && $invoice !== 'NA')
+            <a href="{{ Helper::imageUrl($invoice) }}" target="_blank" class="btn btn-sm btn-outline-primary">
+              <i class="bi bi-file-earmark-pdf me-1"></i> Download / View Invoice
+            </a>
+          @else
+            <span class="text-muted small"><i class="bi bi-file-pdf me-1"></i> Invoice: Not attached</span>
+          @endif
         </div>
 
-        @if(empty($track) || $track->invoice == '')
-        <button type="submit" class="btn-submit">
-          <i class="bi bi-send-fill"></i> Submit Tracking Details
-        </button>
+        @if(!empty($text))
+          <div class="p-2 px-3 bg-light rounded mt-2 border">
+            <span class="text-muted small d-block">Note to Buyer:</span>
+            <span>{{ $text }}</span>
+          </div>
         @endif
-      </form>
+
+        {{-- Collapsible edit form in case seller needs to update LR or files --}}
+        <div id="editTrackingSection" style="display: none;" class="mt-4 pt-3 border-top">
+          <h6 class="font-weight-bold text-dark mb-3"><i class="bi bi-pencil me-1"></i> Update Tracking Information</h6>
+          <form method="post" enctype="multipart/form-data" action="{{ route('order.update', $order->id) }}">
+            <input type="hidden" value="{{ $credit }}" name="credit">
+            <input type="hidden" value="update_tracking" name="action">
+            <input type="hidden" value="Accept" name="status">
+            @csrf
+
+            <div class="tracking-grid mb-3">
+              <div>
+                <label class="od-label">Transport Name</label>
+                <input type="text" class="od-input" name="transname" value="{{ $transname }}">
+              </div>
+              <div>
+                <label class="od-label">Transport Contact</label>
+                <input type="text" class="od-input" name="transcontact" value="{{ $transcontact }}">
+              </div>
+              <div>
+                <label class="od-label">L.R. No.</label>
+                <input type="text" class="od-input" name="lrno" value="{{ $lrno }}">
+              </div>
+              <div>
+                <label class="od-label">Invoice No.</label>
+                <input type="text" class="od-input" name="invoiceno" value="{{ $ewaybillno }}">
+              </div>
+              <div>
+                <label class="od-label">Update Billty File</label>
+                <input type="file" name="builty_file" accept=".pdf,.jpg,.png" class="od-input">
+              </div>
+              <div>
+                <label class="od-label">Update Invoice File</label>
+                <input type="file" name="invoice_file" accept=".pdf,.jpg,.png" class="od-input">
+              </div>
+            </div>
+            <div class="mb-3">
+              <label class="od-label">Dispatch Note to Buyer</label>
+              <input type="text" class="od-input" name="anote" value="{{ $text }}">
+            </div>
+            <button type="submit" class="btn btn-sm btn-primary px-3 py-2">
+              <i class="bi bi-save me-1"></i> Save Tracking Updates
+            </button>
+          </form>
+        </div>
+      </div>
     </div>
-  </div>
+  @endif
 
 
 
@@ -632,71 +873,90 @@
 </div>
 </div>
 <script>
-    function handleStatusChange(status) {
-      const acceptBlock    = document.getElementById('acceptFieldsContainer');
-      const noteLabel      = document.getElementById('noteLabel');
-      const noteInput      = document.getElementById('buyer_note');
-      const acceptInputs   = document.querySelectorAll('.accept-input');
-      const errorMsg       = document.getElementById('note_error_msg');
-      const asterisks      = document.querySelectorAll('.accept-asterisk');
+    function toggleAcceptRejectMode(mode) {
+      const acceptSec   = document.getElementById('acceptSection');
+      const rejectSec   = document.getElementById('rejectSection');
+      const rejectInput = document.getElementById('rejection_note');
+      const rejectErr   = document.getElementById('reject_error_msg');
       
-      // Reset errors on status toggle
-      errorMsg.style.display = 'none';
-      noteInput.style.borderColor = '';
+      if (rejectErr) rejectErr.style.display = 'none';
+      if (rejectInput) rejectInput.style.borderColor = '';
 
-      if (status === 'Accept') {
-        // Show accept fields box
-        acceptBlock.style.display = 'block';
-        
-        // Dynamic labels and rules configuration
-        noteLabel.innerHTML = '<i class="bi bi-pencil-square me-1"></i>Note to Buyer';
-        noteInput.placeholder = 'Any message to the buyer...';
-        noteInput.required = false;
-
-        // Force other standard shipping text fields to be required
-        asterisks.forEach(el => el.style.display = 'inline');
-        acceptInputs.forEach(input => {
-          if (input.type !== 'file') {
-            input.required = true;
-          }
-        });
-      } else if (status === 'Reject') {
-        // Hide accept fields box completely
-        acceptBlock.style.display = 'none';
-
-        // Swap note to operate strictly as rejection reason text box
-        noteLabel.innerHTML = '<i class="bi bi-chat-left-text me-1"></i>Reason for Rejection <span class="text-danger">*</span>';
-        noteInput.placeholder = 'Enter reason for rejection...';
-        noteInput.required = true;
-
-        // Disable standard accept fields browser tracking checks
-        asterisks.forEach(el => el.style.display = 'none');
-        acceptInputs.forEach(input => input.required = false);
-      }
-    }
-
-    function validateOrderForm() {
-      const isRejectChecked = document.getElementById('radioReject').checked;
-      const noteInput       = document.getElementById('buyer_note');
-      const errorMsg        = document.getElementById('note_error_msg');
-
-      // Hard check for the note input value string payload
-      if (isRejectChecked) {
-        if (!noteInput.value.trim()) {
-          noteInput.style.borderColor = '#dc3545';
-          errorMsg.style.display = 'block';
-          noteInput.focus();
-          return false; // Intercepts page submit stream execution
+      if (mode === 'Accept') {
+        if (acceptSec) acceptSec.style.display = 'block';
+        if (rejectSec) rejectSec.style.display = 'none';
+        if (rejectInput) rejectInput.required = false;
+      } else {
+        if (acceptSec) acceptSec.style.display = 'none';
+        if (rejectSec) rejectSec.style.display = 'block';
+        if (rejectInput) {
+          rejectInput.required = true;
+          rejectInput.focus();
         }
       }
-      return true; // Execution passes onto controller route safely
     }
 
-    // Initialize logic mapping structure instantly on runtime document finish
-    document.addEventListener("DOMContentLoaded", function() {
-      const initialStatus = document.querySelector('input[name="status"]:checked')?.value || 'Accept';
-      handleStatusChange(initialStatus);
-    });
+    function toggleDispatchNow(isChecked) {
+      const fields = document.getElementById('dispatchNowFields');
+      const btn    = document.getElementById('btnSubmitAccept');
+      if (fields) fields.style.display = isChecked ? 'block' : 'none';
+      if (btn) {
+        if (isChecked) {
+          btn.innerHTML = '<i class="bi bi-truck me-2"></i> Accept & Dispatch Order Now';
+          btn.className = 'btn btn-primary px-4 py-2';
+          btn.style.background = '#2563eb';
+        } else {
+          btn.innerHTML = '<i class="bi bi-check-circle-fill me-2"></i> Confirm & Accept Order';
+          btn.className = 'btn btn-success px-4 py-2';
+          btn.style.background = '#16a34a';
+        }
+      }
+    }
+
+    function validateOrderAcceptForm() {
+      const isReject = document.getElementById('radioReject')?.checked;
+      if (isReject) {
+        const rejectInput = document.getElementById('rejection_note');
+        const rejectErr   = document.getElementById('reject_error_msg');
+        if (!rejectInput?.value.trim()) {
+          if (rejectInput) rejectInput.style.borderColor = '#dc3545';
+          if (rejectErr) rejectErr.style.display = 'block';
+          rejectInput?.focus();
+          return false;
+        }
+      }
+      return true;
+    }
+
+    function validateDispatchForm() {
+      const transname = document.getElementById('dispatch_transname');
+      const lrno      = document.getElementById('dispatch_lrno');
+      const invoiceno = document.getElementById('dispatch_invoiceno');
+
+      if (transname && !transname.value.trim()) {
+        alert('Please enter Transport Name.');
+        transname.focus();
+        return false;
+      }
+      if (lrno && !lrno.value.trim()) {
+        alert('Please enter L.R. No.');
+        lrno.focus();
+        return false;
+      }
+      if (invoiceno && !invoiceno.value.trim()) {
+        alert('Please enter Invoice No.');
+        invoiceno.focus();
+        return false;
+      }
+      return true;
+    }
+
+    function toggleEditTracking() {
+      const sec = document.getElementById('editTrackingSection');
+      if (sec) {
+        sec.style.display = (sec.style.display === 'none' || sec.style.display === '') ? 'block' : 'none';
+      }
+    }
 </script>
 
 @endsection
