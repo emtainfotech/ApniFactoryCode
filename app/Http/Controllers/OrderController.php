@@ -711,71 +711,143 @@ class OrderController extends Controller
         
     }
     public function invoiceforappuser($orderno){
-         require_once public_path().'/mpdf/vendor/autoload.php';
-         $mpdf = new \Mpdf\Mpdf([
+        require_once public_path().'/mpdf/vendor/autoload.php';
+        $mpdf = new \Mpdf\Mpdf([
             'mode' => 'utf-8','format' => 'A4','margin_left' => 10, 'margin_right' => 10, 'margin_top' => 12, 'margin_bottom' => 12,
         ]);
-        ///seller detail
-        $order = Order::where("orderno",$orderno)->first();
-        $orderdetail = DB::table("orderdetail")->where("orderno",$orderno)->get();
-        $seller = Company::where("user_id",$order->user_id)->first();
-        $buyer = Customer::where("id",$order->customer_id)->first();
-        $track = DB::table("order_tracks")->where("orderno",$orderno)->first();
-        $addres = json_decode($order->address);
-        $taxdetail = json_decode($order->taxdetail);
-        if($taxdetail[0]->name=='IGST @18%'){$taxis='igst';$taxvalue=$taxdetail[0]->value;}
-        else{$taxis='csgst';$cgst=$taxdetail[0]->value/2;$igst=$taxdetail[0]->value/2;$taxvalue=$taxdetail[0]->value;}
-        $formatter = new \NumberFormatter("en_IN", \NumberFormatter::SPELLOUT);
-            $amount_in_words = ucwords($formatter->format(round($order->grandtotal, 2))) . ' Rupees Only';
+
+        $order = Order::where("orderno", $orderno)->first();
+        if (!$order) {
+            abort(404, 'Order not found.');
+        }
+
+        $orderdetail = DB::table("orderdetail")->where("orderno", $orderno)->get();
+        $seller = Company::where("user_id", $order->user_id)->first();
+        $sellerUser = DB::table('users')->find($order->user_id);
+        $buyer = Customer::where("id", $order->customer_id)->first();
+        $track = DB::table("order_tracks")->where("orderno", $orderno)->first();
+
+        // Safe seller data
+        $sellerName = $seller?->name ?: ($sellerUser?->name ?: 'Apni Factory');
+        $sellerAddressParts = array_filter([$seller?->city, $seller?->state, $seller?->pincode]);
+        $sellerAddress = !empty($sellerAddressParts) ? implode(' , ', $sellerAddressParts) : "353 - A, Vijay Nagar, Sector A, Mahalaxmi Nagar, Indore, Madhya Pradesh 452010";
+        $sellerGstin = $seller?->gst ?: '23AAHCH5310E1Z5';
+        $sellerState = $seller?->state ?: 'Madhya Pradesh';
+        $dispatchFrom = $seller ? trim("{$seller->city} , {$seller->state} , {$seller->pincode} , India", " ,") : 'Indore , Madhya Pradesh , 452010 , India';
+
+        // Safe buyer data
+        $buyerName = $buyer?->name ?: ($order->customer_name ?? 'Customer');
+        $buyerAddress = $order->location ?: 'NA';
+        $buyerGstin = $order->gstorpan ?: 'NA';
+
+        // Safe address data
+        $rawAddr = $order->address;
+        $addres = is_string($rawAddr) ? json_decode($rawAddr) : (is_object($rawAddr) ? $rawAddr : null);
+        $placeOfDelivery = $addres?->state ?: ($order->state ?? 'NA');
+        if ($addres) {
+            $dispatchToParts = array_filter([
+                $addres->name ?? null,
+                $addres->landmark1 ?? null,
+                $addres->landmark2 ?? null,
+                $addres->city ?? null,
+                $addres->state ?? null,
+                $addres->pincode ?? null,
+                $addres->country ?? null,
+                $addres->phoneno ?? null,
+            ]);
+            $dispatchTo = implode(', ', $dispatchToParts);
+        } else {
+            $dispatchTo = $order->address ?: ($buyerName . ', ' . $buyerAddress);
+        }
+
+        // Safe tax calculation
+        $taxis = 'csgst';
+        $taxamount = floatval($order->taxamount ?? 0);
+        $cgst = '-';
+        $sgst = '-';
+        $igst = '-';
+
+        $rawTax = !empty($order->taxdetail) ? (is_string($order->taxdetail) ? json_decode($order->taxdetail) : $order->taxdetail) : [];
+        if (!empty($rawTax) && is_array($rawTax) && isset($rawTax[0])) {
+            $firstTax = $rawTax[0];
+            $tName = is_object($firstTax) ? ($firstTax->name ?? '') : ($firstTax['name'] ?? '');
+            $tVal = floatval(is_object($firstTax) ? ($firstTax->value ?? 0) : ($firstTax['value'] ?? 0));
+            if ($tVal > 0) { $taxamount = $tVal; }
+
+            if (stripos($tName, 'IGST') !== false) {
+                $taxis = 'igst';
+                $igst = number_format($taxamount, 2);
+            } else {
+                $taxis = 'csgst';
+                $half = round($taxamount / 2, 2);
+                $cgst = number_format($half, 2);
+                $sgst = number_format($half, 2);
+            }
+        } elseif ($taxamount > 0) {
+            $half = round($taxamount / 2, 2);
+            $cgst = number_format($half, 2);
+            $sgst = number_format($half, 2);
+        }
+
+        // Convert Total Value to Words
+        $amount_in_words = 'INR ' . number_format((float)$order->grandtotal, 2);
+        if (class_exists('\NumberFormatter')) {
+            try {
+                $formatter = new \NumberFormatter("en_IN", \NumberFormatter::SPELLOUT);
+                $formatted = $formatter->format(round((float)$order->grandtotal, 2));
+                if ($formatted) {
+                    $amount_in_words = ucwords($formatted) . ' Rupees Only';
+                }
+            } catch (\Throwable $e) {}
+        }
+
+        $invoiceNo = $track?->invoiceno ?: ('INV-' . $orderno);
+        $invoiceDate = $track?->created_at ? \Carbon\Carbon::parse($track->created_at)->format('d-M-Y') : ($order->created_at ? \Carbon\Carbon::parse($order->created_at)->format('d-M-Y') : now()->format('d-M-Y'));
+        $orderDate = $order->created_at ? \Carbon\Carbon::parse($order->created_at)->format('d-m-Y') : now()->format('d-m-Y');
+
         $data = [
-                /// seller detail
-            'seller_name'    => $seller->name ?? 'Apni Factory',
-            'seller_address' => $seller->city.' , '.$seller->state.' , '.$seller->pincode ?? "353 - A, Vijay Nagar, Sector A, Mahalaxmi Nagar, Indore, Madhya Pradesh 452010",
-            'seller_gstin'   => $seller->gst ?? '23AAHCH5310E1Z5',
-                
-                ////buyer detail
-            'buyer_name'     => $buyer->name ?? 'NA',
-            'buyer_address'  => $order->location ?? 'NA',
-            'buyer_gstin'    => $order->gstorpan ?? 'NA',
+            'seller_name'        => $sellerName,
+            'seller_address'     => $sellerAddress,
+            'seller_gstin'       => $sellerGstin,
             
-            ////Invoice detail
-             'invoice_no'     => $track->invoiceno ?? 'NA',
-            'invoice_date'   => \Carbon\Carbon::parse($track->created_at)->format('d-M-Y'),
-            'order_id'       => $orderno ?? 'AF2024-00012345',
-            'order_date'     => isset($order->created_at) ? \Carbon\Carbon::parse($order->created_at)->format('d-m-Y') : '28-10-2024',
-            'placeofsupply'  =>$seller->state,
-            'placeofdelivery' =>$addres->state,
+            'buyer_name'         => $buyerName,
+            'buyer_address'      => $buyerAddress,
+            'buyer_gstin'        => $buyerGstin,
             
-            ////product detail
-            'orderdetail' => $orderdetail,
+            'invoice_no'         => $invoiceNo,
+            'invoice_date'       => $invoiceDate,
+            'order_id'           => $orderno,
+            'order_date'         => $orderDate,
+            'placeofsupply'      => $sellerState,
+            'placeofdelivery'    => $placeOfDelivery,
             
-            ///discount&summary
-            'subtotal'       => $order->netamount,
-            'sellercouponamount'       => $order->sellercouponamount ?? '00',
-            'admincouponamount'       => $order->admincouponamount ?? '00',
-            'nettaxableamount'       => $order->netamount ?? '00',
-            'taxis'     =>$taxis,
-            'cgst'       => $cgst ?? '-',
-            'sgst'       => $sgst ?? '-',
-            'igst'      =>  $igst ?? '-',
-            'tax'       => $order->taxamount,
-            'grandtotal'       => $order->grandtotal,
-            'amount_in_words' => $amount_in_words,
-            // Logistics optional parameters
-            'dispatch_date'   => \Carbon\Carbon::parse($track->created_at)->format('d-M-Y'),
-            'transporter'     => $track->transname,
-            'lr_no'           => $track->lrno,
-            'transportno'           => $track->transcontact,
-            'note'           => $track->text,
-            'dispatchfrom' => $seller->city.' , '.$seller->state.' , '.$seller->pincode.' , India',
+            'orderdetail'        => $orderdetail,
             
-            'dispatchto' => $addres->name.','. $addres->landmark1.','. $addres->landmark2.','. $addres->city.','. $addres->state.','. $addres->pincode.','.  $addres->country .','.$addres->phoneno
-            ];
-        // 4. Bind view context variables and extract html code content 
+            'subtotal'           => floatval($order->netamount ?? 0),
+            'sellercouponamount' => floatval($order->sellercouponamount ?? 0),
+            'admincouponamount'  => floatval($order->admincouponamount ?? 0),
+            'nettaxableamount'   => floatval($order->netamount ?? 0),
+            'taxis'              => $taxis,
+            'cgst'               => $cgst,
+            'sgst'               => $sgst,
+            'igst'               => $igst,
+            'tax'                => $taxamount,
+            'grandtotal'         => floatval($order->grandtotal ?? 0),
+            'amount_in_words'    => $amount_in_words,
+            
+            'dispatch_date'      => $track?->created_at ? \Carbon\Carbon::parse($track->created_at)->format('d-M-Y') : $orderDate,
+            'transporter'        => $track?->transname ?? 'N/A',
+            'lr_no'              => $track?->lrno ?? 'N/A',
+            'transportno'        => $track?->transcontact ?? 'N/A',
+            'note'               => $track?->text ?? '',
+            'dispatchfrom'       => $dispatchFrom,
+            'dispatchto'         => $dispatchTo,
+        ];
+
         $html = view('order.orderinvoice', $data)->render();
         $mpdf->WriteHTML($html);
-         // 3. Output as Inline PDF to view in browser
-        $pdfContent = $mpdf->Output("invoice-{$orderno}.pdf", 'S'); // 'S' returns the PDF as a string
+        $pdfContent = $mpdf->Output("invoice-{$orderno}.pdf", 'S');
+
         return Response::make($pdfContent, 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline; filename="invoice-' . $orderno . '.pdf"'
