@@ -416,28 +416,35 @@
         <tbody>    
             @foreach($orderdetail as $od)  
             @php 
-                $att = !empty($od->attribute) ? (is_string($od->attribute) ? json_decode($od->attribute) : $od->attribute) : [];
+                $att = !empty($od->attribute) ? (is_string($od->attribute) ? json_decode($od->attribute, true) : (array)$od->attribute) : [];
+            @endphp
+            @if(!empty($att) && is_array($att))
+            @foreach($att as $rawAttri)
+            @php
+              $a = is_array($rawAttri) ? $rawAttri : (array)$rawAttri;
+              $itemColor = $a['color'] ?? ($a['shade_no'] ?? ($a['shade_name'] ?? ($a['finish'] ?? 'N/A')));
+              $itemQty = $a['qty'] ?? ($a['quantity'] ?? ($od->quantity ?? 1));
+              $itemPacking = $a['boxpacking'] ?? ($a['packing'] ?? '1 Box');
+              $itemPrPrice = floatval($a['prprice'] ?? ($a['price'] ?? 0));
+              $itemCoupon = floatval($a['coupon'] ?? 0);
+              $itemAfterCoupon = floatval($a['amntaftrcoupn'] ?? ($itemPrPrice - $itemCoupon));
+              $itemUnitPrice = floatval($a['unitprice'] ?? $itemPrPrice);
+              $itemTotalPrice = floatval($a['totalprice'] ?? ($itemUnitPrice * $itemQty));
             @endphp
             <tr>
-              </tr>
-              @if(!empty($att) && (is_array($att) || is_object($att)))
-              @foreach($att as $attri)
-              <tr>
               <td class="text-center">
-               {{$od->productname}}
-              <br><b>{{$od->hsn}}</b><br>{{$attri->color}}
+               {{$od->productname ?? 'N/A'}}
+              <br><b>{{$od->hsn ?? 'N/A'}}</b><br>{{$itemColor}}
               </td> 
-            <td class="text-right">{{$attri->qty}} ( {{$attri->boxpacking}} )
-            </td>
-            <td class="text-right">{{$attri->prprice}}</td>
-            <td class="text-right">{{$attri->coupon}}</td>
-            <td class="text-right">{{$attri->amntaftrcoupn}}</td>
-            <td class="text-right">{{$attri->unitprice}}</td>
-            <td class="text-right">{{$attri->totalprice}}</td>
-            
-             </tr>
-             @endforeach
-             @endif
+            <td class="text-right">{{$itemQty}} ( {{$itemPacking}} )</td>
+            <td class="text-right">₹{{ number_format($itemPrPrice, 2) }}</td>
+            <td class="text-right">₹{{ number_format($itemCoupon, 2) }}</td>
+            <td class="text-right">₹{{ number_format($itemAfterCoupon, 2) }}</td>
+            <td class="text-right">₹{{ number_format($itemUnitPrice, 2) }}</td>
+            <td class="text-right">₹{{ number_format($itemTotalPrice, 2) }}</td>
+            </tr>
+            @endforeach
+            @endif
             @endforeach
         </tbody>
       </table>

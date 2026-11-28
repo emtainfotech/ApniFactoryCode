@@ -67,7 +67,6 @@
                      <div class="card">
 					<div class="card-body">
 						<div class="table-responsive">
-							<table id="example2" class="table table-striped table-bordered">
 							<table id="example2" class="table table-striped table-bordered align-middle">
 								<thead class="table-dark">
 									<tr>

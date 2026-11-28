@@ -375,22 +375,36 @@
         <tbody>
             @php $key=1;@endphp
              @foreach($orderdetail as $od)
-            @php $att = json_decode($od->attribute);$totl=0; @endphp
-            @foreach($att as $attri)
+            @php
+              $att = !empty($od->attribute) ? (is_string($od->attribute) ? json_decode($od->attribute, true) : (array)$od->attribute) : [];
+              $totl = 0;
+            @endphp
+            @if(!empty($att) && is_array($att))
+            @foreach($att as $rawAttri)
+            @php
+              $a = is_array($rawAttri) ? $rawAttri : (array)$rawAttri;
+              $itemColor = $a['color'] ?? ($a['shade_no'] ?? ($a['shade_name'] ?? ($a['finish'] ?? 'N/A')));
+              $itemQty = $a['qty'] ?? ($a['quantity'] ?? ($od->quantity ?? 1));
+              $itemPacking = $a['boxpacking'] ?? ($a['packing'] ?? '1 Box');
+              $itemUnitPrice = floatval($a['unitprice'] ?? ($a['prprice'] ?? 0));
+              $itemTotalPrice = floatval($a['totalprice'] ?? ($itemUnitPrice * $itemQty));
+              $totl += $itemTotalPrice;
+            @endphp
             <tr>
                 <td>{{$key}}</td>
               <td>
-                <div class="item-desc">{{ $od->productname }}</div>
-                <div class="item-subdesc">{{ $od->brdcmpcat }}</div>
+                <div class="item-desc">{{ $od->productname ?? 'N/A' }}</div>
+                <div class="item-subdesc">{{ $od->brdcmpcat ?? '' }}</div>
               </td>
-              <td style="text-align: center;"><strong>{{ $od->hsn }}</strong><br>{{ $attri->color }}</td>
+              <td style="text-align: center;"><strong>{{ $od->hsn ?? 'N/A' }}</strong><br>{{ $itemColor }}</td>
              
-              <td style="text-align: center;">{{ $attri->qty }} <small class="text-muted">({{ $attri->boxpacking }})</small></td>
-              <td style="text-align: center;">₹{{ $attri->unitprice }}</td>
-              <td style="text-align: center;"><strong>₹{{ $attri->totalprice }}</strong></td>
-              @php $totl += $attri->totalprice; $key=$key+1;@endphp
+              <td style="text-align: center;">{{ $itemQty }} <small class="text-muted">({{ $itemPacking }})</small></td>
+              <td style="text-align: center;">₹{{ number_format($itemUnitPrice, 2) }}</td>
+              <td style="text-align: center;"><strong>₹{{ number_format($itemTotalPrice, 2) }}</strong></td>
+              @php $key=$key+1;@endphp
             </tr>
             @endforeach
+            @endif
           @endforeach
             <!--<tr>-->
             <!--    <td style="text-align: center;">1</td>-->

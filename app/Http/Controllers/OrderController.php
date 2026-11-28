@@ -607,39 +607,59 @@ class OrderController extends Controller
     
     public function sellerorderlist(Request $request)
     {
-         $addby = Auth::user()->id;  
-/*    $query = DB::table('order_status as os1')
-                ->select('os1.order_id', 'os1.status')
-                ->join(DB::raw('(SELECT order_id, MAX(created_at) AS last_status_time 
-                                 FROM order_status 
-                                 GROUP BY order_id) as os2'), function($join) {
-                    $join->on('os1.order_id', '=', 'os2.order_id')
-                         ->on('os1.created_at', '=', 'os2.last_status_time');
-                });
-    if ($request->filled('status')) {
-        $query->where("os1.status", $request->input('status'));
-    }
-    $orderlist = $query->pluck('order_id');
-    $or = Order::where("user_id",$addby)->whereIn("id", $orderlist);
-    if ($request->filled('orderno')) {
-        $or = $or->where('orderno',  $request->input('orderno'));
-    }
-    if($request->filled('from_date') == $request->filled('to_date')){
-        $or = $or->where('created_at', 'like', $request->input('from_date').'%');
-    }else{
-       if ($request->filled('from_date')) {
-             $or = $or->where('created_at', '>=', $request->input('from_date'));
+        $sellerId = Auth::user()->id;
+        $query = Order::where("user_id", $sellerId);
+
+        // Filter by Order Number
+        if ($request->filled('orderno')) {
+            $query->where('orderno', 'like', '%' . trim($request->input('orderno')) . '%');
         }
-        if ($request->filled('to_date')) {
-             $or = $or->where('created_at', '<=', $request->input('to_date'));
+
+        // Filter by Date Range
+        if ($request->filled('from_date') && $request->filled('to_date')) {
+            $query->whereDate('created_at', '>=', $request->input('from_date'))
+                  ->whereDate('created_at', '<=', $request->input('to_date'));
+        } elseif ($request->filled('from_date')) {
+            $query->whereDate('created_at', '>=', $request->input('from_date'));
+        } elseif ($request->filled('to_date')) {
+            $query->whereDate('created_at', '<=', $request->input('to_date'));
         }
-    }
-    $or = $or->get();
-    */
-    $query = DB::table('transections')->where("user_id",$addby)->where("status","success")->pluck('order_no');
-    $or = Order::where("user_id",$addby)->whereIn("orderno", $query)->get();
-    $data['list'] = $or;
-         return view('order.list',$data);
+
+        // Filter by Status (from GET param e.g. status=Order Received or dropdown)
+        $statusFilter = $request->input('status');
+        if (empty($statusFilter)) {
+            // Handle if status came from route string like status=Order Received
+            foreach ($request->all() as $k => $v) {
+                if (is_string($v) && str_starts_with($v, 'status=')) {
+                    $statusFilter = substr($v, 7);
+                    break;
+                }
+            }
+        }
+
+        if (!empty($statusFilter)) {
+            $cleanStatus = trim(urldecode($statusFilter));
+            $matchingOrderNos = DB::table('order_status as os1')
+                ->whereIn('os1.id', function ($sub) {
+                    $sub->selectRaw('MAX(id)')->from('order_status')->groupBy('order_no');
+                })
+                ->where(function ($q) use ($cleanStatus) {
+                    $q->where('os1.status', $cleanStatus)
+                      ->orWhere('os1.status', strtolower($cleanStatus));
+                    if (in_array(strtolower($cleanStatus), ['order received', 'pending', 'wait for confirmation'])) {
+                        $q->orWhereIn('os1.status', ['pending', 'Wait For Confirmation', 'Order Received']);
+                    }
+                })
+                ->pluck('order_no');
+
+            $query->whereIn('orderno', $matchingOrderNos);
+        }
+
+        $orders = $query->orderBy('id', 'desc')->get();
+        $data['list'] = $orders;
+        $data['request'] = $request;
+
+        return view('order.list', $data);
     }
     public function index()
     {

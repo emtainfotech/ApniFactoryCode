@@ -80,13 +80,13 @@
             </a>
             <ul>
                 <li><a href="{{route('order.list')}}"><i class="fa-solid fa-boxes-stacked me-2"></i>All Orders</a></li>
-                <li><a href="{{route('order.list','status=Order Received')}}"><i class="fa-solid fa-bell me-2" style="color: #ffc107;"></i>Order Received</a></li>
-                <li><a href="{{route('order.list','status=Order Processed')}}"><i class="fa-solid fa-gears me-2" style="color: #0dcaf0;"></i>Order Processed</a></li>
-                <li><a href="{{route('order.list','status=In Transit')}}"><i class="fa-solid fa-truck me-2" style="color: #fd7e14;"></i>In Transit</a></li>
-                <li><a href="{{route('order.list','status=Out for Delivery')}}"><i class="fa-solid fa-truck-ramp-box me-2" style="color: #6f42c1;"></i>Out for Delivery</a></li>
-                <li><a href="{{route('order.list','status=Delivered')}}"><i class="fa-solid fa-circle-check me-2" style="color: #198754;"></i>Delivered</a></li>
-                <li><a href="{{route('order.list','status=Pending')}}"><i class="fa-solid fa-clock-rotate-left me-2" style="color: #6c757d;"></i>Pending</a></li>
-                <li><a href="{{route('order.list','status=Returned')}}"><i class="fa-solid fa-arrow-rotate-left me-2" style="color: #dc3545;"></i>Returned</a></li>
+                <li><a href="{{route('order.list', ['status' => 'Order Received'])}}"><i class="fa-solid fa-bell me-2" style="color: #ffc107;"></i>Order Received</a></li>
+                <li><a href="{{route('order.list', ['status' => 'Order Processed'])}}"><i class="fa-solid fa-gears me-2" style="color: #0dcaf0;"></i>Order Processed</a></li>
+                <li><a href="{{route('order.list', ['status' => 'In Transit'])}}"><i class="fa-solid fa-truck me-2" style="color: #fd7e14;"></i>In Transit</a></li>
+                <li><a href="{{route('order.list', ['status' => 'Out for Delivery'])}}"><i class="fa-solid fa-truck-ramp-box me-2" style="color: #6f42c1;"></i>Out for Delivery</a></li>
+                <li><a href="{{route('order.list', ['status' => 'Delivered'])}}"><i class="fa-solid fa-circle-check me-2" style="color: #198754;"></i>Delivered</a></li>
+                <li><a href="{{route('order.list', ['status' => 'Pending'])}}"><i class="fa-solid fa-clock-rotate-left me-2" style="color: #6c757d;"></i>Pending</a></li>
+                <li><a href="{{route('order.list', ['status' => 'Returned'])}}"><i class="fa-solid fa-arrow-rotate-left me-2" style="color: #dc3545;"></i>Returned</a></li>
             </ul>
         </li>
         

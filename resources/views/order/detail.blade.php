@@ -274,11 +274,11 @@
         {{-- Seller --}}
         <div class="party-card">
           <div class="party-label seller-label"><i class="bi bi-shop"></i> Seller</div>
-          <div class="party-name">{{ $seller->name }}</div>
-          <div class="party-row"><i class="bi bi-briefcase"></i><span>{{ $seller->gst }}</span></div>
-          <div class="party-row"><i class="bi bi-envelope"></i><span>{{ $seller->email }}</span></div>
-          <div class="party-row"><i class="bi bi-geo-alt"></i><span>{{ $seller->city }}, {{ $seller->state }}</span></div>
-          <div class="party-row"><i class="bi bi-mailbox"></i><span>Pincode: {{ $seller->pincode }}</span></div>
+          <div class="party-name">{{ $seller->name ?? (Auth::user()->name ?? 'Seller') }}</div>
+          <div class="party-row"><i class="bi bi-briefcase"></i><span>GST: {{ $seller->gst ?? 'N/A' }}</span></div>
+          <div class="party-row"><i class="bi bi-envelope"></i><span>{{ $seller->email ?? (Auth::user()->email ?? 'N/A') }}</span></div>
+          <div class="party-row"><i class="bi bi-geo-alt"></i><span>{{ array_filter([$seller->city ?? null, $seller->state ?? null]) ? implode(', ', array_filter([$seller->city ?? null, $seller->state ?? null])) : 'N/A' }}</span></div>
+          <div class="party-row"><i class="bi bi-mailbox"></i><span>Pincode: {{ $seller->pincode ?? 'N/A' }}</span></div>
         </div>
 
         {{-- Buyer --}}
@@ -326,32 +326,57 @@
         <tbody>
           @foreach($orderdetail as $od)
             @php
-              $att = !empty($od->attribute) ? (is_string($od->attribute) ? json_decode($od->attribute) : $od->attribute) : [];
+              $att = !empty($od->attribute) ? (is_string($od->attribute) ? json_decode($od->attribute, true) : (array)$od->attribute) : [];
             @endphp
-            @if(!empty($att) && (is_array($att) || is_object($att)))
-            @foreach($att as $attri)
+            @if(!empty($att) && is_array($att))
+            @foreach($att as $rawAttri)
+            @php
+              $a = is_array($rawAttri) ? $rawAttri : (array)$rawAttri;
+              $itemColor = $a['color'] ?? ($a['shade_no'] ?? ($a['shade_name'] ?? ($a['finish'] ?? 'N/A')));
+              $itemQty = $a['qty'] ?? ($a['quantity'] ?? ($od->quantity ?? 1));
+              $itemPacking = $a['boxpacking'] ?? ($a['packing'] ?? ($a['unit'] ?? '1 Box'));
+              $itemRate = floatval($a['prprice'] ?? ($a['price'] ?? ($a['rate'] ?? 0)));
+              $itemCoupon = floatval($a['coupon'] ?? 0);
+              $itemAfterDisc = floatval($a['amntaftrcoupn'] ?? ($itemRate - $itemCoupon));
+              $itemBoxPrice = floatval($a['unitprice'] ?? $itemRate);
+              $itemTax = floatval($a['tax'] ?? 0);
+              $itemSubtotal = floatval($a['totalprice'] ?? ($itemBoxPrice * $itemQty));
+              $totl += $itemSubtotal;
+            @endphp
             <tr>
               <td>
-                <div class="product-name">{{ $od->productname }}</div>
-                <div class="product-cat">{{ $od->brdcmpcat }}</div>
+                <div class="product-name">{{ $od->productname ?? 'N/A' }}</div>
+                <div class="product-cat">{{ $od->brdcmpcat ?? '' }}</div>
               </td>
-              <td><strong>{{ $od->hsn }}</strong></td>
+              <td><strong>{{ $od->hsn ?? 'N/A' }}</strong></td>
               <td>
                 <div class="color-cell">
-                  <span class="color-dot"></span>
-                  <span>{{ $attri->color }}</span>
+                  @if($itemColor !== 'N/A')
+                    <span class="color-dot"></span>
+                  @endif
+                  <span>{{ $itemColor }}</span>
                 </div>
               </td>
-              <td>{{ $attri->qty }} <small class="text-muted">({{ $attri->boxpacking }})</small></td>
-              <td>₹{{ $attri->prprice }}</td>
-              <td>₹{{ $attri->coupon }}</td>
-              <td>₹{{ $attri->amntaftrcoupn }}</td>
-              <td>₹{{ $attri->unitprice }}</td>
-              <td><span class="badge-gst">{{ $attri->tax }}%</span></td>
-              <td><strong>₹{{ $attri->totalprice }}</strong></td>
-              @php $totl += $attri->totalprice; @endphp
+              <td>{{ $itemQty }} <small class="text-muted">({{ $itemPacking }})</small></td>
+              <td>₹{{ number_format($itemRate, 2) }}</td>
+              <td>₹{{ number_format($itemCoupon, 2) }}</td>
+              <td>₹{{ number_format($itemAfterDisc, 2) }}</td>
+              <td>₹{{ number_format($itemBoxPrice, 2) }}</td>
+              <td><span class="badge-gst">{{ $itemTax }}%</span></td>
+              <td><strong>₹{{ number_format($itemSubtotal, 2) }}</strong></td>
             </tr>
             @endforeach
+            @else
+            <tr>
+              <td>
+                <div class="product-name">{{ $od->productname ?? 'N/A' }}</div>
+                <div class="product-cat">{{ $od->brdcmpcat ?? '' }}</div>
+              </td>
+              <td><strong>{{ $od->hsn ?? 'N/A' }}</strong></td>
+              <td><span>N/A</span></td>
+              <td>{{ $od->quantity ?? 1 }}</td>
+              <td colspan="6" class="text-muted italic">Standard Item</td>
+            </tr>
             @endif
           @endforeach
         </tbody>
@@ -395,14 +420,15 @@
             <td><i class="bi bi-currency-rupee"></i> Grand Total Payable</td>
             <td>₹{{ $order->grandtotal }}</td>
           </tr>
+          @php $sellerComm = floatval($seller->comission ?? 12.0); @endphp
           <tr class="credit-row">
             <td><i class="bi bi-arrow-return-left"></i> Credit Rate</td>
-            <td>{{ $seller->comission }}%</td>
+            <td>{{ $sellerComm }}%</td>
           </tr>
-          @php $credit = ($order->grandtotal * (100 - $seller->comission)) / 100; @endphp
+          @php $credit = ($order->grandtotal * (100 - $sellerComm)) / 100; @endphp
           <tr class="credit-row">
             <td><i class="bi bi-wallet2"></i> Credit Amount</td>
-            <td>₹{{ $credit }}</td>
+            <td>₹{{ number_format($credit, 2) }}</td>
           </tr>
         </table>
       </div>
