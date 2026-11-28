@@ -88,6 +88,21 @@ HTML)
                     } catch (\Throwable $e) {}
                 }
             }
+
+            // Self-healing schema check: ensures required notification columns exist
+            if (\Illuminate\Support\Facades\Schema::hasTable('notifications')) {
+                if (!\Illuminate\Support\Facades\Schema::hasColumn('notifications', 'body') ||
+                    !\Illuminate\Support\Facades\Schema::hasColumn('notifications', 'customertype')) {
+                    \Illuminate\Support\Facades\Schema::table('notifications', function (\Illuminate\Database\Schema\Blueprint $table) {
+                        if (!\Illuminate\Support\Facades\Schema::hasColumn('notifications', 'body')) {
+                            $table->text('body')->nullable()->after('msg');
+                        }
+                        if (!\Illuminate\Support\Facades\Schema::hasColumn('notifications', 'customertype')) {
+                            $table->string('customertype')->nullable()->after('type');
+                        }
+                    });
+                }
+            }
         } catch (\Throwable $e) {
             // Silently suppress if DB is unreachable during early artisan or composer lifecycle
         }

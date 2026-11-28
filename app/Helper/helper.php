@@ -241,13 +241,21 @@ class Helper {
  }
  
  public static function addnotificationindb($userid,$usertype,$title,$msg){
-     $arymsg = array(
-         "customer_id"=>$userid,
-         "title"=>$title,
-         "body"=>$msg,
-         "customertype"=>$usertype );
-         $rt=DB::table("notifications")->insert($arymsg);
-         if($rt){ return true;}
+     try {
+         $arymsg = array(
+             "customer_id" => ($usertype === 'customer' ? $userid : null),
+             "user_id"     => ($usertype !== 'customer' ? $userid : null),
+             "title"       => $title,
+             "msg"         => $msg,
+             "type"        => $usertype,
+             "msgread"     => 0,
+             "created_at"  => now(),
+             "updated_at"  => now()
+         );
+         return DB::table("notifications")->insert($arymsg);
+     } catch (\Throwable $e) {
+         return false;
+     }
  }
 
  /**

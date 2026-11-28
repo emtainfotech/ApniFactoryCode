@@ -977,19 +977,46 @@ class OrderController extends Controller
          $extra[3] = $request->msg; 
          $sendwhatsapp = static::sendtobuyerthatorderstatuschangedororderplaced((string)$request->buyermobile, (string)$request->status, (string)$request->orderno, (string)$request->msg);
          ///////////////panel notification to seller
-          $bodybuy = "Your Order #'.$request->orderno.' Status has changed to : '.$request->status.'. Please Check The Details in Order Detail.";
-            $savenotificationbuy = array("customer_id"=>$request->userid,"title"=>"Your Order #'.$request->orderno.' Status Changed","body"=>$bodybuy,"msgread"=>0,"customertype"=>"seller");
-            DB::table("notifications")->insert($savenotificationbuy); 
-        //////////////firebase notification to buyermobile
-            $token = Customer::where("mobile",$request->buyermobile)->first();
-            $tokenid = $token->firebaseid;
-            $title = 'Your Order Status is Updated !!!';
-            $screendataid = '';
-            $mobilescreen = '';
-            $body = 'Your Order of OrderID #'.$request->orderno.' status has Changed to '.$request->status.' Please Check Your Order Details';
-            $this->sendnotificationfcm($tokenid,$title,$body,$mobilescreen,$screendataid);
-               $savenotification = array("customer_id"=>$token->id,"title"=>"Your Order #'.$request->orderno.' Status Changed","body"=>$body,"msgread"=>0,"customertype"=>"customer");
-            DB::table("notifications")->insert($savenotification); 
+         try {
+             $bodybuy = "Your Order #{$request->orderno} Status has changed to : {$request->status}. Please Check The Details in Order Detail.";
+             $savenotificationbuy = [
+                 "user_id"     => $request->userid,
+                 "customer_id" => null,
+                 "title"       => "Your Order #{$request->orderno} Status Changed",
+                 "msg"         => $bodybuy,
+                 "msgread"     => 0,
+                 "type"        => "seller",
+                 "created_at"  => now(),
+                 "updated_at"  => now()
+             ];
+             DB::table("notifications")->insert($savenotificationbuy); 
+         } catch (\Throwable $e) {}
+
+         //////////////firebase notification to buyermobile
+         try {
+             $token = Customer::where("mobile", $request->buyermobile)->first();
+             if ($token) {
+                 $tokenid = $token->firebaseid;
+                 $title = 'Your Order Status is Updated !!!';
+                 $screendataid = '';
+                 $mobilescreen = '';
+                 $body = 'Your Order of OrderID #' . $request->orderno . ' status has Changed to ' . $request->status . ' Please Check Your Order Details';
+                 if (!empty($tokenid)) {
+                     $this->sendnotificationfcm($tokenid, $title, $body, $mobilescreen, $screendataid);
+                 }
+                 $savenotification = [
+                     "customer_id" => $token->id,
+                     "user_id"     => null,
+                     "title"       => "Your Order #{$request->orderno} Status Changed",
+                     "msg"         => $body,
+                     "msgread"     => 0,
+                     "type"        => "customer",
+                     "created_at"  => now(),
+                     "updated_at"  => now()
+                 ];
+                 DB::table("notifications")->insert($savenotification); 
+             }
+         } catch (\Throwable $e) {}
         }
 if ($action == 'trackstatus') {
     // 1. Capture and normalize form input properties
