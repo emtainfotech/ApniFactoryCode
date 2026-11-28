@@ -693,22 +693,47 @@ class OrderController extends Controller
      * @param  \App\Models\order  $order
      * @return \Illuminate\Http\Response
      */
-    public function show($orderno)
+    public function show($identifier)
     {
-        $order = Order::where("orderno",$orderno)->first();
-        $cartattribut = DB::table("orderdetail")->where("orderno",$orderno)->get();
+        $order = is_numeric($identifier)
+            ? (Order::find($identifier) ?: Order::where("orderno", $identifier)->first())
+            : Order::where("orderno", $identifier)->first();
+
+        if (!$order) {
+            abort(404, 'Order not found.');
+        }
+
+        $orderno = $order->orderno;
+        $cartattribut = DB::table("orderdetail")
+            ->where(function($q) use ($orderno, $order) {
+                $q->where("orderno", $orderno)
+                  ->orWhere("order_id", $order->id);
+            })
+            ->get();
+
         $data['title'] = 'ORDERS';
         $data['order'] = $order;
         $data['orderdetail'] = $cartattribut;
-        $data['profile'] = Profile::where("viewon",'Invoice')->get();
-        $data['seller'] = Company::where("user_id",Auth::user()->id)->first();
-        $data['buyer'] = Customer::where("id",$order->customer_id)->first();
-        $data['track'] = DB::table("order_tracks")->where("orderno",$orderno)->first();
-        $data['status'] = DB::table("order_status")->where("order_no",$orderno)->get();
+        $data['profile'] = Profile::where("viewon", 'Invoice')->get();
+        $data['seller'] = Company::where("user_id", Auth::user()->id)->first() ?: Company::where("user_id", $order->user_id)->first();
+        $data['buyer'] = $order->customer_id ? Customer::where("id", $order->customer_id)->first() : null;
+        $data['track'] = DB::table("order_tracks")
+            ->where(function($q) use ($orderno, $order) {
+                $q->where("orderno", $orderno)
+                  ->orWhere("order_id", $order->id);
+            })
+            ->first();
+
+        $data['status'] = DB::table("order_status")
+            ->where(function($q) use ($orderno, $order) {
+                $q->where("order_no", $orderno)
+                  ->orWhere("order_id", $order->id);
+            })
+            ->orderBy('id', 'asc')
+            ->get();
         
-        $coupon_code = json_decode($data['order']->coupon_code); 
-         return view('order.detail',$data);
-        
+        $coupon_code = !empty($order->coupon_code) ? json_decode($order->coupon_code) : null; 
+        return view('order.detail', $data);
     }
     public function invoiceforappuser($orderno){
         require_once public_path().'/mpdf/vendor/autoload.php';
@@ -716,10 +741,14 @@ class OrderController extends Controller
             'mode' => 'utf-8','format' => 'A4','margin_left' => 10, 'margin_right' => 10, 'margin_top' => 12, 'margin_bottom' => 12,
         ]);
 
-        $order = Order::where("orderno", $orderno)->first();
+        $order = is_numeric($orderno)
+            ? (Order::find($orderno) ?: Order::where("orderno", $orderno)->first())
+            : Order::where("orderno", $orderno)->first();
         if (!$order) {
             abort(404, 'Order not found.');
         }
+
+        $orderno = $order->orderno;
 
         $orderdetail = DB::table("orderdetail")->where("orderno", $orderno)->get();
         $seller = Company::where("user_id", $order->user_id)->first();
@@ -871,10 +900,19 @@ class OrderController extends Controller
      * @param  \App\Models\order  $order
      * @return \Illuminate\Http\Response
      */
-    public function update(Request $request, Order $order)
+    public function update(Request $request, $order)
     {  
+        if (!$order instanceof Order) {
+            $order = is_numeric($order)
+                ? (Order::find($order) ?: Order::where("orderno", $order)->first())
+                : Order::where("orderno", $order)->first();
+        }
+        if (!$order) {
+            abort(404, 'Order not found.');
+        }
+
         $action = $request->action;
-        $company = Company::where("user_id",$order->user_id)->first();
+        $company = Company::where("user_id", $order->user_id)->first();
     /*   
     //////pending comission updates
     if($action=='trackstatus'){
