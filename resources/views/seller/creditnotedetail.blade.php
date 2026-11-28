@@ -416,10 +416,11 @@
         <tbody>    
             @foreach($orderdetail as $od)  
             @php 
-                $att = json_decode($od->attribute); 
+                $att = !empty($od->attribute) ? (is_string($od->attribute) ? json_decode($od->attribute) : $od->attribute) : [];
             @endphp
             <tr>
               </tr>
+              @if(!empty($att) && (is_array($att) || is_object($att)))
               @foreach($att as $attri)
               <tr>
               <td class="text-center">
@@ -436,6 +437,7 @@
             
              </tr>
              @endforeach
+             @endif
             @endforeach
         </tbody>
       </table>

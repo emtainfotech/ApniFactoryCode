@@ -265,7 +265,10 @@
       Party Details
     </div>
     <div class="od-card-body">
-      @php $address = json_decode($order->address); @endphp
+      @php
+        $rawAddr = $order->address;
+        $address = is_string($rawAddr) ? json_decode($rawAddr) : (is_object($rawAddr) ? $rawAddr : null);
+      @endphp
       <div class="party-grid">
 
         {{-- Seller --}}
@@ -281,10 +284,16 @@
         {{-- Buyer --}}
         <div class="party-card">
           <div class="party-label buyer-label"><i class="bi bi-person-circle"></i> Buyer</div>
-          <div class="party-name">{{ $buyer->name }}</div>
-          <div class="party-row"><i class="bi bi-house-door"></i><span>{{ $address->name }}, {{ $address->landmark1 }}, {{ $address->landmark2 }}</span></div>
-          <div class="party-row"><i class="bi bi-geo-alt"></i><span>{{ $address->city }}, {{ $address->state }}, {{ $address->country }}</span></div>
-          <div class="party-row"><i class="bi bi-mailbox"></i><span>Pincode: {{ $address->pincode }}</span></div>
+          <div class="party-name">{{ $buyer->name ?? 'N/A' }}</div>
+          @if($address)
+          <div class="party-row"><i class="bi bi-house-door"></i><span>{{ $address->name ?? '' }}, {{ $address->landmark1 ?? '' }}, {{ $address->landmark2 ?? '' }}</span></div>
+          <div class="party-row"><i class="bi bi-geo-alt"></i><span>{{ $address->city ?? '' }}, {{ $address->state ?? '' }}, {{ $address->country ?? '' }}</span></div>
+          <div class="party-row"><i class="bi bi-mailbox"></i><span>Pincode: {{ $address->pincode ?? 'N/A' }}</span></div>
+          @elseif(!empty($order->address))
+          <div class="party-row"><i class="bi bi-house-door"></i><span>{{ $order->address }}</span></div>
+          @else
+          <div class="party-row"><span class="text-muted italic">No address recorded</span></div>
+          @endif
         </div>
 
       </div>
@@ -316,7 +325,10 @@
         </thead>
         <tbody>
           @foreach($orderdetail as $od)
-            @php $att = json_decode($od->attribute); @endphp
+            @php
+              $att = !empty($od->attribute) ? (is_string($od->attribute) ? json_decode($od->attribute) : $od->attribute) : [];
+            @endphp
+            @if(!empty($att) && (is_array($att) || is_object($att)))
             @foreach($att as $attri)
             <tr>
               <td>
@@ -340,6 +352,7 @@
               @php $totl += $attri->totalprice; @endphp
             </tr>
             @endforeach
+            @endif
           @endforeach
         </tbody>
       </table>
@@ -370,12 +383,14 @@
             <td><i class="bi bi-receipt"></i> Net After Discount</td>
             <td>₹{{ $order->netamount }}</td>
           </tr>
+          @if(!empty($taxdetail) && (is_array($taxdetail) || is_object($taxdetail)))
           @foreach($taxdetail as $taxdt)
           <tr>
-            <td><i class="bi bi-plus-circle"></i> {{ $taxdt['name'] }}</td>
-            <td>₹{{ $taxdt['value'] }}</td>
+            <td><i class="bi bi-plus-circle"></i> {{ is_array($taxdt) ? ($taxdt['name'] ?? '') : ($taxdt->name ?? '') }}</td>
+            <td>₹{{ is_array($taxdt) ? ($taxdt['value'] ?? '') : ($taxdt->value ?? '') }}</td>
           </tr>
           @endforeach
+          @endif
           <tr class="summary-divider grand-row">
             <td><i class="bi bi-currency-rupee"></i> Grand Total Payable</td>
             <td>₹{{ $order->grandtotal }}</td>

@@ -74,27 +74,27 @@
                 <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
                     <div>
                         <dt class="text-sm font-medium text-gray-500 inline">Customer Name</dt>:
-                        <dd class="mt-1 text-sm text-gray-900 inline font-medium">{{ $record->customer->name ?? 'N/A' }}</dd>
+                        <dd class="mt-1 text-sm text-gray-900 inline font-medium">{{ $record->customer?->name ?? 'N/A' }}</dd>
                     </div>
                     <div>
                         <dt class="text-sm font-medium text-gray-500 inline">Seller Name</dt>:
-                        <dd class="mt-1 text-sm text-gray-900 inline font-medium">{{ $seller->name ?? 'N/A' }}</dd>
+                        <dd class="mt-1 text-sm text-gray-900 inline font-medium">{{ $seller?->name ?? 'N/A' }}</dd>
                     </div>
                     <div>
                         <dt class="text-sm font-medium text-gray-500 inline">Customer Phone</dt>:
-                        <dd class="mt-1 text-sm text-gray-900 inline">{{ $record->customer->phone ?? 'N/A' }}</dd>
+                        <dd class="mt-1 text-sm text-gray-900 inline">{{ $record->customer?->phone ?? 'N/A' }}</dd>
                     </div>
                     <div>
                         <dt class="text-sm font-medium text-gray-500 inline">Seller GST</dt>:
-                        <dd class="mt-1 text-sm text-gray-900 inline">{{ $seller->gst ?? 'N/A' }}</dd>
+                        <dd class="mt-1 text-sm text-gray-900 inline">{{ $seller?->gst ?? 'N/A' }}</dd>
                     </div>
                     <div>
                         <dt class="text-sm font-medium text-gray-500 inline">Customer Email</dt>:
-                        <dd class="mt-1 text-sm text-gray-900 inline">{{ $record->customer->email ?? 'N/A' }}</dd>
+                        <dd class="mt-1 text-sm text-gray-900 inline">{{ $record->customer?->email ?? 'N/A' }}</dd>
                     </div>
                     <div>
                         <dt class="text-sm font-medium text-gray-500 inline">Seller Mobile</dt>:
-                        <dd class="mt-1 text-sm text-gray-900 inline">{{ $seller->mobile ?? 'N/A' }}</dd>
+                        <dd class="mt-1 text-sm text-gray-900 inline">{{ $seller?->mobile ?? 'N/A' }}</dd>
                     </div>
                 </div>
             </div>
@@ -103,14 +103,26 @@
             <div class="px-4 py-5 sm:p-6">
                 <h3 class="text-lg leading-6 font-medium text-gray-900 mb-4">Billing Address</h3>
                 <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                                        @php  $address = json_decode($record->address);        @endphp
-                                        @foreach($address as $key=>$ad)
-                    <div>
-                        <dt class="text-sm font-medium text-gray-500" style="display: inline-block;">{{$key}}</dt>
-                        <dd class="mt-1 text-sm text-gray-900" style="display: inline-block;"> : {{ $ad ?? 'N/A' }}</dd>
-                    </div>
-                                        @endforeach
-                    
+                    @php
+                        $rawAddress = $record->address;
+                        $address = is_string($rawAddress) ? json_decode($rawAddress, true) : (is_array($rawAddress) ? $rawAddress : null);
+                    @endphp
+                    @if(!empty($address) && (is_array($address) || is_object($address)))
+                        @foreach($address as $key => $ad)
+                            <div>
+                                <dt class="text-sm font-medium text-gray-500 inline">{{ ucwords(str_replace('_', ' ', $key)) }}</dt>:
+                                <dd class="mt-1 text-sm text-gray-900 inline font-medium">{{ is_scalar($ad) ? $ad : json_encode($ad) }}</dd>
+                            </div>
+                        @endforeach
+                    @elseif(!empty($record->address))
+                        <div class="col-span-2">
+                            <p class="text-sm text-gray-900">{{ $record->address }}</p>
+                        </div>
+                    @else
+                        <div class="col-span-2">
+                            <p class="text-sm text-gray-500 italic">No billing address details recorded for this order.</p>
+                        </div>
+                    @endif
                 </div>
             </div>
         </div>
@@ -204,28 +216,41 @@
                                     </thead>
                                     <tbody class="bg-white divide-y divide-gray-200">
                                          @foreach($orderdetail as $od)  
-                                        @php  $att = json_decode($od->attribute);        @endphp
+                                        @php
+                                            $att = !empty($od->attribute) ? (is_string($od->attribute) ? json_decode($od->attribute) : $od->attribute) : [];
+                                        @endphp
+                                        @if(!empty($att) && (is_array($att) || is_object($att)))
                                         @foreach($att as $attri)
                                           <tr>
-                                          <td  class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                                           {{$od->productname}}(  <b>{{$od->hsn}}</b>)
+                                          <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                                           {{$od->productname ?? 'N/A'}}(  <b>{{$od->hsn ?? 'N/A'}}</b>)
                                           <br>
-                                          <small class="text-muted">{{$od->brdcmpcat}} </small>
+                                          <small class="text-muted">{{$od->brdcmpcat ?? ''}} </small>
                                           </td> 
-                                              <td>{{$attri->color}}</td>
-                                        <td  class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{$attri->qty}} ( {{$attri->boxpacking}} )
+                                              <td>{{$attri->color ?? 'N/A'}}</td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{$attri->qty ?? ($od->quantity ?? 1)}} ( {{$attri->boxpacking ?? '1 Box'}} )
                                         </td>
-                                        <td  class="px-6 py-4 whitespace-nowrap text-sm text-gray-900"> ₹{{ number_format($attri->prprice ?? 0, 2) }}</td>
-                                        <td  class="px-6 py-4 whitespace-nowrap text-sm text-gray-900"> ₹{{ number_format($attri->coupon ?? 0, 2) }}</td>
-                                        <td  class="px-6 py-4 whitespace-nowrap text-sm text-gray-900"> ₹{{ number_format($attri->amntaftrcoupn ?? 0, 2) }}</td>
-                                        <td  class="px-6 py-4 whitespace-nowrap text-sm text-gray-900"> ₹{{ number_format($attri->unitprice ?? 0, 2) }}</td>
-                                        <td  class="px-6 py-4 whitespace-nowrap text-sm text-gray-900"> ₹{{ number_format($attri->tax ?? 0, 2) }}%</td>
-                                        <td  class="px-6 py-4 whitespace-nowrap text-sm text-gray-900"> ₹{{ number_format($attri->totalprice ?? 0, 2) }}</td>
-                                        
-                                         </tr>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900"> ₹{{ number_format($attri->prprice ?? 0, 2) }}</td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900"> ₹{{ number_format($attri->coupon ?? 0, 2) }}</td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900"> ₹{{ number_format($attri->amntaftrcoupn ?? 0, 2) }}</td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900"> ₹{{ number_format($attri->unitprice ?? 0, 2) }}</td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900"> {{ number_format($attri->tax ?? 0, 2) }}%</td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900"> ₹{{ number_format($attri->totalprice ?? 0, 2) }}</td>
+                                          </tr>
                                          @endforeach
+                                         @else
+                                          <tr>
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                                                {{$od->productname ?? 'N/A'}} (<b>{{$od->hsn ?? 'N/A'}}</b>)
+                                                <br>
+                                                <small class="text-muted">{{$od->brdcmpcat ?? ''}}</small>
+                                            </td>
+                                            <td colspan="8" class="px-6 py-4 text-sm text-gray-500 italic">
+                                                Quantity: {{ $od->quantity ?? 1 }}
+                                            </td>
+                                          </tr>
+                                         @endif
                                          @endforeach
-                                       
                                     </tbody>
                                 </table>
                             </div>
@@ -240,7 +265,7 @@
             <div class="px-4 py-5 sm:p-6">
                 <h3 class="text-lg leading-6 font-medium text-gray-900 mb-4">Order Tracking Details</h3>
                 <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                                        @if(!empty($track))
+                                        @if(!empty($track) && (is_array($track) || is_object($track)))
                                         @foreach($track as $key=>$tr)
                                         @if($key=='id' or $key=='order_id')
                                         @elseif($key=='billty' or $key=='invoice') 
@@ -309,7 +334,7 @@
                 <h3 class="text-lg leading-6 font-medium text-gray-900 mb-4">Order Payment Details</h3>
                 <div class="grid grid-cols-1 gap-5 sm:grid-cols-1">
                     
-                        @if($transections)
+                        @if(!empty($transections) && (is_array($transections) || is_object($transections)))
                                         @foreach($transections as $key=>$paymt)
                                          @if($key=='id' or $key=='order_id' or $key=='customer_id' or $key=='user_id' or $key=='txnmethod')
                                         @else
