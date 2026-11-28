@@ -148,6 +148,7 @@
                                 <th>Commission</th>
                                 <th>Credited</th>
                                 <th>Balance</th>
+                                <th>Note</th>
                                 <th>Source</th>
                                 <th class="text-center">Actions</th>
                             </tr>
@@ -176,11 +177,19 @@
                                         </span>
                                     </td>
                                     <td class="fw-bold text-primary">₹{{ number_format((float)$item->balance, 2) }}</td>
+                                    <td style="max-width: 180px;">
+                                        <span class="d-inline-block text-truncate small" style="max-width: 160px;" title="{{ $item->msg }}">
+                                            {{ $item->msg ?: '-' }}
+                                        </span>
+                                    </td>
                                     <td>
                                         <span class="badge bg-secondary">{{ strtoupper($item->addby ?? 'SYSTEM') }}</span>
                                     </td>
                                     <td class="text-center">
                                         <div class="btn-group btn-group-sm">
+                                            <button type="button" class="btn btn-outline-warning" data-bs-toggle="modal" data-bs-target="#editNoteModal{{ $item->id }}" title="Edit Note">
+                                                <i class="fa-solid fa-pencil"></i>
+                                            </button>
                                             <a class="btn btn-outline-primary" href="{{ route('creditnotes.detail', $item->id) }}" title="View Details">
                                                 <i class="fa-regular fa-eye"></i>
                                             </a>
@@ -188,11 +197,36 @@
                                                 <i class="fa-solid fa-file-pdf"></i>
                                             </a>
                                         </div>
+
+                                        <!-- Edit Note Modal -->
+                                        <div class="modal fade text-start" id="editNoteModal{{ $item->id }}" tabindex="-1" aria-labelledby="editNoteModalLabel{{ $item->id }}" aria-hidden="true">
+                                            <div class="modal-dialog">
+                                                <form method="POST" action="{{ route('admin.creditnotes.update-note', $item->id) }}">
+                                                    @csrf
+                                                    <div class="modal-content">
+                                                        <div class="modal-header">
+                                                            <h5 class="modal-title" id="editNoteModalLabel{{ $item->id }}">Edit Transaction Note (#{{ $item->orderno }})</h5>
+                                                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                                        </div>
+                                                        <div class="modal-body">
+                                                            <div class="mb-3">
+                                                                <label class="form-label fw-bold">Transaction Note</label>
+                                                                <textarea name="msg" class="form-control" rows="5" required>{{ $item->msg }}</textarea>
+                                                            </div>
+                                                        </div>
+                                                        <div class="modal-footer">
+                                                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                                            <button type="submit" class="btn btn-primary">Save Note</button>
+                                                        </div>
+                                                    </div>
+                                                </form>
+                                            </div>
+                                        </div>
                                     </td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="10" class="text-center py-4 text-muted">
+                                    <td colspan="11" class="text-center py-4 text-muted">
                                         <i class="fa-solid fa-receipt fa-2x mb-2 d-block text-secondary"></i>
                                         No credit notes found. Click <strong>"⚡ Generate Credit Notes Now"</strong> above to settle delivered orders.
                                     </td>

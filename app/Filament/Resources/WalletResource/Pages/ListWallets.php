@@ -35,7 +35,8 @@ class ListWallets extends ListRecords
                         Notification::make()
                             ->title('All Orders Settled')
                             ->body($result['message'] ?? 'No pending delivered orders found awaiting credit notes.')
-                            ->info()
+                            ->icon('heroicon-o-information-circle')
+                            ->iconColor('primary')
                             ->send();
                     }
                 }),

@@ -481,6 +481,7 @@ Route::delete('/product/filter/{id}', [ProductController::class, 'destroyFilter'
         // --- Admin Credit Notes & Settlements ---
         Route::get('/admin/creditnotes', [PageController::class, 'adminCreditNotesIndex'])->name('admin.creditnotes.index');
         Route::post('/admin/creditnotes/generate', [PageController::class, 'adminGenerateCreditNotes'])->name('admin.creditnotes.generate');
+        Route::post('/admin/creditnotes/{id}/update-note', [PageController::class, 'updateCreditNoteMsg'])->name('admin.creditnotes.update-note');
 
 });
 

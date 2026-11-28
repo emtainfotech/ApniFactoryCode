@@ -54,16 +54,16 @@ class WalletResource extends Resource
                                 'credit' => 'Credit',
                                 'debit' => 'Debit',
                             ])
-                            ->required()
+                            ->required(fn ($livewire) => $livewire instanceof Pages\CreateWallet)
                             ->reactive(),
 
                         Components\TextInput::make('amount')
                             ->label('Amount')
                             ->numeric()
-                            ->required()
+                            ->required(fn ($livewire) => $livewire instanceof Pages\CreateWallet)
                             ->minValue(0.01)
                             ->step(0.01)
-                            ->prefix('$')
+                            ->prefix('₹')
                             ->reactive()
                             ->afterStateUpdated(function ($state, callable $get, callable $set) {
                                 $action = $get('action');
@@ -151,10 +151,11 @@ class WalletResource extends Resource
             Columns\TextColumn::make('balance'),
                 // ->money(),
 
-            // Columns\TextColumn::make('msg')
-            //     ->label('Note')
-            //     ->limit(30)
-            //     ->tooltip(fn ($record) => $record->msg),
+            Columns\TextColumn::make('msg')
+                ->label('Transaction Note')
+                ->limit(35)
+                ->searchable()
+                ->tooltip(fn ($record) => $record->msg),
 
             Columns\TextColumn::make('created_at')
                 ->label('Date')
@@ -194,7 +195,35 @@ class WalletResource extends Resource
         ])
         ->defaultSort('created_at', 'desc')
         ->actions([
-            // Tables\Actions\EditAction::make(),
+            Tables\Actions\Action::make('edit_note')
+                ->label('Edit Note')
+                ->icon('heroicon-o-pencil-alt')
+                ->button()
+                ->color('warning')
+                ->modalHeading(fn ($record) => "Edit Transaction Note (#" . ($record->orderno ?: $record->id) . ")")
+                ->modalSubheading('Update the transaction or credit note details.')
+                ->modalButton('Save Note')
+                ->form([
+                    Components\Textarea::make('msg')
+                        ->label('Transaction Note')
+                        ->required()
+                        ->rows(5)
+                        ->columnSpanFull(),
+                ])
+                ->mountUsing(fn (\Filament\Forms\ComponentContainer $form, $record) => $form->fill([
+                    'msg' => $record->msg,
+                ]))
+                ->action(function ($record, array $data) {
+                    $record->update(['msg' => $data['msg']]);
+                    \Filament\Notifications\Notification::make()
+                        ->title('Note Updated')
+                        ->body("Transaction note for #" . ($record->orderno ?: $record->id) . " updated successfully.")
+                        ->success()
+                        ->send();
+                }),
+
+            Tables\Actions\EditAction::make()
+                ->color('primary'),
             Tables\Actions\ViewAction::make()
                 ->icon('heroicon-o-document-text')
                 ->color('secondary'),
@@ -206,7 +235,7 @@ class WalletResource extends Resource
                 ->color('success') // Aap apne hisab se color change kar sakte hain (e.g., primary
                 ->url(fn ($record) => route('invoice.pdf', ['id' => $record->id]))
                 ->openUrlInNewTab() // Agar aap chahte hain ki PDF naye tab me khule
-                ->visible(fn ($record) => $record->addby === 'system')  
+                ->visible(fn ($record) => $record->addby === 'system' || !empty($record->orderno))  
         ],position: \Filament\Tables\Actions\Position::BeforeColumns) // Isse icons sabse pehle (first
         ->bulkActions([
             Tables\Actions\DeleteBulkAction::make(),

@@ -996,47 +996,92 @@ if ($action == 'trackstatus') {
     }
      public function generatePdf_ofcreditnotetoseller($id)
     {
-        // 1. Fetch data from database with its relationships
+        // 1. Fetch data from database with null-safe fallbacks
         $invoice = DB::table("wallet")->find($id);
-        $linkedinvoice = DB::table("order_tracks")->where("orderno",$invoice->orderno)->first('invoiceno');
-        $Company = Company::where("user_id",$invoice->user_id)->first();
-        $order = DB::table("orders")->where("orderno",$invoice->orderno)->first('grandtotal');
-            $subtotal = floatval($order->grandtotal);
-            $total_value = ($subtotal*$Company->comission)/100;
-        //       // 2. Calculate 9% CGST and 9% SGST
-            $cgst = $total_value * 0.09;
-            $sgst = $total_value * 0.09;
+        if (!$invoice) {
+            abort(404, 'Credit note not found.');
+        }
+
+        $user = DB::table('users')->find($invoice->user_id);
+        $Company = Company::where("user_id", $invoice->user_id)->first();
+        $order = !empty($invoice->orderno) ? DB::table("orders")->where("orderno", $invoice->orderno)->first() : null;
+        $linkedinvoice = !empty($invoice->orderno) ? DB::table("order_tracks")->where("orderno", $invoice->orderno)->first('invoiceno') : null;
+
+        // Seller / Company details fallback
+        $sellerName = $Company?->name ?: ($user?->name ?: 'Vendor / Seller');
+        $sellerEmail = $Company?->email ?: ($user?->email ?: 'N/A');
+        $addressParts = array_filter([$Company?->city, $Company?->state, $Company?->pincode]);
+        $sellerAddress = !empty($addressParts) ? implode(' , ', $addressParts) : 'N/A';
+        $sellerGstin = $Company?->gst ?: 'N/A';
+
+        // Commission rate fallback
+        $commissionRate = floatval($Company?->comission ?: 12.0);
+
+        // Calculate order / sale total
+        if ($order && floatval($order->grandtotal) > 0) {
+            $orderGrandTotal = floatval($order->grandtotal);
+        } else {
+            $orderGrandTotal = floatval($invoice->value ?: ($invoice->credit ?: $invoice->balance));
+        }
+
+        // Calculate commission subtotal
+        if (!empty($invoice->commission) && floatval($invoice->commission) > 0) {
+            $subtotal = floatval($invoice->commission);
+        } elseif ($orderGrandTotal > 0 && $commissionRate > 0) {
+            $subtotal = round(($orderGrandTotal * $commissionRate) / 100, 2);
+        } else {
+            $subtotal = floatval($invoice->credit ?: $invoice->balance);
+        }
+
+        // 2. Calculate 9% CGST and 9% SGST
+        $cgst = round($subtotal * 0.09, 2);
+        $sgst = round($subtotal * 0.09, 2);
             
-        //     // 3. Calculate Total Invoice Value
-             $grandtotal = $total_value + $cgst + $sgst;
-            // 4. Convert Total Value to Words (Indian Rupees format)
-            $formatter = new \NumberFormatter("en_IN", \NumberFormatter::SPELLOUT);
-            $amount_in_words = ucwords($formatter->format(round($grandtotal, 2))) . ' Rupees Only';
-             // 2. Map your data structure to match the template requirements
+        // 3. Calculate Total Invoice Value
+        $total_value = round($subtotal + $cgst + $sgst, 2);
+
+        // 4. Convert Total Value to Words (Indian Rupees format) safely
+        $amount_in_words = 'INR ' . number_format($total_value, 2);
+        if (class_exists('\NumberFormatter')) {
+            try {
+                $formatter = new \NumberFormatter("en_IN", \NumberFormatter::SPELLOUT);
+                $formatted = $formatter->format(round($total_value, 2));
+                if ($formatted) {
+                    $amount_in_words = ucwords($formatted) . ' Rupees Only';
+                }
+            } catch (\Throwable $e) {}
+        }
+
+        $linkedInvoiceNo = $linkedinvoice?->invoiceno ?: ('INV-' . ($invoice->orderno ?: $invoice->id));
+
+        // 5. Map data structure to match template requirements
         $data = [
-            'invoice_no'       => 'IN-AF-200010'.$invoice->id,
-            'invoice_date'     => \Carbon\Carbon::parse($invoice->created_at)->format('d-M-Y'),
-            'seller_id'        => $Company->email,
-            'order_id'         => $invoice->orderno,
-            'linked_invoice'   => $linkedinvoice->invoiceno,
+            'invoice_no'       => 'IN-AF-200010' . $invoice->id,
+            'invoice_date'     => $invoice->created_at ? \Carbon\Carbon::parse($invoice->created_at)->format('d-M-Y') : now()->format('d-M-Y'),
+            'seller_id'        => $sellerEmail,
+            'order_id'         => $invoice->orderno ?: 'N/A',
+            'linked_invoice'   => $linkedInvoiceNo,
             
             // Seller Info
-            'seller_name'      => $Company->name,
-            'seller_address'   => $Company->city.' , '.$Company->state.' , '.$Company->pincode,
-            'seller_gstin'     => $Company->gst,
+            'seller_name'      => $sellerName,
+            'seller_address'   => $sellerAddress,
+            'seller_gstin'     => $sellerGstin,
             
             // Pricing Metrics
-            'subtotal'         => $total_value,
+            'subtotal'         => $subtotal,
             'cgst'             => $cgst,
             'sgst'             => $sgst,
-            'total_value'      => $grandtotal,
-            'amount_in_words'  => $amount_in_words, // e.g., "Ten Thousand..."
+            'total_value'      => $total_value,
+            'amount_in_words'  => $amount_in_words,
             
             // Items Collection array
-            'items'            => ["text"=>"Commission On Accepted Sale Value","smalltext"=>"( ₹ $order->grandtotal * $Company->comission % )"]
+            'items'            => [
+                "text"      => "Commission On Accepted Sale Value",
+                "smalltext" => "( ₹ " . number_format($orderGrandTotal, 2) . " * " . $commissionRate . " % )"
+            ]
         ];
 
-        // 3. Initialize mPDF configurations
+        // 6. Initialize mPDF configurations
         $mpdf = new \Mpdf\Mpdf([
             'mode'         => 'utf-8',
             'format'       => 'A4',
@@ -1046,19 +1091,18 @@ if ($action == 'trackstatus') {
             'margin_bottom'=> 15,
         ]);
 
-        // 4. Bind view context variables and extract html code content 
+        // 7. Bind view context variables and extract html code content 
         $html = view('creditcmsn_invoice', $data)->render();
 
         $mpdf->WriteHTML($html);
-         // 3. Output as Inline PDF to view in browser
-    $pdfContent = $mpdf->Output("invoice-{$data['invoice_no']}.pdf", 'S'); // 'S' returns the PDF as a string
 
-    return Response::make($pdfContent, 200, [
-        'Content-Type' => 'application/pdf',
-        'Content-Disposition' => 'inline; filename="invoice-' . $data['invoice_no'] . '.pdf"'
-    ]);   
-        //return response($mpdf->Output("invoice-{$data['invoice_no']}.pdf", 'I'));
-                //->header('Content-Type', 'application/pdf');
+        // 8. Output as Inline PDF to view in browser
+        $pdfContent = $mpdf->Output("invoice-{$data['invoice_no']}.pdf", 'S');
+
+        return \Illuminate\Support\Facades\Response::make($pdfContent, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="invoice-' . $data['invoice_no'] . '.pdf"'
+        ]);
     }
    /* public function invoiceforappuser($orderno){
          $record = DB::table('order_tracks')->where("orderno", $orderno)->first('invoice');

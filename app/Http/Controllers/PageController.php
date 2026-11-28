@@ -156,6 +156,22 @@ class PageController extends Controller
 
         return redirect()->back()->with('info', $result['message']);
     }
+
+    public function updateCreditNoteMsg(Request $request, $id)
+    {
+        $request->validate([
+            'msg' => 'required|string',
+        ]);
+
+        \Illuminate\Support\Facades\DB::table('wallet')
+            ->where('id', $id)
+            ->update([
+                'msg' => $request->input('msg'),
+                'updated_at' => now(),
+            ]);
+
+        return redirect()->back()->with('success', 'Transaction note updated successfully.');
+    }
      
       public function helppageofseller()
     {

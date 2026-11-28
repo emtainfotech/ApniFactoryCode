@@ -64,6 +64,12 @@ class GeneratedCreditNotesWidget extends BaseWidget
                 ->label('Wallet Balance')
                 ->formatStateUsing(fn ($record) => '₹' . number_format((float)$record->balance, 2)),
 
+            Tables\Columns\TextColumn::make('msg')
+                ->label('Transaction Note')
+                ->limit(35)
+                ->tooltip(fn ($record) => $record->msg)
+                ->searchable(),
+
             Tables\Columns\BadgeColumn::make('addby')
                 ->label('Source')
                 ->colors([
@@ -98,7 +104,8 @@ class GeneratedCreditNotesWidget extends BaseWidget
                         Notification::make()
                             ->title('All Orders Settled')
                             ->body($result['message'] ?? 'No delivered orders found awaiting credit notes.')
-                            ->info()
+                            ->icon('heroicon-o-information-circle')
+                            ->iconColor('primary')
                             ->send();
                     }
                 }),
@@ -115,6 +122,33 @@ class GeneratedCreditNotesWidget extends BaseWidget
     protected function getTableActions(): array
     {
         return [
+            Tables\Actions\Action::make('edit_note')
+                ->label('Edit Note')
+                ->icon('heroicon-o-pencil-alt')
+                ->button()
+                ->color('warning')
+                ->modalHeading(fn (Wallet $record) => "Edit Transaction Note (#{$record->orderno})")
+                ->modalSubheading('Update the settlement or transaction note for this credit note.')
+                ->modalButton('Save Note')
+                ->form([
+                    \Filament\Forms\Components\Textarea::make('msg')
+                        ->label('Transaction Note')
+                        ->required()
+                        ->rows(5)
+                        ->columnSpanFull(),
+                ])
+                ->mountUsing(fn (\Filament\Forms\ComponentContainer $form, Wallet $record) => $form->fill([
+                    'msg' => $record->msg,
+                ]))
+                ->action(function (Wallet $record, array $data) {
+                    $record->update(['msg' => $data['msg']]);
+                    Notification::make()
+                        ->title('Note Updated')
+                        ->body("Transaction note for #{$record->orderno} updated successfully.")
+                        ->success()
+                        ->send();
+                }),
+
             Tables\Actions\Action::make('download_pdf')
                 ->label('PDF')
                 ->icon('heroicon-o-download')
