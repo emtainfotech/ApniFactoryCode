@@ -28,6 +28,17 @@ class EditBrand extends EditRecord
         // Check if the saved record's type is 'Registered'
         if ($this->record->type === 'Registered') {
             $this->sendnotification_onmultipledevice('brandregistred',$this->record->id);
+            try {
+                $company = \App\Models\Company::find($this->record->company_id);
+                if ($company && !empty($company->mobile)) {
+                    static::sendBrandApprovalWhatsappToSeller(
+                        (string)$company->mobile,
+                        (string)($company->name ?? 'Seller'),
+                        (string)($this->record->name ?? 'Brand'),
+                        'Registered / Approved'
+                    );
+                }
+            } catch (\Throwable $e) {}
         }
     }
     

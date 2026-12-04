@@ -10,9 +10,12 @@ use DB;
 use Illuminate\Support\Facades\Hash;
 
 use App\Models\CompanyAuditLog;
+use App\Services\GstVerificationService;
+use App\Traits\WhatsappTraits;
 
 class CompanyController extends Controller
 {
+    use WhatsappTraits;
     /**
      * Display a listing of the resource.
      *
@@ -186,6 +189,45 @@ class CompanyController extends Controller
             );
 
             return redirect()->back()->withErrors(['Minimum order value updated successfully!']);
+        }
+
+        if ($request->action == 'contact_gst_update') {
+            $newMobile = preg_replace('/\D+/', '', (string)$request->input('mobile', $detail->mobile));
+            $newGst = strtoupper(trim((string)$request->input('gst', $detail->gst)));
+            $otpCode = trim((string)$request->input('otp', ''));
+
+            if ($newMobile !== '' && $newMobile !== preg_replace('/\D+/', '', (string)$detail->mobile)) {
+                if ($otpCode === '') {
+                    return redirect()->back()->withErrors(['OTP verification is required when changing your WhatsApp/Mobile number.']);
+                }
+                $tblOtp = DB::table('tbl_otp')->where('otpon', $newMobile)->where('otp', $otpCode)->orderBy('id', 'desc')->first();
+                if (!$tblOtp) {
+                    return redirect()->back()->withErrors(['Invalid OTP for the new mobile number.']);
+                }
+            }
+
+            if ($newGst !== '' && $newGst !== strtoupper((string)$detail->gst)) {
+                $gstRes = app(GstVerificationService::class)->verify($newGst);
+                if (empty($gstRes['status'])) {
+                    return redirect()->back()->withErrors(['GST Verification Failed: ' . ($gstRes['message'] ?? 'Invalid GSTIN')]);
+                }
+            }
+
+            $detail->update([
+                'mobile' => $newMobile ?: $detail->mobile,
+                'gst'    => $newGst ?: $detail->gst,
+            ]);
+
+            CompanyAuditLog::logChange(
+                $detail->id,
+                'profile_update',
+                'Contact / GST Updated',
+                'Seller updated verified WhatsApp/Mobile or GSTIN.',
+                ['mobile' => $detail->mobile],
+                ['mobile' => $newMobile, 'gst' => $newGst]
+            );
+
+            return redirect()->back()->withErrors(['Company Contact & GST details updated successfully!']);
         }
 
         if($request->action == 'passwordupdate'){

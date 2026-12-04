@@ -26,29 +26,15 @@ class AdminController extends Controller
     
     public function login()
     {
-        view('seller.login');
-    }
-
-    
-    /**
-     * Show the form for creating a new resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function create()
-    {
-        //
+        return redirect()->route('login');
     }
 
     /**
-     * Store a newly created resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @return \Illuminate\Http\Response
+     * Legacy seller signup fallback redirected cleanly to the verified registration route.
      */
     public function store(Request $request)
     {
-        dd($request->all());
+        return redirect()->route('register');
     }
 
     /**

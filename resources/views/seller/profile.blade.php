@@ -62,10 +62,32 @@
 								<label for="inputProductTitle" class="form-label"> CRN No</label>
 								<input type="text" class="form-control" id="inputProductTitle" readonly value="{{$detail->crn ?? ''}}">
 							  </div>
-							<div class="mb-3">
-								<label for="inputProductTitle" class="form-label"> GST no</label>
-								<input type="text" class="form-control" id="inputProductTitle" readonly value="{{$detail->gst ?? ''}}">
-							  </div>
+							<form method="post" action="{{ url('seller/profile', $detail->id ?? 0) }}" class="mt-3 pt-3 border-top">
+								@csrf
+								<input type="hidden" name="action" value="contact_gst_update">
+								<h6 class="text-primary mb-3"><i class="fa-solid fa-shield-check me-1"></i> Verified WhatsApp & GST Details</h6>
+								<div class="mb-3">
+									<label class="form-label">WhatsApp / Mobile Number</label>
+									<div class="input-group">
+										<input type="text" class="form-control" name="mobile" id="sellerProfileMobile" value="{{ $detail->mobile ?? '' }}" placeholder="10-digit WhatsApp mobile">
+										<button type="button" class="btn btn-outline-success" id="btnSendProfileWaOtp">Send WhatsApp OTP</button>
+									</div>
+									<small id="profileWaOtpMsg" class="d-block mt-1"></small>
+								</div>
+								<div class="mb-3 d-none" id="profileWaOtpBox">
+									<label class="form-label">Enter WhatsApp OTP (Required if changing mobile)</label>
+									<input type="text" class="form-control" name="otp" placeholder="Enter 4-digit OTP">
+								</div>
+								<div class="mb-3">
+									<label class="form-label">GST Number</label>
+									<div class="input-group">
+										<input type="text" class="form-control text-uppercase" name="gst" id="sellerProfileGst" value="{{ $detail->gst ?? '' }}" placeholder="15-digit GSTIN">
+										<button type="button" class="btn btn-outline-primary" id="btnVerifyProfileGst">Verify GST</button>
+									</div>
+									<small id="profileGstMsg" class="d-block mt-1"></small>
+								</div>
+								<button type="submit" class="btn btn-primary btn-sm">Update Contact / GST Details</button>
+							</form>
                             </div>
 						   </div>
 						   <div class="col-lg-2">
@@ -75,6 +97,52 @@
 					</div>
 				  </div>
 			  </div>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const verifyBtn = document.getElementById('btnVerifyProfileGst');
+    if (verifyBtn) {
+        verifyBtn.addEventListener('click', function () {
+            const gst = document.getElementById('sellerProfileGst').value.trim().toUpperCase();
+            const msgEl = document.getElementById('profileGstMsg');
+            if (!gst) { msgEl.innerHTML = '<span class="text-danger">Enter GST number first.</span>'; return; }
+            verifyBtn.disabled = true; verifyBtn.textContent = 'Verifying...';
+            fetch('/verify-gst', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
+                body: JSON.stringify({ gst: gst })
+            }).then(r => r.json()).then(res => {
+                verifyBtn.disabled = false; verifyBtn.textContent = 'Verify GST';
+                if (res.status) {
+                    msgEl.innerHTML = '<span class="text-success fw-bold">Verified: ' + (res.data.legal_name || res.data.company_name || gst) + ' (' + (res.data.city || '') + ')</span>';
+                } else {
+                    msgEl.innerHTML = '<span class="text-danger">' + (res.message || 'GST verification failed') + '</span>';
+                }
+            }).catch(() => { verifyBtn.disabled = false; verifyBtn.textContent = 'Verify GST'; });
+        });
+    }
+
+    const otpBtn = document.getElementById('btnSendProfileWaOtp');
+    if (otpBtn) {
+        otpBtn.addEventListener('click', function () {
+            const mobile = document.getElementById('sellerProfileMobile').value.trim();
+            const msgEl = document.getElementById('profileWaOtpMsg');
+            if (!mobile) { msgEl.innerHTML = '<span class="text-danger">Enter mobile number first.</span>'; return; }
+            otpBtn.disabled = true; otpBtn.textContent = 'Sending...';
+            fetch('/api/sendotp', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ emailmobile: mobile, sendon: 'mobile' })
+            }).then(r => r.json()).then(res => {
+                otpBtn.disabled = false; otpBtn.textContent = 'Resend OTP';
+                document.getElementById('profileWaOtpBox').classList.remove('d-none');
+                let hint = res.whatsapp_sent ? 'OTP sent via WhatsApp.' : (res.msg || 'OTP generated.');
+                if (res.data && res.data.otp) hint += ' (Dev OTP: ' + res.data.otp + ')';
+                msgEl.innerHTML = '<span class="text-success">' + hint + '</span>';
+            }).catch(() => { otpBtn.disabled = false; otpBtn.textContent = 'Send WhatsApp OTP'; });
+        });
+    }
+});
+</script>
                  
               <div class="card">
 				  <div class="card-body p-4">

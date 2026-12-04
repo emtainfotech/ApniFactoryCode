@@ -28,24 +28,65 @@ class BankDetailsController extends Controller
           
              return back()->withErrors(["Please Registered Your Company And its Mobile Number"]);
         }
-         $mobile = $cmpid->mobile;
+         $mobile = $cmpid->mobile ?? '';
+         $email  = $cmpid->email ?: (Auth::user()->email ?? '');
          $otpsend = $request->input('otpsend', $_GET['otpsend'] ?? null);
-         $getotp = $request->input('otp', $_GET['otp'] ?? null);
+         $getotp = trim((string)$request->input('otp', $_GET['otp'] ?? ''));
+         $channel = strtolower(trim((string)$request->input('channel', 'whatsapp')));
 
-         if(!empty($otpsend) && $otpsend==3){
-             $otp = rand(1000,999999);
-             $tbl = DB::table("tbl_otp")->updateOrInsert(["otpon"=>$mobile], ["otpon"=>$mobile,"otp"=>$otp]);
-             $sendotp = $this->sendotponwhatsapp($mobile,$otp);
-             if($sendotp==true){
-                    $data['otpsend']=2;
-             }else{
-                 
-                   return back()->withErrors(["Whatsapp Api Error"]);
+         $data['seller_mobile'] = $mobile;
+         $data['seller_email']  = $email;
+         $data['otp_channel']   = $channel;
+
+         if (!empty($otpsend) && (int)$otpsend === 3) {
+             $otp = random_int(1000, 9999);
+             $target = ($channel === 'email' && !empty($email)) ? $email : $mobile;
+
+             if (empty($target)) {
+                 return back()->withErrors(['No registered mobile or email found for OTP verification.']);
+             }
+
+             DB::table('tbl_otp')->updateOrInsert(
+                 ['otpon' => $target],
+                 ['otpon' => $target, 'otp' => (string)$otp, 'updated_at' => now(), 'created_at' => now()]
+             );
+
+             if ($channel === 'email') {
+                 $mailResult = $this->sendemailfromapnifactory($target, [
+                     'Bank Details Verification OTP - ApniFactory',
+                     "<p>Hello,</p><p>Use this OTP to unlock Bank Details updates on ApniFactory: <strong style='font-size:24px;'>{$otp}</strong></p><p>Valid for 15 minutes.</p>",
+                 ]);
+                 if ($mailResult === true) {
+                     $data['otpsend'] = 2;
+                     $data['otp_target_label'] = "Email ({$target})";
+                 } else {
+                     return back()->withErrors(['Email OTP Error: ' . (is_string($mailResult) ? $mailResult : 'Check Gmail SMTP settings in .env.')]);
+                 }
+             } else {
+                 $waRes = $this->sendotponwhatsapp($target, $otp);
+                 if (!empty($waRes['sent'])) {
+                     $data['otpsend'] = 2;
+                     $data['otp_target_label'] = "WhatsApp (+91 {$target})";
+                 } else {
+                     $errMsg = is_array($waRes) ? ($waRes['error'] ?? 'WhatsApp API Error') : 'WhatsApp API Error';
+                     return back()->withErrors(["WhatsApp OTP failed ({$errMsg}). Try verifying via Email OTP or check WhatsApp credentials in .env."]);
+                 }
              }
          }
-         if(!empty($otpsend) && $otpsend==2){
-             $tbl = DB::table("tbl_otp")->where("otpon",$mobile)->where("otp",$getotp)->orderby("id","desc")->first();
-             if(!empty($tbl)){$data['otpsend']=1;}else{ return back()->withErrors(["OTP Not Match "]);}
+
+         if (!empty($otpsend) && (int)$otpsend === 2) {
+             $target = ($channel === 'email' && !empty($email)) ? $email : $mobile;
+             $tbl = DB::table('tbl_otp')
+                 ->whereIn('otpon', array_filter([$target, $mobile, $email]))
+                 ->where('otp', $getotp)
+                 ->orderBy('id', 'desc')
+                 ->first();
+             if (!empty($tbl)) {
+                 $data['otpsend'] = 1;
+             } else {
+                 $data['otpsend'] = 2;
+                 $data['otp_error'] = 'Invalid OTP. Please check and try again.';
+             }
          }
         return view('seller.bank-detail',$data);
     }
@@ -100,7 +141,16 @@ class BankDetailsController extends Controller
                 if($request->actionof2=='insert'){  BankDetails::insert($array2);  }else{BankDetails::where("id",$request->actionof2)->update($array2);}
                 }
                 
-            Helper::addnotificationindb(Auth::user()->id,'seller','Bank Detail Updated','Your Bank Details Are Successfully Updated Your Related Bank '.$request->bankname1);        
+            Helper::addnotificationindb(Auth::user()->id,'seller','Bank Detail Updated','Your Bank Details Are Successfully Updated Your Related Bank '.$request->bankname1);
+            try {
+                if (!empty($cmpid->mobile)) {
+                    static::sendWhatsappTextMessage(
+                        (string)$cmpid->mobile,
+                        "Hello {$cmpid->name},\nYour bank account details (Bank: {$request->bankname1}) on ApniFactory Seller Panel have been updated successfully.",
+                        'bank_detail_updated'
+                    );
+                }
+            } catch (\Throwable $e) {}
          return back()->withErrors(["Successfully Updated"]);
     }
 

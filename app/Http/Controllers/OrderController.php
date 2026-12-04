@@ -31,95 +31,173 @@ class OrderController extends Controller
      *
      * @return \Illuminate\Http\Response
      */
-   public function checkwhatsappmsg(){
-       $sendwhatsapp = $this->orderinvoiceuploadmsgtoseller('919456638450', 'surbhi','#5654645345','343564465454');
-         
+   public function checkwhatsappmsg(Request $request){
+       $mobile = trim((string)$request->query('mobile', ''));
+       $cfg = static::resolveWhatsappConfig();
+       if ($mobile !== '') {
+           $res = static::sendWhatsappTextMessage($mobile, 'ApniFactory WhatsApp Cloud API live diagnostic test message.', 'diagnostic_test');
+           return response()->json([
+               'status' => !empty($res['sent']),
+               'config_ready' => ($cfg['access_token'] !== '' && $cfg['phone_number_id'] !== ''),
+               'result' => $res,
+           ]);
+       }
+       return response()->json([
+           'status' => true,
+           'enabled' => (bool)$cfg['enabled'],
+           'phone_number_id' => $cfg['phone_number_id'],
+           'api_version' => $cfg['api_version'],
+           'token_configured' => ($cfg['access_token'] !== ''),
+           'templates' => [
+               'otp' => $cfg['otp_template'],
+               'order_status' => $cfg['order_status_template'],
+               'order_received' => $cfg['order_received_template'],
+               'invoice' => $cfg['invoice_template'],
+           ],
+       ]);
    }
    public function transectionsucess_app(Request $request){
-       
        $resp = json_encode($request->all());
-       $payid = $request->get('mihpayid');
+       $payid = $request->get('mihpayid') ?: $request->get('txnid');
        $mode = $request->get('mode');
-       $status = $request->get('status');
+       $status = $request->get('status', 'success');
        $order_id = $request->get('txnid');
        $cart_id = $request->get('udf3');
-       $payment_source = $request->get('payment_source');
+       $payment_source = $request->get('payment_source') ?: 'payu';
+
+       $payuService = app(PayuConfigService::class);
+       $isVerifiedHash = false;
+       if ($request->filled('hash')) {
+           $isVerifiedHash = $payuService->verifyReverseHash($request->all());
+           if (!$isVerifiedHash && !empty($order_id)) {
+               $s2s = $payuService->verifyTransactionS2S((string)$order_id);
+               if (empty($s2s['verified'])) {
+                   return response()->json([
+                       'status'  => false,
+                       'code'    => 400,
+                       'message' => 'PayU reverse hash verification failed.',
+                   ], 400);
+               }
+               $isVerifiedHash = true;
+           }
+       }
+
        $txndetail = json_encode(array(
                    "field9"=>$request->get('field9'),
-                   "payment_source"=>$request->get('payment_source'),
+                   "payment_source"=>$payment_source,
                    "PG_TYPE"=>$request->get('PG_TYPE'),
                    "bank_ref_num"=>$request->get('bank_ref_num'),
                    "bankcode"=>$request->get('bankcode'),
+                   "mode"=>$mode,
                    "error"=>$request->get('error'),
                    "error_Message"=>$request->get('error_Message'),
                    "device_type"=>$request->get('device_type'),
                    "net_amount_debit"=>$request->get('net_amount_debit'),
-                   "addedon"=>$request->get('addedon')
+                   "addedon"=>$request->get('addedon'),
+                   "hash_verified"=>$isVerifiedHash,
            ));
-        $updateorder_id = DB::table("transections")->where("order_no",$order_id)->update([
-                    "txnresponse"=>$resp,
-                    "status"=>$status,
-                    "txnid"=>$payid,
-                    "txndetail"=>$txndetail,
-                    "txnmethod"=>$payment_source,
-                    "updated_at"=>now()
-            ]);
-        $customer = DB::table("transections")->where("order_no",$order_id)->first();
+        $customer = DB::table("transections")
+            ->where("order_no", $order_id)
+            ->orWhere("gateway_order_id", $order_id)
+            ->first();
         if (!$customer) {
             return response()->json(["status" => false, "message" => "Transaction not found"], 404);
         }
+
+        $isSuccess = in_array(strtolower((string)$status), ['success', 'captured', 'paid', 'successful'], true);
+        DB::table("transections")->where("id", $customer->id)->update([
+            "txnresponse"           => $resp,
+            "status"                => $isSuccess ? 'success' : strtolower((string)$status),
+            "txnid"                 => $payid,
+            "gateway_payment_id"    => $payid,
+            "gateway_name"          => 'payu',
+            "verification_status"   => $isVerifiedHash ? 'verified' : 'unverified',
+            "reconciliation_status" => $isSuccess ? 'matched' : 'pending',
+            "verified_at"           => $isVerifiedHash ? now() : null,
+            "callback_received_at"  => now(),
+            "txndetail"             => $txndetail,
+            "txnmethod"             => $payment_source,
+            "updated_at"            => now()
+        ]);
+
+        $orderNo = $customer->order_no ?: $order_id;
         $customerid = $customer->customer_id;
         $sellerid = $customer->user_id;
+
         ///remove cart condition & mark order paid
-                if(strtolower((string)$status)=="success"){
-                    DB::table("orders")->where("orderno", $order_id)->update([
+                if ($isSuccess) {
+                    DB::table("orders")->where("orderno", $orderNo)->update([
                         "payment_status" => "paid",
                         "paid_at"        => now(),
                         "updated_at"     => now(),
                     ]);
                     DB::table("cart")->where("customer_id",$customerid)->delete();
                     DB::table("cartattribute")->where("customer_id",$customerid)->delete();
+
+                    // Record financial ledger & agent order eligibility safely
+                    try {
+                        $orderModel = Order::where("orderno", $orderNo)->first();
+                        $txnModel = \App\Models\Transection::find($customer->id);
+                        if ($orderModel && $txnModel) {
+                            app(\App\Services\FinancialLedgerService::class)->recordOrderPayment($orderModel, $txnModel);
+                            app(\App\Services\AgentOrderEligibilityService::class)->handleOrderLifecycleEvent(
+                                $orderModel,
+                                'payment_verified',
+                                (string)$payid,
+                                ['transaction_id' => $txnModel->id, 'gateway' => 'payu']
+                            );
+                        }
+                    } catch (\Throwable $e) {}
                 }
             $token = Customer::where("id",$customerid)->first();
             $tokenid = $token ? ($token->firebaseid ?? '') : '';
             if ($tokenid !== '') {
-                try { $this->sendnotification($tokenid,'order_transectionsuccess',$order_id); } catch (\Throwable $e) {}
+                try { $this->sendnotification($tokenid,'order_transectionsuccess',$orderNo); } catch (\Throwable $e) {}
             }
           
             $cmpmoblie = Company::where("user_id",$sellerid)->first();
             $mobile = $cmpmoblie ? $cmpmoblie->mobile : '';
             if ($mobile) {
-                try { $this->sendtosellerthatorderreceived($mobile,$order_id,$cmpmoblie->name); } catch (\Throwable $e) {}
+                try { $this->sendtosellerthatorderreceived($mobile,$orderNo,$cmpmoblie->name); } catch (\Throwable $e) {}
             }
-            $body = "New Order #{$order_id} Received. Please Check The Details in Order Tab.";
+            $body = "New Order #{$orderNo} Received. Please Check The Details in Order Tab.";
             $savenotification = [
                 "user_id"     => $sellerid,
-                "customer_id" => $sellerid,
-                "title"       => "New Order #{$order_id} Received",
+                "customer_id" => null,
+                "title"       => "New Order #{$orderNo} Received",
                 "msg"         => $body,
                 "msgread"     => 0,
                 "type"        => "seller",
                 "created_at"  => now(),
                 "updated_at"  => now()
             ];
-            DB::table("notifications")->insert($savenotification); 
+            try { DB::table("notifications")->insert($savenotification); } catch (\Throwable $e) {}
             
-            $buyermobile = $token ? $token->mobile : '';
+            $buyermobile = $token ? ($token->whatsappno ?: $token->mobile) : '';
             if ($buyermobile) {
-                try { $this->sendtobuyerthatorderstatuschangedororderplaced($buyermobile, 'Order Placed', $order_id, 'Thank You for ordering with Apni Factory.'); } catch (\Throwable $e) {}
+                try { $this->sendtobuyerthatorderstatuschangedororderplaced($buyermobile, 'Order Placed', $orderNo, 'Thank You for ordering with Apni Factory.'); } catch (\Throwable $e) {}
             }
-            $bodybuy = "Your Order #{$order_id} Successfully Placed. Please Check The Details in Order History.";
+            if ($token && !empty($token->email)) {
+                try {
+                    $this->sendemailfromapnifactory($token->email, [
+                        "Order #{$orderNo} Confirmed - ApniFactory",
+                        "<h2>Thank you for your order!</h2><p>Your payment for Order <strong>#{$orderNo}</strong> has been received via PayU.</p><p>Transaction ID: {$payid}</p>",
+                    ]);
+                } catch (\Throwable $e) {}
+            }
+            $bodybuy = "Your Order #{$orderNo} Successfully Placed. Please Check The Details in Order History.";
             $savenotificationbuy = [
                 "customer_id" => $token ? $token->id : $customerid,
-                "title"       => "Your Order #{$order_id} Received",
+                "user_id"     => null,
+                "title"       => "Your Order #{$orderNo} Received",
                 "msg"         => $bodybuy,
                 "msgread"     => 0,
                 "type"        => "customer",
                 "created_at"  => now(),
                 "updated_at"  => now()
             ];
-            DB::table("notifications")->insert($savenotificationbuy); 
-        return response()->json(["message"=>"Transection Successfully!!! Please Wait..."]);
+            try { DB::table("notifications")->insert($savenotificationbuy); } catch (\Throwable $e) {}
+        return response()->json(["status" => true, "code" => 100, "message" => "Transection Successfully!!! Please Wait...", "orderno" => $orderNo]);
    }
     public function transectionfailed_app_testingconvertassuccess(Request $request){
         if (!config('marketplace_integration.legacy_test_endpoints_enabled', false)) {
@@ -198,6 +276,34 @@ class OrderController extends Controller
             'mode'             => $res['mode'],
             'payu_environment' => $res['payu_environment'],
             'is_uat'           => $res['is_uat'],
+        ]);
+    }
+
+    public function payuConfig()
+    {
+        $cfg = app(PayuConfigService::class)->resolve();
+        return response()->json([
+            'status'            => true,
+            'code'              => 100,
+            'mode'              => $cfg['mode'],
+            'payu_environment'  => $cfg['environment'],
+            'is_uat'            => $cfg['is_uat'],
+            'checkout_url'      => $cfg['checkout_url'],
+            'credentials_ready' => $cfg['credentials_ready'],
+            'key'               => $cfg['key'],
+        ]);
+    }
+
+    public function payuVerify(Request $request)
+    {
+        $txnid = trim((string)($request->input('txnid') ?? $request->input('orderno') ?? ''));
+        if ($txnid === '') {
+            return response()->json(['status' => false, 'message' => 'txnid or orderno is required.'], 422);
+        }
+        $res = app(PayuConfigService::class)->verifyTransactionS2S($txnid);
+        return response()->json([
+            'status' => !empty($res['verified']),
+            'data'   => $res,
         ]);
     }
 

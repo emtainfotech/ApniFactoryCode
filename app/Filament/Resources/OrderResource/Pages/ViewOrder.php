@@ -76,6 +76,29 @@ class ViewOrder extends ViewRecord
                         ->success()
                         ->send();
                 }),
+
+            Action::make('notifySellerWhatsapp')
+                ->label('Notify Seller on WhatsApp')
+                ->icon('heroicon-o-truck')
+                ->color('success')
+                ->action(function (): void {
+                    $order = $this->record;
+                    $seller = Company::where('user_id', $order->user_id)->first();
+                    if (!$seller || empty($seller->mobile)) {
+                        Notification::make()->title('Seller mobile number not found')->danger()->send();
+                        return;
+                    }
+                    $sent = WhatsappTraits::sendtosellerthatorderreceived(
+                        (string)$seller->mobile,
+                        (string)$order->orderno,
+                        (string)($seller->name ?? 'Seller')
+                    );
+                    if ($sent) {
+                        Notification::make()->title("Order #{$order->orderno} WhatsApp alert sent to {$seller->name}")->success()->send();
+                    } else {
+                        Notification::make()->title('WhatsApp send failed')->body('Check WhatsApp Meta API credentials in .env or Integrations Settings.')->warning()->send();
+                    }
+                }),
         ];
     }
 

@@ -103,6 +103,29 @@ class CustomerResource extends Resource
                 }),
             ])
             ->actions([
+                Tables\Actions\Action::make('send_whatsapp')
+                    ->label('WhatsApp')
+                    ->icon('heroicon-o-chat-alt-2')
+                    ->color('success')
+                    ->form([
+                        Forms\Components\Textarea::make('message')
+                            ->label('WhatsApp Message to Buyer')
+                            ->required()
+                            ->rows(3),
+                    ])
+                    ->action(function ($record, array $data) {
+                        $phone = $record->whatsappno ?: $record->mobile;
+                        if (empty($phone)) {
+                            \Filament\Notifications\Notification::make()->title('Customer phone not available')->danger()->send();
+                            return;
+                        }
+                        $res = \App\Traits\WhatsappTraits::sendWhatsappTextMessage((string)$phone, (string)$data['message'], 'admin_customer_message');
+                        if (!empty($res['sent'])) {
+                            \Filament\Notifications\Notification::make()->title('WhatsApp sent to ' . $record->name)->success()->send();
+                        } else {
+                            \Filament\Notifications\Notification::make()->title('WhatsApp failed')->body($res['error'] ?? 'Check Meta credentials in .env')->danger()->send();
+                        }
+                    }),
                 Tables\Actions\EditAction::make(),
                 Tables\Actions\DeleteAction::make(),
             ])

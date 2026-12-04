@@ -21,38 +21,16 @@ class CustomerController extends Controller
      */
      public function verifyGST(Request $request)
     { 
-        $gst = $request->input('gst') ?? ($_POST['gst'] ?? '');
-        if (empty($gst)) {
+        $gst = trim((string)($request->input('gst') ?? $request->input('gst_number') ?? ($_POST['gst'] ?? '')));
+        if ($gst === '') {
             return response()->json(["status" => false, "code" => 400, "msg" => "GST number is required", "data" => []], 400);
         }
-        $array = $this->verifyGST_trait($gst);
-        if($array["status"]==true){
-            return response()->json(["status"=>true,"code"=>100,"msg"=>"Successfully Verified","data"=>$array]); 
-        }else{
-            return response()->json(["status"=>false,"code"=>500,"msg"=>"Not Verified","data"=>$array]); 
+        $array = app(\App\Services\GstVerificationService::class)->verify($gst);
+        if (!empty($array["status"])) {
+            return response()->json(["status" => true, "code" => 100, "msg" => "Successfully Verified", "data" => $array]);
+        } else {
+            return response()->json(["status" => false, "code" => 500, "msg" => $array["message"] ?? "Not Verified", "data" => $array]);
         }
-                                    /*{
-    "status": true,
-    "code": 100,
-    "msg": "Successfully Verified",
-    "data": {
-        "status": true,
-        "message": "GST verified successfully",
-        "data": {
-            "gstin": "08AAACA3622K1ZV",
-            "legal_name": "ASIAN PAINTS LIMITED",
-            "business_name": "ASIAN PAINTS LIMITED",
-            "status": "Active",
-            "taxpayer_type": "Regular",
-            "registration_date": "01/07/2017",
-            "address": {
-                "full": "F-601-648, 6",
-                "city": "VK I Area",
-                "state": "Rajasthan",
-                "pincode": "302013"
-            }
-        }
-    }*/
     }
     
 public function sendnotification(Request $request) {
@@ -161,24 +139,31 @@ $data = [
         }
         $rmn = array();
         $res = null;
-            $otp = rand(1000,9999);
-        $tblotp = DB::table('tbl_otp')->where('otpon',$memberid)->first();
-        if(empty($tblotp)){
-            $intary = array("otpon"=>$memberid,"otp"=>$otp);
-            DB::table('tbl_otp')->insert($intary);
-        }else{
-            DB::table('tbl_otp')->where("otpon",$memberid)->update(["otp"=>$otp]);
+        $otp = random_int(1000, 9999);
+        $tblotp = DB::table('tbl_otp')->where('otpon', $memberid)->first();
+        if (empty($tblotp)) {
+            DB::table('tbl_otp')->insert([
+                "otpon"      => $memberid,
+                "otp"        => (string)$otp,
+                "created_at" => now(),
+                "updated_at" => now(),
+            ]);
+        } else {
+            DB::table('tbl_otp')->where("otpon", $memberid)->update([
+                "otp"        => (string)$otp,
+                "updated_at" => now(),
+            ]);
         }
-                if($sendon=='email'){
-                    ///////////write code to sendotp on its email
-                    $message[0]='Verification Code From Apnifactory';
-                    $message[1]='<!DOCTYPE html>
+                if ($sendon == 'email') {
+                    ///////////write code to sendotp on its email (Gmail / SMTP via .env)
+                    $message[0] = 'Verification Code From ApniFactory';
+                    $message[1] = '<!DOCTYPE html>
 <html>
 <head>
     <meta charset="UTF-8">
     <title>Verify Your Account</title>
 </head>
-<body style="margin: 0; padding: 0; font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f7f6;">
+<body style="margin: 0; padding: 0; font-family: Segoe UI, Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f7f6;">
     <table align="center" border="0" cellpadding="0" cellspacing="0" width="600" style="background-color: #ffffff; margin-top: 50px; border-radius: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.05);">
         <tr>
             <td align="center" style="padding: 40px 0 20px 0;">
@@ -188,7 +173,7 @@ $data = [
         <tr>
             <td style="padding: 20px 40px; color: #555; line-height: 1.6; font-size: 16px;">
                 <p>Hello,</p>
-                <p>Thank you for signing up! Please use this '.$otp.' verification code below to complete your account registration. This code is valid for 10 minutes.</p>
+                <p>Thank you for using ApniFactory! Please use the verification code below to verify your email address. This code is valid for 15 minutes.</p>
             </td>
         </tr>
         <tr>
@@ -200,24 +185,25 @@ $data = [
         </tr>
         <tr>
             <td style="padding: 20px 40px; color: #777; font-size: 14px; text-align: center;">
-                <p>If you didnt request this, you can safely ignore this email.</p>
+                <p>If you did not request this, you can safely ignore this email.</p>
                 <hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;">
-                <p style="margin: 0;">&copy; 2024 Your Company. All rights reserved.</p>
+                <p style="margin: 0;">&copy; '.date('Y').' ApniFactory. All rights reserved.</p>
             </td>
         </tr>
     </table>
 </body>
 </html>';
-                    $sendemail = $this->sendemailfromapnifactory($memberid,$message);
-                    $res = $sendemail;
+                    $res = $this->sendemailfromapnifactory($memberid, $message);
                 }
-                if($sendon=='mobile'){
+                if ($sendon == 'mobile') {
                     ///////////write code to sendotp on its mobile via WhatsApp Meta template
-                    $sendotp = $this->sendotponwhatsapp($memberid,$otp);
-                    $res = $sendotp;
+                    $res = $this->sendotponwhatsapp($memberid, $otp);
                 }
                 $whatsappSent = ($sendon === 'mobile' && is_array($res)) ? (bool)($res['sent'] ?? false) : false;
-                if ($whatsappSent && app()->isProduction()) {
+                $mailSent     = ($sendon === 'email') ? ($res === true) : false;
+                $delivered    = ($sendon === 'mobile') ? $whatsappSent : $mailSent;
+
+                if ($delivered && app()->isProduction()) {
                     $rmn['otp'] = null;
                 } else {
                     $rmn['otp'] = $otp;
@@ -226,15 +212,15 @@ $data = [
                     "status"           => true,
                     "code"             => 100,
                     "msg"              => $sendon === 'mobile'
-                        ? ($whatsappSent ? "OTP sent via WhatsApp" : "OTP generated (WhatsApp template awaiting Meta config)")
-                        : "Successfully Send",
+                        ? ($whatsappSent ? "OTP sent via WhatsApp" : "OTP generated (check WhatsApp config in .env)")
+                        : ($mailSent ? "OTP sent to Email" : "OTP generated (check Gmail SMTP config in .env)"),
                     "whatsapp_sent"    => $whatsappSent,
+                    "mail_sent"        => $mailSent,
                     "data"             => $rmn,
                     "originalresponse" => $res,
                 ]);
      }
 
-    // Legacy WhatsApp OTP helper removed; configure WhatsApp credentials via config/services.php.
      public function verifyotp(Request $request){ 
         $memberid = trim((string)$request->input('emailmobile', ''));
         $otp = trim((string)$request->input('otp', ''));
@@ -261,7 +247,15 @@ $data = [
             return response()->json(["status" => false, "code" => 404, "msg" => "No OTP requested for this mobile/email", "data" => null], 404);
         }
 
-        if ($tblotp->otp == $otp) {
+        if (!empty($tblotp->updated_at)) {
+            try {
+                if (\Carbon\Carbon::parse($tblotp->updated_at)->addMinutes(15)->isPast()) {
+                    return response()->json(["status" => false, "code" => 410, "msg" => "OTP expired. Please request a new OTP.", "data" => null]);
+                }
+            } catch (\Throwable $e) {}
+        }
+
+        if ((string)$tblotp->otp === (string)$otp) {
             return response()->json(["status" => true, "code" => 100, "msg" => "Successfully Match", "data" => $tblotp]);
         } else {
             return response()->json(["status" => false, "code" => 500, "msg" => "OTP Does Not Match", "data" => $tblotp]);
@@ -507,25 +501,28 @@ $data = [
     ////used in registration
 public function verifyGST_registration(Request $request)
 {
-    $gst = $request->gst; 
-    // GST API
-        $array = $this->verifyGST_trait($gst);
-        if($array["status"]==true){
-                return response()->json([
-                    'status' => true,
-                    'message' => $array["message"],
-                    'data' => [
-                        'company_name' => $array['data']["business_name"],
-                        'legal_name' => $array['data']["legal_name"],
-                        'city' => $array['data']["address"]["city"]
-                    ]
-                ]);
-           }else{
-                return response()->json([
-                    'status' => false,
-                    'message' => $array["message"]
-                ]); 
-                                    }
+    $gst = trim((string)$request->input('gst', ''));
+    $array = app(\App\Services\GstVerificationService::class)->verify($gst);
+    if (!empty($array['status'])) {
+        return response()->json([
+            'status'  => true,
+            'message' => $array['message'] ?? 'GST verified successfully',
+            'data'    => [
+                'company_name' => $array['data']['business_name'] ?? '',
+                'legal_name'   => $array['data']['legal_name'] ?? '',
+                'city'         => $array['data']['address']['city'] ?? '',
+                'state'        => $array['data']['address']['state'] ?? '',
+                'pincode'      => $array['data']['address']['pincode'] ?? '',
+                'address'      => $array['data']['address']['full'] ?? '',
+                'gst_status'   => $array['data']['status'] ?? 'Active',
+            ]
+        ]);
+    }
+
+    return response()->json([
+        'status'  => false,
+        'message' => $array['message'] ?? 'GST verification failed',
+    ]);
 }
     
 

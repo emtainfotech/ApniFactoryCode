@@ -406,167 +406,190 @@ $.ajaxSetup({
 
 
 // ================= GST VERIFY =================
+let isEmailVerified = false;
+let isMobileVerified = false;
 
 $("#verifyGSTBtn").click(function () {
+    let gst = $("#inputgst").val().trim().toUpperCase();
+    $("#inputgst").val(gst);
 
-    let gst = $("#inputgst").val();
-
-    if(gst == ''){
-        alert("Enter GST Number");
+    if (gst === '') {
+        alert("Enter 15-Digit GST Number");
         return;
     }
 
+    $("#verifyGSTBtn").prop('disabled', true).text('Verifying...');
     $.ajax({
         url: "/verify-gst",
         type: "POST",
-         headers: {
-        'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
-    },
-        data: {
-            gst: gst
-        },
-
+        headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+        data: { gst: gst },
         success: function (response) {
-            if(response.status == true){
+            $("#verifyGSTBtn").prop('disabled', false);
+            if (response.status == true) {
                 $("#gstMessage")
-                    .html("GST Verified")
-                    .css("color","green");
+                    .html('<i class="fa fa-check-circle"></i> GST Verified (' + (response.data.legal_name || response.data.company_name) + ')')
+                    .css("color", "green");
                 $("#verifyGSTBtn")
                     .removeClass('btn-primary')
                     .addClass('btn-success')
                     .text('Verified');
-                // AUTO FILL
-                $("#inputCompanyName").val(response.data.company_name);
-                $("#inputFirstName").val(response.data.legal_name);
-                $("#inputcity").val(response.data.city);
-            }else{
+                if (response.data.company_name) $("#inputCompanyName").val(response.data.company_name);
+                if (response.data.legal_name) $("#inputFirstName").val(response.data.legal_name);
+                if (response.data.city) $("#inputcity").val(response.data.city);
+            } else {
+                $("#verifyGSTBtn").text('Verify');
                 $("#gstMessage")
-                    .html(response.message)
-                    .css("color","red");
+                    .html(response.message || "GST Verification Failed")
+                    .css("color", "red");
             }
+        },
+        error: function () {
+            $("#verifyGSTBtn").prop('disabled', false).text('Verify');
+            $("#gstMessage").html("Unable to verify GST right now.").css("color", "red");
         }
     });
-
 });
 
 
-
-// ================= EMAIL OTP SEND =================
-
+// ================= EMAIL (GMAIL) OTP SEND =================
 $("#sendEmailOtpBtn").click(function () {
+    let emailipt = $("#inputEmailAddress").val().trim();
+    if (!emailipt) {
+        $("#emailMessage").html("Please enter your Email address first.").css("color", "red");
+        return;
+    }
 
-    let emailipt = $("#inputEmailAddress").val();
-
+    $("#sendEmailOtpBtn").prop('disabled', true).text('Sending...');
     $.ajax({
         url: "/api/sendotp",
         type: "POST",
-        data: {
-            emailmobile: emailipt,
-            sendon:'email'
-        },
-
+        data: { emailmobile: emailipt, sendon: 'email' },
+        dataType: 'json',
         success: function (response) {
-            $("#emailOtpBox").removeClass('d-none');
-            $("#emailMessage")
-                .html("OTP Sent")
-                .css("color","green");
+            $("#sendEmailOtpBtn").prop('disabled', false).text('Resend OTP');
+            if (response && response.status) {
+                $("#emailOtpBox").removeClass('d-none');
+                let hint = response.mail_sent ? "OTP sent to your Email / Gmail." : (response.msg || "OTP generated.");
+                if (response.data && response.data.otp) {
+                    hint += " (Dev OTP: " + response.data.otp + ")";
+                }
+                $("#emailMessage").html(hint).css("color", "green");
+            } else {
+                $("#emailMessage").html((response && response.msg) || "Failed to send Email OTP.").css("color", "red");
+            }
+        },
+        error: function (xhr) {
+            $("#sendEmailOtpBtn").prop('disabled', false).text('Verify');
+            $("#emailMessage").html("Error sending Email OTP.").css("color", "red");
         }
     });
-
 });
 
 
-
 // ================= EMAIL OTP VERIFY =================
-
 $("#verifyEmailOtpBtn").click(function () {
     $.ajax({
         url: "/api/verifyotp",
         type: "POST",
         data: {
-            otp: $("#emailOtp").val(),
-            emailmobile:$("#inputEmailAddress").val()
+            otp: $("#emailOtp").val().trim(),
+            emailmobile: $("#inputEmailAddress").val().trim()
         },
         dataType: 'json',
         success: function (response) {
-            if(response.status){
+            if (response && response.status) {
+                isEmailVerified = true;
                 $("#sendEmailOtpBtn")
                     .removeClass('btn-warning')
                     .addClass('btn-success')
+                    .prop('disabled', true)
                     .text('Verified');
                 $("#emailOtpBox").addClass('d-none');
-                $("#emailMessage")
-                    .html("Email Verified")
-                    .css("color","green");
-            }else{
-                 $("#emailMessage")
-                    .html("Something Went Wroung")
-                    .css("color","red");
+                $("#inputEmailAddress").prop('readonly', true);
+                $("#emailMessage").html('<i class="fa fa-check-circle"></i> Email Verified').css("color", "green");
+            } else {
+                $("#emailMessage").html((response && response.msg) || "Invalid OTP").css("color", "red");
             }
         }
     });
 });
-// ================= MOBILE OTP SEND =================
 
+
+// ================= WHATSAPP MOBILE OTP SEND =================
 $("#sendMobileOtpBtn").click(function () {
+    let mob = $("#inputmobile").val().trim();
+    if (!mob) {
+        $("#mobileMessage").html("Please enter your 10-digit Mobile / WhatsApp number.").css("color", "red");
+        return;
+    }
+
+    $("#sendMobileOtpBtn").prop('disabled', true).text('Sending...');
     $.ajax({
         url: "/api/sendotp",
         type: "POST",
-        data: {
-            emailmobile: $("#inputmobile").val(),
-            sendon:'mobile'
-        },
+        data: { emailmobile: mob, sendon: 'mobile' },
         dataType: 'json',
         success: function (response) {
-            if(response.status){
-            $("#mobileOtpBox").removeClass('d-none');
-
-            $("#mobileMessage")
-                .html("OTP Sent")
-                .css("color","green");
+            $("#sendMobileOtpBtn").prop('disabled', false).text('Resend OTP');
+            if (response && response.status) {
+                $("#mobileOtpBox").removeClass('d-none');
+                let hint = response.whatsapp_sent ? "OTP sent via WhatsApp." : (response.msg || "OTP generated.");
+                if (response.data && response.data.otp) {
+                    hint += " (Dev OTP: " + response.data.otp + ")";
+                }
+                $("#mobileMessage").html(hint).css("color", "green");
+            } else {
+                $("#mobileMessage").html((response && response.msg) || "Failed to send WhatsApp OTP.").css("color", "red");
+            }
+        },
+        error: function () {
+            $("#sendMobileOtpBtn").prop('disabled', false).text('Verify');
+            $("#mobileMessage").html("Error sending WhatsApp OTP.").css("color", "red");
         }
-    }
     });
 });
 
 
-
-
 // ================= MOBILE OTP VERIFY =================
-
 $("#verifyMobileOtpBtn").click(function () {
-
     $.ajax({
         url: "/api/verifyotp",
         type: "POST",
         data: {
-            otp: $("#mobileOtp").val(),
-            emailmobile: $("#inputmobile").val(),
+            otp: $("#mobileOtp").val().trim(),
+            emailmobile: $("#inputmobile").val().trim()
         },
         dataType: 'json',
-
         success: function (response) {
-
-            if(response.status){
-
+            if (response && response.status) {
+                isMobileVerified = true;
                 $("#sendMobileOtpBtn")
                     .removeClass('btn-warning')
                     .addClass('btn-success')
+                    .prop('disabled', true)
                     .text('Verified');
-
                 $("#mobileOtpBox").addClass('d-none');
-
-                $("#mobileMessage")
-                    .html("Mobile Verified")
-                    .css("color","green");
-            }else{
-                 $("#mobileMessage")
-                    .html("Something Went Wroung")
-                    .css("color","red");
+                $("#inputmobile").prop('readonly', true);
+                $("#mobileMessage").html('<i class="fa fa-check-circle"></i> WhatsApp Mobile Verified').css("color", "green");
+            } else {
+                $("#mobileMessage").html((response && response.msg) || "Invalid OTP").css("color", "red");
             }
         }
     });
+});
 
+$("#registerForm").on("submit", function (e) {
+    if (!isEmailVerified) {
+        e.preventDefault();
+        alert("Please verify your Email address via OTP before submitting registration.");
+        return false;
+    }
+    if (!isMobileVerified) {
+        e.preventDefault();
+        alert("Please verify your Mobile / WhatsApp number via OTP before submitting registration.");
+        return false;
+    }
 });
 
 </script>

@@ -157,6 +157,8 @@ Route::get('/', function () {
     return view('welcome');
 });
 Route::post('/verify-gst', [CustomerController::class,'verifyGST_registration'])->name('verify.gst');
+Route::post('/verification/send-email-otp', [\App\Http\Controllers\Auth\VerificationController::class, 'sendEmailOtp'])->name('verification.send-email-otp');
+Route::post('/verification/send-mobile-otp', [\App\Http\Controllers\Auth\VerificationController::class, 'sendMobileOtp'])->name('verification.send-mobile-otp');
 Route::get('/TermsAndCondition', [PageController::class, "termconditionpg_onregisterpage"]);
 Route::get('invoice/order/{no}', [OrderController::class,"invoiceforappuser"]);
 Route::post('/seller/getshadecardlist', [Helper::class,"getshadecardlistbycatforajax"]);

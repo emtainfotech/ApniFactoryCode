@@ -12,20 +12,12 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 
 use App\Helper\Helper;
+use App\Traits\WhatsappTraits;
+
 class RegisterController extends Controller
 {
-    /*
-    |--------------------------------------------------------------------------
-    | Register Controller
-    |--------------------------------------------------------------------------
-    |
-    | This controller handles the registration of new users as well as their
-    | validation and creation. By default this controller uses a trait to
-    | provide this functionality without requiring any additional code.
-    |
-    */
-
     use RegistersUsers;
+    use WhatsappTraits;
 
     /**
      * Where to redirect users after registration.
@@ -103,9 +95,25 @@ protected function redirectTo()
             'maincategory_id'=>$data['category_id']
         );
         
-        Company::create($cmpary); // Assuming you use create() with Mass Assignment (fillable in model) or use insert()
-        $msg = 'Welcome To Apnifactory Family with your Login Id: '.$data['email']. ' and Password :'.$data['password'].'at '.now();
-        Helper::addnotificationindb($user->id,'seller','Welcome To Apnifactory',$msg);
+        Company::create($cmpary);
+        $msg = 'Welcome To ApniFactory Family! Login Email: ' . $data['email'] . ' | Company: ' . $data['cmpname'];
+        Helper::addnotificationindb($user->id, 'seller', 'Welcome To Apnifactory', $msg);
+
+        try {
+            if (!empty($data['mobile'])) {
+                static::sendWhatsappTextMessage(
+                    (string)$data['mobile'],
+                    "Welcome to ApniFactory, {$data['name']}!\nYour Seller Account for {$data['cmpname']} (GST: {$data['gstno']}) is registered.\nLogin: " . url('/login'),
+                    'seller_registration_welcome'
+                );
+            }
+            $this->sendemailfromapnifactory($data['email'], [
+                'Welcome to ApniFactory Seller Portal',
+                "<h2>Welcome to ApniFactory, {$data['name']}!</h2><p>Your seller account for <strong>{$data['cmpname']}</strong> has been registered.</p><p>Login URL: <a href='" . url('/login') . "'>" . url('/login') . "</a></p>",
+            ]);
+        } catch (\Throwable $e) {
+        }
+
         return $user;
     }
 }

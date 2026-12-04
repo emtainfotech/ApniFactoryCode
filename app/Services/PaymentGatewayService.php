@@ -140,23 +140,31 @@ class PaymentGatewayService
                     ],
                 ];
             } elseif ($gatewayName === self::GATEWAY_PAYU) {
-                $payuCfg = app(PayuConfigService::class)->resolve();
+                $payuService = app(PayuConfigService::class);
+                $payuCfg = $payuService->resolve();
                 $merchantKey = $payuCfg['key'];
                 $salt = $payuCfg['salt'];
                 $txnid = $order->orderno . '_' . Str::random(4);
                 $gatewayOrderId = $txnid;
 
                 // PayU Hash calculation: sha512(key|txnid|amount|productinfo|firstname|email|udf1|udf2|udf3|udf4|udf5||||||SALT)
+                $formattedAmount = number_format((float)$amount, 2, '.', '');
                 $productInfo = "Order_{$order->orderno}";
                 $firstName = $order->customer ? $order->customer->name : 'Buyer';
                 $email = $order->customer ? $order->customer->email : 'buyer@apnifactory.com';
-                $hashString = "{$merchantKey}|{$txnid}|{$amount}|{$productInfo}|{$firstName}|{$email}|||||||||||{$salt}";
-                $hash = hash('sha512', $hashString);
+                $hash = $payuService->generatePaymentHash([
+                    'key'         => $merchantKey,
+                    'txnid'       => $txnid,
+                    'amount'      => $formattedAmount,
+                    'productinfo' => $productInfo,
+                    'firstname'   => $firstName,
+                    'email'       => $email,
+                ], $salt);
 
                 $gatewayParams = [
                     'key'              => $merchantKey,
                     'txnid'            => $txnid,
-                    'amount'           => $amount,
+                    'amount'           => $formattedAmount,
                     'productinfo'      => $productInfo,
                     'firstname'        => $firstName,
                     'email'            => $email,
@@ -256,26 +264,7 @@ class PaymentGatewayService
      */
     public function verifyPayuHash(array $params, ?string $salt = null): bool
     {
-        $salt = $salt ?: app(PayuConfigService::class)->resolve()['salt'];
-        $key = $params['key'] ?? '';
-        $txnid = $params['txnid'] ?? '';
-        $amount = $params['amount'] ?? '';
-        $productinfo = $params['productinfo'] ?? '';
-        $firstname = $params['firstname'] ?? '';
-        $email = $params['email'] ?? '';
-        $status = $params['status'] ?? '';
-        $postedHash = $params['hash'] ?? '';
-
-        $udf1 = $params['udf1'] ?? '';
-        $udf2 = $params['udf2'] ?? '';
-        $udf3 = $params['udf3'] ?? '';
-        $udf4 = $params['udf4'] ?? '';
-        $udf5 = $params['udf5'] ?? '';
-
-        $reverseString = "{$salt}|{$status}||||||{$udf5}|{$udf4}|{$udf3}|{$udf2}|{$udf1}|{$email}|{$firstname}|{$productinfo}|{$amount}|{$txnid}|{$key}";
-        $expectedHash = hash('sha512', $reverseString);
-
-        return hash_equals(strtolower($expectedHash), strtolower($postedHash));
+        return app(PayuConfigService::class)->verifyReverseHash($params, $salt);
     }
 
     /**
@@ -490,6 +479,41 @@ class PaymentGatewayService
                 } catch (\Throwable $e) {
                     Log::warning("Phase 7.1 payment outbox hook skipped for order #{$order->id}: " . $e->getMessage());
                 }
+
+                // Trigger WhatsApp notifications to Buyer & Seller on verified payment
+                try {
+                    $buyer = $order->customer;
+                    if ($buyer && !empty($buyer->mobile)) {
+                        \App\Traits\WhatsappTraits::sendtobuyerthatorderstatuschangedororderplaced(
+                            $buyer->mobile,
+                            'Order Placed',
+                            $order->orderno,
+                            'Payment received. Thank you for ordering with Apni Factory.'
+                        );
+                    }
+                    $company = \App\Models\Company::where('user_id', $order->user_id)->first();
+                    if ($company && !empty($company->mobile)) {
+                        \App\Traits\WhatsappTraits::sendtosellerthatorderreceived(
+                            $company->mobile,
+                            $order->orderno,
+                            $company->name ?? 'Seller'
+                        );
+                    }
+                } catch (\Throwable $e) {
+                    Log::warning("WhatsApp payment success notify skipped for order #{$order->id}: " . $e->getMessage());
+                }
+            } elseif ($order && $newStatus === self::STATUS_FAILED) {
+                try {
+                    $buyer = $order->customer;
+                    if ($buyer && !empty($buyer->mobile)) {
+                        \App\Traits\WhatsappTraits::sendtobuyerthatorderstatuschangedororderplaced(
+                            $buyer->mobile,
+                            'Payment Failed',
+                            $order->orderno,
+                            'Your payment could not be completed. Please retry from Order History.'
+                        );
+                    }
+                } catch (\Throwable $e) {}
             }
 
             PaymentAuditLog::logAction(

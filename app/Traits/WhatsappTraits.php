@@ -11,55 +11,7 @@ trait WhatsappTraits
  
      public function verifyGST_trait($gst)
     {
-        if (!config('marketplace_integration.crm_gst_check_enabled', true)) {
-            return ['status' => false, 'message' => 'External CRM GST check is disabled by policy.'];
-        }
-
-        $url1 = config('services.crm.gst_check_url', 'https://crm.apnifactory.co.in/core/api/mobile/gst-check/');
-        $body = json_encode(['gst_number' => $gst]);
-        $headers = [
-            'Accept: application/json',
-            'Content-Type: application/json',
-        ];
-        if ($token = config('services.crm.api_token')) {
-            $headers[] = 'Authorization: Bearer ' . $token;
-        }
-
-        $ch1 = curl_init();
-        curl_setopt($ch1, CURLOPT_URL, $url1);
-        curl_setopt($ch1, CURLOPT_RETURNTRANSFER, 1);
-        curl_setopt($ch1, CURLOPT_TIMEOUT, (int)config('marketplace_integration.crm_timeout_seconds', 5));
-        curl_setopt($ch1, CURLOPT_CONNECTTIMEOUT, 3);
-        curl_setopt($ch1, CURLOPT_HTTPHEADER, $headers);
-        curl_setopt($ch1, CURLOPT_POST, 1);
-        curl_setopt($ch1, CURLOPT_POSTFIELDS, $body);
-        $response1 = curl_exec($ch1);
-        $curlError = curl_errno($ch1) ? curl_error($ch1) : null;
-        $httpCode  = curl_getinfo($ch1, CURLINFO_HTTP_CODE);
-        curl_close($ch1);
-
-        $array = is_string($response1) ? json_decode($response1, true) : null;
-
-        try {
-            $syncService = app(\App\Services\CrossPlatformSyncService::class);
-            $res = $syncService->recordAndDispatchSyncEvent(
-                \App\Services\CrossPlatformSyncService::CHANNEL_CRM_EXTERNAL,
-                'customer',
-                null,
-                'GST:' . (string)$gst,
-                'gst_check_log',
-                ['gst_number' => (string)$gst, 'http_code' => $httpCode, 'verified' => (bool)($array['status'] ?? false), 'error' => $curlError],
-                'crm_gst_' . md5((string)$gst . '_' . date('YmdHis') . '_' . uniqid()),
-                null,
-                \App\Models\IntegrationSyncEvent::DIRECTION_OUTBOUND,
-                false
-            );
-            $syncService->processSyncEvent($res['event']);
-        } catch (\Throwable $e) {
-            // Non-blocking audit logging
-        }
-
-        return is_array($array) ? $array : ['status' => false, 'message' => $curlError ?: 'CRM GST lookup unavailable.'];
+        return app(\App\Services\GstVerificationService::class)->verify((string)$gst);
     }
     public static function formatWhatsappPhone(?string $mobile): string
     {
@@ -76,13 +28,14 @@ trait WhatsappTraits
         return $digits;
     }
 
-    protected static function resolveWhatsappConfig(): array
+    public static function resolveWhatsappConfig(): array
     {
         $db = [];
         try {
             if (\Illuminate\Support\Facades\Schema::hasTable('profiles')) {
                 $db = DB::table('profiles')
                     ->whereIn('attribute', [
+                        'whatsapp_enabled',
                         'whatsapp_phone_number_id',
                         'whatsapp_access_token',
                         'whatsapp_api_version',
@@ -91,6 +44,8 @@ trait WhatsappTraits
                         'whatsapp_otp_has_button',
                         'whatsapp_order_status_template',
                         'whatsapp_order_status_lang',
+                        'whatsapp_order_placed_template',
+                        'whatsapp_order_placed_lang',
                         'whatsapp_order_received_template',
                         'whatsapp_order_received_lang',
                         'whatsapp_invoice_template',
@@ -107,25 +62,33 @@ trait WhatsappTraits
         }
 
         $pick = function (string $dbKey, string $cfgKey, $default = null) use ($db) {
+            if (isset($db[$dbKey]) && trim((string)$db[$dbKey]) !== '') {
+                return $db[$dbKey];
+            }
             $val = config("services.whatsapp.{$cfgKey}");
             if ($val !== null && $val !== '') {
                 return $val;
             }
-            if (isset($db[$dbKey]) && $db[$dbKey] !== '') {
-                return $db[$dbKey];
-            }
             return $default;
         };
 
+        $token = trim((string)$pick('whatsapp_access_token', 'access_token', ''));
+        if (str_contains(strtolower($token), 'replace-with') || str_contains(strtolower($token), 'placeholder')) {
+            $token = '';
+        }
+
         return [
+            'enabled'                 => filter_var($pick('whatsapp_enabled', 'enabled', true), FILTER_VALIDATE_BOOLEAN),
             'phone_number_id'         => trim((string)$pick('whatsapp_phone_number_id', 'phone_number_id', '')),
-            'access_token'            => trim((string)$pick('whatsapp_access_token', 'access_token', '')),
+            'access_token'            => $token,
             'api_version'             => trim((string)$pick('whatsapp_api_version', 'api_version', 'v22.0')),
             'otp_template'            => trim((string)$pick('whatsapp_otp_template', 'otp_template', 'app_otp_verification')),
             'otp_language'            => trim((string)$pick('whatsapp_otp_lang', 'otp_language', 'en')),
             'otp_has_button'          => filter_var($pick('whatsapp_otp_has_button', 'otp_has_button', true), FILTER_VALIDATE_BOOLEAN),
             'order_status_template'   => trim((string)$pick('whatsapp_order_status_template', 'order_status_template', 'order_status')),
             'order_status_language'   => trim((string)$pick('whatsapp_order_status_lang', 'order_status_language', 'en')),
+            'order_placed_template'   => trim((string)$pick('whatsapp_order_placed_template', 'order_placed_template', 'order_confirm')),
+            'order_placed_language'   => trim((string)$pick('whatsapp_order_placed_lang', 'order_placed_language', 'en')),
             'order_received_template' => trim((string)$pick('whatsapp_order_received_template', 'order_received_template', 'order_received')),
             'order_received_language' => trim((string)$pick('whatsapp_order_received_lang', 'order_received_language', 'en_US')),
             'invoice_template'        => trim((string)$pick('whatsapp_invoice_template', 'invoice_template', 'invoice_uploaded_seller')),
@@ -133,6 +96,27 @@ trait WhatsappTraits
             'welcome_template'        => trim((string)$pick('whatsapp_welcome_template', 'welcome_template', '')),
             'welcome_language'        => trim((string)$pick('whatsapp_welcome_lang', 'welcome_language', 'en')),
         ];
+    }
+
+    public static function sendWhatsappTextMessage(string $mobile, string $bodyText, string $actionTag = 'whatsapp_text'): array
+    {
+        $to = static::formatWhatsappPhone($mobile);
+        if ($to === '' || trim($bodyText) === '') {
+            return ['sent' => false, 'http_code' => 0, 'error' => 'Missing phone number or message body', 'body' => null, 'response' => null];
+        }
+
+        $payload = json_encode([
+            'messaging_product' => 'whatsapp',
+            'recipient_type'    => 'individual',
+            'to'                => $to,
+            'type'              => 'text',
+            'text'              => [
+                'preview_url' => false,
+                'body'        => trim($bodyText),
+            ],
+        ]);
+
+        return static::dispatchWhatsappGraphRequest($payload, $actionTag);
     }
 
     public static function sendWhatsappTemplate(
@@ -241,11 +225,15 @@ trait WhatsappTraits
     protected static function dispatchWhatsappGraphRequest(string $payload, string $actionTag = 'whatsapp_graph'): array
     {
         $cfg = static::resolveWhatsappConfig();
+        if (empty($cfg['enabled'])) {
+            return ['sent' => false, 'http_code' => 0, 'error' => 'WhatsApp integration is disabled.', 'body' => null, 'response' => null];
+        }
+
         $token = $cfg['access_token'];
         $phoneNumberId = $cfg['phone_number_id'];
         if ($token === '' || $phoneNumberId === '') {
             \Illuminate\Support\Facades\Log::info('WhatsApp Meta API skipped (credentials not configured)', ['tag' => $actionTag]);
-            return ['sent' => false, 'http_code' => 0, 'error' => 'WhatsApp credentials not configured', 'body' => null, 'response' => null];
+            return ['sent' => false, 'http_code' => 0, 'error' => 'WhatsApp credentials not configured in .env or Apnifactory Profile', 'body' => null, 'response' => null];
         }
 
         $version = $cfg['api_version'] ?: 'v22.0';
@@ -257,8 +245,8 @@ trait WhatsappTraits
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_ENCODING       => '',
             CURLOPT_MAXREDIRS      => 10,
-            CURLOPT_TIMEOUT        => 8,
-            CURLOPT_CONNECTTIMEOUT => 4,
+            CURLOPT_TIMEOUT        => 10,
+            CURLOPT_CONNECTTIMEOUT => 5,
             CURLOPT_FOLLOWLOCATION => true,
             CURLOPT_HTTP_VERSION   => CURL_HTTP_VERSION_1_1,
             CURLOPT_CUSTOMREQUEST  => 'POST',
@@ -270,18 +258,21 @@ trait WhatsappTraits
         ]);
         $response = curl_exec($curl);
         $httpCode = (int)curl_getinfo($curl, CURLINFO_HTTP_CODE);
-        if (curl_errno($curl)) {
-            $err = curl_error($curl);
-            \Illuminate\Support\Facades\Log::warning('WhatsApp Meta cURL error', ['tag' => $actionTag, 'error' => $err]);
-            curl_close($curl);
-            return ['sent' => false, 'http_code' => $httpCode, 'error' => $err, 'body' => null, 'response' => null];
-        }
+        $curlError = curl_errno($curl) ? curl_error($curl) : null;
         curl_close($curl);
+
+        if ($curlError) {
+            \Illuminate\Support\Facades\Log::warning('WhatsApp Meta cURL error', ['tag' => $actionTag, 'error' => $curlError]);
+            static::logWhatsappAttempt($actionTag, $payload, $curlError);
+            return ['sent' => false, 'http_code' => $httpCode, 'error' => $curlError, 'body' => null, 'response' => null];
+        }
 
         $decoded = is_string($response) ? json_decode($response, true) : null;
         $sent = ($httpCode >= 200 && $httpCode < 300) && empty($decoded['error']);
+        static::logWhatsappAttempt($actionTag, $payload, (string)$response);
+
         if (!$sent) {
-            \Illuminate\Support\Facades\Log::warning('WhatsApp Meta API rejected template', [
+            \Illuminate\Support\Facades\Log::warning('WhatsApp Meta API rejected request', [
                 'tag'       => $actionTag,
                 'http_code' => $httpCode,
                 'response'  => $decoded ?? $response,
@@ -295,6 +286,22 @@ trait WhatsappTraits
             'body'      => is_array($decoded) ? $decoded : null,
             'response'  => is_string($response) ? $response : null,
         ];
+    }
+
+    protected static function logWhatsappAttempt(string $actionTag, string $requestPayload, string $responsePayload): void
+    {
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('logsofpages')) {
+                DB::table('logsofpages')->insert([
+                    'actionon' => 'whatsapp:' . $actionTag,
+                    'request'  => $requestPayload,
+                    'response' => $responsePayload,
+                    'updateon' => now(),
+                ]);
+            }
+        } catch (\Throwable $e) {
+            // Non-blocking audit log
+        }
     }   
     
     public function sendnotification($token,$actionon,$screenid)
@@ -544,48 +551,38 @@ $data = [
     
 // dd($queries);
 }
-       public function sendemailfromapnifactory($email,$message)
+       public function sendemailfromapnifactory($email, $message)
     {
-       // Use Composer's autoloader instead of manual requires if possible
-    require_once public_path().'/mailer/src/Exception.php';
-    require_once public_path().'/mailer/src/SMTP.php';
-    require_once public_path().'/mailer/src/PHPMailer.php';
+        $subject = is_array($message) ? (string)($message[0] ?? 'Verification Code From ApniFactory') : 'Verification Code From ApniFactory';
+        $htmlBody = is_array($message) ? (string)($message[1] ?? '') : (string)$message;
 
-    $mail = new \PHPMailer\PHPMailer\PHPMailer(true);
+        $smtpUsername = (string)config('mail.mailers.smtp.username', '');
+        $smtpPassword = (string)config('mail.mailers.smtp.password', '');
+        $mailer = (string)config('mail.default', 'smtp');
 
-    try {
-        // Optimized Settings
-        $mail->isSMTP();
-        $mail->Host       = 'smtp.hostinger.com';
-        $mail->SMTPAuth   = true;
-        $mail->Username   = 'verify@apnifactory.co.in';
-        $mail->Password   = 'Verify@123#'; 
-        
-        // FIX: Use SMTPS for Port 465
-        $mail->SMTPSecure = \PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_SMTPS;            
-        $mail->Port       = 465; 
+        $isPlaceholderMail = $smtpUsername === ''
+            || $smtpPassword === ''
+            || str_contains(strtolower($smtpUsername), 'your-gmail')
+            || str_contains(strtolower($smtpPassword), 'your-16-char');
 
-        // Performance: Keep connection alive if sending multiple (optional)
-        $mail->SMTPKeepAlive = true; 
-
-        // Recipients 
-        $mail->setFrom('verify@apnifactory.co.in', 'Apnifactory');
-        $mail->addAddress($email);
-
-        // Content
-        $mail->isHTML(true);
-        $mail->Subject = $message[0];
-        $mail->Body    = $message[1];
-
-        $response = $mail->send(); // Return boolean instead of echoing
-        return $res = $response;
-    } catch (\Exception $e) {
-        // Log the error instead of echoing to prevent breaking JSON responses
-        error_log("Mailer Error: {$mail->ErrorInfo}");
-       return $res = $mail->ErrorInfo;
-        
-    }
+        try {
+            // Prefer Laravel Mailer configured via .env (Gmail SMTP / log) when credentials are present or mailer is 'log'/'array'
+            if ($mailer !== 'smtp' || !$isPlaceholderMail) {
+                \Illuminate\Support\Facades\Mail::html($htmlBody, function ($mail) use ($email, $subject) {
+                    $mail->to($email)->subject($subject);
+                });
+                return true;
             }
+
+            \Illuminate\Support\Facades\Log::warning("Email delivery skipped/simulated for {$email}: SMTP credentials in .env are still placeholders.", [
+                'subject' => $subject,
+            ]);
+            return false;
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error("Mailer Error ({$email}): " . $e->getMessage());
+            return $e->getMessage();
+        }
+    }
     public function sendotponwhatsapp($mobile, $otp): array
     {
         $cfg = static::resolveWhatsappConfig();
@@ -722,5 +719,28 @@ $data = [
             'invoice_uploaded_seller'
         );
         return (bool)$res['sent'];
+    }
+
+    public static function sendCreditNoteWhatsappToSeller(string $phone, string $sellerName, string $orderNo, float $creditAmount): bool
+    {
+        $formatted = number_format($creditAmount, 2);
+        $msg = "Hello {$sellerName},\nA Credit Note of ₹{$formatted} for Order #{$orderNo} has been generated and credited to your ApniFactory Wallet.\n\nPlease check Credit Notes in your Seller Panel.";
+        $res = static::sendWhatsappTextMessage($phone, $msg, 'credit_note_generated');
+        return (bool)($res['sent'] ?? false);
+    }
+
+    public static function sendBrandApprovalWhatsappToSeller(string $phone, string $sellerName, string $brandName, string $status): bool
+    {
+        $msg = "Hello {$sellerName},\nYour brand \"{$brandName}\" status has been updated to: {$status} by ApniFactory Admin.";
+        $res = static::sendWhatsappTextMessage($phone, $msg, 'brand_status_update');
+        return (bool)($res['sent'] ?? false);
+    }
+
+    public static function sendCompanyStatusWhatsappToSeller(string $phone, string $companyName, bool $isActive): bool
+    {
+        $state = $isActive ? 'Activated' : 'Deactivated';
+        $msg = "Hello {$companyName},\nYour seller account on ApniFactory has been {$state} by Admin.";
+        $res = static::sendWhatsappTextMessage($phone, $msg, 'company_status_update');
+        return (bool)($res['sent'] ?? false);
     }
 }

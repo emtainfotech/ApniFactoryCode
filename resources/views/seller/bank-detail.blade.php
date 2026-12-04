@@ -31,16 +31,24 @@
 						       @foreach($errors->all() as $error)
 						             <div class="alert alert-danger">{{ $error ?? ''  }}</div>
                                 @endforeach
+                                @if(!empty($otp_error))
+                                     <div class="alert alert-danger">{{ $otp_error }}</div>
+                                @endif
                                 @if($otpsend==2)
                                  <form method="get" enctype='multipart/form-data' >
                                     @csrf
+                                    <div class="alert alert-info">
+                                        OTP sent to your registered <strong>{{ $otp_target_label ?? 'contact' }}</strong>. Enter the 4-digit verification code below to unlock Bank Details.
+                                    </div>
                                    	<div class="mb-3">
                                    	    <input type="hidden" name="otpsend" value='2'>
-								<label for="AccountHolderName" class="form-label">OTP Send To Your Registered Mobile Number</label>
-								<input type="number" class="form-control" name="otp" placeholder="Enter OTP">
+                                        <input type="hidden" name="channel" value="{{ $otp_channel ?? 'whatsapp' }}">
+								<label for="AccountHolderName" class="form-label">Enter OTP</label>
+								<input type="number" class="form-control" name="otp" placeholder="Enter OTP" required>
 							  </div>
-							   <div class="d-grid">
-                                   <button type="submit" class="btn btn-primary">Submit</button>
+							   <div class="d-flex gap-2">
+                                   <button type="submit" class="btn btn-primary">Verify OTP</button>
+                                   <a href="?otpsend=3&channel={{ $otp_channel ?? 'whatsapp' }}" class="btn btn-outline-secondary">Resend OTP</a>
                                 </div>
                                 </form>
                                 @elseif($otpsend==1)
@@ -157,7 +165,20 @@
 						  </div>
                               */ ?>
 					     @else
-					        <a href="?otpsend=3" class="btn btn-info">Request To Send OTP</a>
+					        <div class="p-4 bg-light rounded border">
+					            <h6 class="mb-2"><i class="fa-solid fa-shield-halved me-2 text-primary"></i>OTP Verification Required to View / Edit Bank Details</h6>
+					            <p class="text-muted small mb-3">Choose how you want to receive your one-time verification code:</p>
+					            <div class="d-flex flex-wrap gap-3">
+					                <a href="?otpsend=3&channel=whatsapp" class="btn btn-success">
+					                    <i class="fa-brands fa-whatsapp me-1"></i> Send OTP via WhatsApp ({{ $seller_mobile ?? 'Mobile' }})
+					                </a>
+					                @if(!empty($seller_email))
+					                <a href="?otpsend=3&channel=email" class="btn btn-primary">
+					                    <i class="fa-solid fa-envelope me-1"></i> Send OTP via Email / Gmail ({{ $seller_email }})
+					                </a>
+					                @endif
+					            </div>
+					        </div>
 					        @endif
 					</div>
 				  </div>

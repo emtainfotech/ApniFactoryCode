@@ -35,10 +35,25 @@ class CreateCustomNotification extends CreateRecord
             );
 
             $deviceCount = $result['sent_count'] ?? ($result['tokens_found'] ?? 0);
+            $waNotice = '';
+
+            if (!empty($this->data['send_whatsapp']) && $record->type === 'promo' && $record->customer_id) {
+                $customer = \App\Models\Customer::find($record->customer_id);
+                $phone = $customer ? ($customer->whatsappno ?: $customer->mobile) : null;
+                if ($phone) {
+                    $waOk = $notificationService->sendWhatsAppMessage(
+                        (string)$phone,
+                        $customer->name,
+                        (string)($record->title ?? 'ApniFactory Update'),
+                        (string)($record->msg ?? '')
+                    );
+                    $waNotice = $waOk ? ' WhatsApp message also dispatched!' : ' (WhatsApp send failed - check Meta credentials)';
+                }
+            }
 
             FilamentNotify::make()
                 ->title('Notification Dispatched Successfully!')
-                ->body("Targeted to {$deviceCount} registered devices. Saved to user notification feed.")
+                ->body("Targeted to {$deviceCount} registered devices. Saved to user notification feed.{$waNotice}")
                 ->success()
                 ->send();
         } catch (\Exception $e) {

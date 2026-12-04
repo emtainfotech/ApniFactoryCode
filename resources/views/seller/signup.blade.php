@@ -1,3 +1,4 @@
+<script>window.location.href = "{{ route('register') }}";</script>
 <!doctype html>
 <html lang="en">
 <head>

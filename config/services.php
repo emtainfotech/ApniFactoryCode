@@ -37,7 +37,7 @@ return [
     ],
 
     'payu' => [
-        'mode'      => env('PAYU_MODE', 'auto'),
+        'mode'      => env('PAYU_MODE', 'production'),
         'key'       => env('PAYU_KEY'),
         'salt'      => env('PAYU_SALT'),
         'prod_key'  => env('PAYU_PROD_KEY'),
@@ -47,6 +47,7 @@ return [
     ],
 
     'whatsapp' => [
+        'enabled'                 => env('WHATSAPP_ENABLED', true),
         'phone_number_id'         => env('WHATSAPP_PHONE_NUMBER_ID'),
         'access_token'            => env('WHATSAPP_ACCESS_TOKEN'),
         'api_version'             => env('WHATSAPP_API_VERSION', 'v22.0'),
@@ -55,12 +56,23 @@ return [
         'otp_has_button'          => env('WHATSAPP_OTP_HAS_BUTTON', true),
         'order_status_template'   => env('WHATSAPP_ORDER_STATUS_TEMPLATE', 'order_status'),
         'order_status_language'   => env('WHATSAPP_ORDER_STATUS_LANG', 'en'),
+        'order_placed_template'   => env('WHATSAPP_ORDER_PLACED_TEMPLATE', 'order_confirm'),
+        'order_placed_language'   => env('WHATSAPP_ORDER_PLACED_LANG', 'en'),
         'order_received_template' => env('WHATSAPP_ORDER_RECEIVED_TEMPLATE', 'order_received'),
         'order_received_language' => env('WHATSAPP_ORDER_RECEIVED_LANG', 'en_US'),
         'invoice_template'        => env('WHATSAPP_INVOICE_TEMPLATE', 'invoice_uploaded_seller'),
         'invoice_language'        => env('WHATSAPP_INVOICE_LANG', 'en_US'),
         'welcome_template'        => env('WHATSAPP_WELCOME_TEMPLATE', ''),
         'welcome_language'        => env('WHATSAPP_WELCOME_LANG', 'en'),
+    ],
+
+    'gst' => [
+        'provider'             => env('GST_VERIFICATION_PROVIDER', 'auto'),
+        'sprintverify_url'     => env('SPRINTVERIFY_API_URL', 'https://api.verifya2z.com/api/v1/verification/gst_verify'),
+        'sprintverify_key'     => env('SPRINTVERIFY_API_KEY', ''),
+        'sprintverify_partner' => env('SPRINTVERIFY_PARTNER_ID', 'CORP00001'),
+        'sprintverify_secret'  => env('SPRINTVERIFY_JWT_SECRET', ''),
+        'timeout_seconds'      => (int) env('GST_TIMEOUT_SECONDS', 15),
     ],
 
     'crm' => [

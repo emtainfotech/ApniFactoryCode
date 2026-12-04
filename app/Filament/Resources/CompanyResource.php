@@ -117,6 +117,18 @@ class CompanyResource extends Resource
                 Tables\Columns\TextColumn::make('city')->searchable(),
                 Tables\Columns\TextColumn::make('created_at')->date(),
                 ToggleColumn::make('status')
+                    ->afterStateUpdated(function ($record, $state) {
+                        try {
+                            if (!empty($record->mobile)) {
+                                \App\Traits\WhatsappTraits::sendCompanyStatusWhatsappToSeller(
+                                    (string)$record->mobile,
+                                    (string)($record->name ?? 'Seller'),
+                                    (bool)$state
+                                );
+                            }
+                        } catch (\Throwable $e) {
+                        }
+                    })
             ])
             ->defaultSort('id', 'desc')
             ->filters([
@@ -156,6 +168,57 @@ class CompanyResource extends Resource
                 }),
             ])
             ->actions([
+                Tables\Actions\Action::make('verify_gst')
+                    ->label('Verify GST')
+                    ->icon('heroicon-o-shield-check')
+                    ->color('success')
+                    ->action(function ($record) {
+                        $gst = trim((string)($record->gst ?? ''));
+                        if ($gst === '') {
+                            \Filament\Notifications\Notification::make()
+                                ->title('No GSTIN recorded for this seller')
+                                ->danger()
+                                ->send();
+                            return;
+                        }
+                        $res = app(\App\Services\GstVerificationService::class)->verify($gst);
+                        if (!empty($res['status'])) {
+                            $d = $res['data'] ?? [];
+                            \Filament\Notifications\Notification::make()
+                                ->title('GST Verified (' . ($res['provider'] ?? 'API') . ')')
+                                ->body(($d['business_name'] ?: $d['legal_name'] ?: $gst) . ' | Status: ' . ($d['status'] ?? 'Active') . ' | City: ' . ($d['address']['city'] ?? 'N/A'))
+                                ->success()
+                                ->send();
+                        } else {
+                            \Filament\Notifications\Notification::make()
+                                ->title('GST Verification Failed')
+                                ->body($res['message'] ?? 'Unable to verify GSTIN.')
+                                ->danger()
+                                ->send();
+                        }
+                    }),
+                Tables\Actions\Action::make('send_whatsapp')
+                    ->label('WhatsApp')
+                    ->icon('heroicon-o-chat-alt-2')
+                    ->color('primary')
+                    ->form([
+                        Forms\Components\Textarea::make('message')
+                            ->label('WhatsApp Message to Seller')
+                            ->required()
+                            ->rows(3),
+                    ])
+                    ->action(function ($record, array $data) {
+                        if (empty($record->mobile)) {
+                            \Filament\Notifications\Notification::make()->title('Seller mobile not available')->danger()->send();
+                            return;
+                        }
+                        $res = \App\Traits\WhatsappTraits::sendWhatsappTextMessage((string)$record->mobile, (string)$data['message'], 'admin_company_message');
+                        if (!empty($res['sent'])) {
+                            \Filament\Notifications\Notification::make()->title('WhatsApp sent to ' . $record->name)->success()->send();
+                        } else {
+                            \Filament\Notifications\Notification::make()->title('WhatsApp failed')->body($res['error'] ?? 'Check Meta credentials in .env')->danger()->send();
+                        }
+                    }),
                 Tables\Actions\EditAction::make(),
                 Tables\Actions\ViewAction::make(),
                 Tables\Actions\DeleteAction::make(),

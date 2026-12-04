@@ -105,6 +105,19 @@ class ProcessSellerCreditNote extends Command
             $totalOrderValue += $grandTotal;
             $totalCreditAmount += $updatecomisamount;
             $processedOrderNos[] = $order->order_no;
+
+            try {
+                $companyFull = DB::table('companies')->where('user_id', $order->seller_id)->first();
+                if ($companyFull && !empty($companyFull->mobile)) {
+                    \App\Traits\WhatsappTraits::sendCreditNoteWhatsappToSeller(
+                        (string)$companyFull->mobile,
+                        (string)($companyFull->name ?? 'Seller'),
+                        (string)$order->order_no,
+                        $updatecomisamount
+                    );
+                }
+            } catch (\Throwable $e) {
+            }
         }
 
         return [

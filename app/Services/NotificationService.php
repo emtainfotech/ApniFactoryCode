@@ -289,38 +289,38 @@ class NotificationService
     }
 
     /**
-     * Send WhatsApp Business Cloud / Wati Message with Indian Phone Normalization.
+     * Send WhatsApp Business Cloud API Message via Meta Graph API (with safe log fallback).
      */
     public function sendWhatsAppMessage(string $mobile, ?string $name, string $title, string $message, array $extra = []): bool
     {
-        $cleanMobile = preg_replace('/[^0-9]/', '', $mobile);
-        if (strlen($cleanMobile) === 10) {
-            $cleanMobile = '91' . $cleanMobile;
+        $cleanMobile = \App\Traits\WhatsappTraits::formatWhatsappPhone($mobile);
+        if ($cleanMobile === '') {
+            return false;
         }
 
-        $apiUrl = env('WHATSAPP_API_URL');
-        $apiToken = env('WHATSAPP_API_TOKEN');
+        // If order-specific template metadata is provided, dispatch approved WhatsApp template
+        if (!empty($extra['order_no']) && !empty($extra['order_status'])) {
+            $sent = \App\Traits\WhatsappTraits::sendtobuyerthatorderstatuschangedororderplaced(
+                $cleanMobile,
+                (string)$extra['order_status'],
+                (string)$extra['order_no'],
+                (string)($extra['note'] ?? $message)
+            );
+            if ($sent) {
+                return true;
+            }
+        }
 
-        if (!$apiUrl || !$apiToken) {
-            // Simulated WhatsApp dispatch for local/dev
-            Log::info("[MOCK WHATSAPP] Sent to +{$cleanMobile} ({$name}): [{$title}] {$message}");
+        $greeting = $name ? "Hi {$name},\n" : '';
+        $fullText = "*{$title}*\n\n{$greeting}{$message}\n\n_Team ApniFactory_";
+
+        $res = \App\Traits\WhatsappTraits::sendWhatsappTextMessage($cleanMobile, $fullText, $extra['action_tag'] ?? 'notification_service');
+        if (!empty($res['sent'])) {
             return true;
         }
 
-        try {
-            $response = Http::withHeaders([
-                'Authorization' => 'Bearer ' . $apiToken,
-                'Content-Type'  => 'application/json',
-            ])->timeout(5)->post($apiUrl, [
-                'phone'   => $cleanMobile,
-                'message' => "*{$title}*\n\nHi {$name},\n{$message}\n\n_Team ApniFactory_",
-            ]);
-
-            return $response->successful();
-        } catch (\Exception $e) {
-            Log::error("WhatsApp delivery error: " . $e->getMessage());
-            return false;
-        }
+        Log::info("[WHATSAPP DISPATCH FALLBACK] To +{$cleanMobile} ({$name}): [{$title}] " . ($res['error'] ?? 'Not sent'));
+        return false;
     }
 
     /**

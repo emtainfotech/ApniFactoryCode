@@ -106,6 +106,9 @@ Route::get('seller/paint-pricing/audit/{id}', [PaintPricingController::class, 'a
  ///////////////////order
  Route::post('order', [OrderController::class, "placeorder"]);
  Route::post('payuhash', [OrderController::class, "payuhash"]);
+ Route::get('payu/config', [OrderController::class, "payuConfig"]);
+ Route::post('payu/verify', [OrderController::class, "payuVerify"]);
+ Route::post('gst/verify-sprint', [SizeController::class, "verifyGST"]);
  Route::post('orderhistory', [OrderController::class, "orderhistory"]);
  Route::post('orderdetail', [OrderController::class, "orderdetailforapi"]);
  Route::post('orderstatus', [OrderController::class, "orderstatus_app"]);

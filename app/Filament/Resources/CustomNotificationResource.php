@@ -105,6 +105,14 @@ class CustomNotificationResource extends Resource
                             ->placeholder('e.g. Product ID, Category ID, or URL')
                             ->visible(fn (callable $get) => $get('screen') && $get('screen') !== 'none'),
                     ]),
+
+                    Forms\Components\Toggle::make('send_whatsapp')
+                        ->label('Also Send on Customer WhatsApp')
+                        ->helperText('For Specific Customer notifications, dispatches the message to their registered WhatsApp / Mobile number too.')
+                        ->default(false)
+                        ->dehydrated(false)
+                        ->visible(fn (callable $get) => $get('type') === 'promo')
+                        ->columnSpan(2),
                 ]),
             ]);
     }
