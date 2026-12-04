@@ -194,10 +194,10 @@
                     <tbody>
                         @forelse($logs as $log)
                             <tr class="border-b border-gray-100 dark:border-gray-700">
-                                <td class="p-2 font-semibold">{{ $log->actionon }}</td>
-                                <td class="p-2 max-w-xs truncate">{{ $log->request }}</td>
-                                <td class="p-2 max-w-xs truncate">{{ $log->response }}</td>
-                                <td class="p-2 whitespace-nowrap">{{ $log->updateon }}</td>
+                                <td class="p-2 font-semibold">{{ $log->actionon ?? $log->pagename ?? '—' }}</td>
+                                <td class="p-2 max-w-xs truncate">{{ $log->request ?? '—' }}</td>
+                                <td class="p-2 max-w-xs truncate">{{ $log->response ?? '—' }}</td>
+                                <td class="p-2 whitespace-nowrap">{{ $log->updateon ?? $log->created_at ?? '—' }}</td>
                             </tr>
                         @empty
                             <tr><td colspan="4" class="p-3 text-gray-400 text-center">No logs recorded yet.</td></tr>

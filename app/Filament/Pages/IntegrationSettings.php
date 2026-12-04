@@ -239,8 +239,39 @@ class IntegrationSettings extends Page
 
         $logs = collect();
         try {
-            if (Schema::hasTable('logsofpages')) {
-                $logs = DB::table('logsofpages')->orderBy('id', 'desc')->limit(10)->get();
+            if (Schema::hasTable('logsofpages') && Schema::hasColumn('logsofpages', 'actionon')) {
+                $logs = DB::table('logsofpages')
+                    ->whereNotNull('actionon')
+                    ->orderBy('id', 'desc')
+                    ->limit(15)
+                    ->get()
+                    ->map(function ($row) {
+                        return (object)[
+                            'actionon' => (string)($row->actionon ?? 'api'),
+                            'request'  => (string)($row->request ?? '—'),
+                            'response' => (string)($row->response ?? '—'),
+                            'updateon' => (string)($row->updateon ?? $row->created_at ?? '—'),
+                        ];
+                    });
+            }
+        } catch (\Throwable $e) {
+        }
+
+        // Fallback/supplemental recent API delivery logs from storage/logs/api_delivery.jsonl
+        try {
+            $logPath = storage_path('logs/api_delivery.jsonl');
+            if ($logs->isEmpty() && is_file($logPath)) {
+                $lines = @file($logPath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
+                $recent = array_reverse(array_slice($lines, -15));
+                $logs = collect($recent)->map(function ($line) {
+                    $decoded = json_decode((string)$line, true);
+                    return (object)[
+                        'actionon' => (string)($decoded['actionon'] ?? 'api'),
+                        'request'  => (string)($decoded['request'] ?? '—'),
+                        'response' => (string)($decoded['response'] ?? '—'),
+                        'updateon' => (string)($decoded['updateon'] ?? '—'),
+                    ];
+                });
             }
         } catch (\Throwable $e) {
         }

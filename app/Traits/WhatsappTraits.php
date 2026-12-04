@@ -473,13 +473,34 @@ trait WhatsappTraits
 
     protected static function logWhatsappAttempt(string $actionTag, string $requestPayload, string $responsePayload): void
     {
+        $timestamp = now()->toDateTimeString();
+        $actionLabel = 'whatsapp:' . $actionTag;
+
         try {
-            if (\Illuminate\Support\Facades\Schema::hasTable('logsofpages')) {
+            $logPath = storage_path('logs/api_delivery.jsonl');
+            $entry = json_encode([
+                'actionon' => $actionLabel,
+                'request'  => $requestPayload,
+                'response' => $responsePayload,
+                'updateon' => $timestamp,
+            ], JSON_UNESCAPED_UNICODE);
+            if ($entry !== false) {
+                @file_put_contents($logPath, $entry . PHP_EOL, FILE_APPEND | LOCK_EX);
+            }
+        } catch (\Throwable $e) {
+            // Non-blocking file log
+        }
+
+        try {
+            if (
+                \Illuminate\Support\Facades\Schema::hasTable('logsofpages')
+                && \Illuminate\Support\Facades\Schema::hasColumn('logsofpages', 'actionon')
+            ) {
                 DB::table('logsofpages')->insert([
-                    'actionon' => 'whatsapp:' . $actionTag,
+                    'actionon' => $actionLabel,
                     'request'  => $requestPayload,
                     'response' => $responsePayload,
-                    'updateon' => now(),
+                    'updateon' => $timestamp,
                 ]);
             }
         } catch (\Throwable $e) {
