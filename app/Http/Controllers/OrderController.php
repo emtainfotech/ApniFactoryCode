@@ -472,11 +472,11 @@ class OrderController extends Controller
                             "taxamount"=>$taxamount,
                             "grandtotal"=>$netamount + $taxamount
                         );
-        $orderid = Order::insertGetId($orderarray);    
-        $updateorder_id = DB::table("orderdetail")->where("orderno",$orderno)->update(["order_id"=>$orderid]);
+        $realOrderId = Order::insertGetId($orderarray);    
+        $updateorder_id = DB::table("orderdetail")->where("orderno",$orderno)->update(["order_id"=>$realOrderId]);
         ////////////////////////now create transection transection history 
         $transection = array(
-                             'order_id'=>$orderid, 
+                             'order_id'=>$realOrderId, 
                              'order_no'=>$orderno, 
                              'customer_id'=>$customerid, 
                              'user_id'=>$producthsn->user_id, 
@@ -486,16 +486,16 @@ class OrderController extends Controller
                              'txnresponse'=>$txnresponse, 
                              'txnmethod'=>$txnmethod
                              );
-        $orderid = DB::table("transections")->insert($transection);    
+        DB::table("transections")->insert($transection);    
         /////////////////////enter default order status
         $orderstatus = array(
-                             'order_id'=>$orderid, 
+                             'order_id'=>$realOrderId, 
                              'order_no'=>$orderno, 
                              'status'=>'pending', 
                              'msg'=>'Wait For Confirmation', 
                              'user_id'=>$producthsn->user_id
                              );
-        $orderid = DB::table("order_status")->insert($orderstatus);    
+        DB::table("order_status")->insert($orderstatus);    
         DB::commit();
         } catch (\Throwable $e) {
             DB::rollBack();
@@ -504,21 +504,36 @@ class OrderController extends Controller
           $customer = Customer::where("id",$customerid)->first();
           $payuCfg = app(PayuConfigService::class)->resolve();
           $formattedAmount = number_format((float)($netamount + $taxamount), 2, '.', '');
-          $productInfoStr = trim($proinfogatewy, ',');
+          $rawProductInfo = trim($proinfogatewy, ',');
+          $productInfoStr = preg_replace('/[^A-Za-z0-9 _.-]/', '', $rawProductInfo);
+          $productInfoStr = trim((string)$productInfoStr);
           if ($productInfoStr === '') {
               $productInfoStr = 'Order_' . $orderno;
           }
+          $rawFirstName = $customer ? ($customer->name ?: 'Buyer') : 'Buyer';
+          $firstNameClean = trim((string)preg_replace('/[^A-Za-z0-9 ]/', '', $rawFirstName));
+          if ($firstNameClean === '') {
+              $firstNameClean = 'Buyer';
+          }
+          $rawPhone = $addre?->phoneno ?: ($customer?->whatsappno ?: ($customer?->mobile ?: ''));
+          $phoneDigits = preg_replace('/\D+/', '', (string)$rawPhone);
+          if (strlen($phoneDigits) > 10) {
+              $phoneDigits = substr($phoneDigits, -10);
+          }
 
         $params = [
-            'key'         => $payuCfg['key'],
-            'txnid'       => $orderno,
-            'amount'      => $formattedAmount,
-            'productinfo' => $productInfoStr,
-            'firstname'   => $customer ? ($customer->name ?: 'Buyer') : 'Buyer',
-            'email'       => $customer ? ($customer->email ?: 'buyer@apnifactory.com') : 'buyer@apnifactory.com',
-            'udf1'        => $producthsn->user_id,
-            'udf2'        => $orderid,
-            'udf3'        => $cart->id,
+            'key'         => (string)$payuCfg['key'],
+            'txnid'       => (string)$orderno,
+            'amount'      => (string)$formattedAmount,
+            'productinfo' => (string)substr($productInfoStr, 0, 95),
+            'firstname'   => (string)substr($firstNameClean, 0, 55),
+            'email'       => (string)($customer && filter_var($customer->email, FILTER_VALIDATE_EMAIL) ? $customer->email : 'buyer@apnifactory.com'),
+            'phone'       => (string)$phoneDigits,
+            'udf1'        => (string)($producthsn->user_id ?? ''),
+            'udf2'        => (string)$realOrderId,
+            'udf3'        => (string)($cart->id ?? ''),
+            'udf4'        => '',
+            'udf5'        => '',
         ];
         $hash = $this->generateHash($params, $payuCfg['salt']);
         $surl = url('/api/order/transection/success');

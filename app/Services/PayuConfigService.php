@@ -14,7 +14,6 @@ class PayuConfigService
         'gtkffx',
         'jbzalc',
         'rjqupktu',
-        'ks0wgv',
         'payu_key_placeholder',
         'payu_uat_key',
     ];
