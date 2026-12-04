@@ -381,7 +381,8 @@ class OrderController extends Controller
            $addre = CustomerAddress::where("id",$addressid)->first();
            $address = json_encode($addre);
            
-             $orderno = 'AF' . date('Ymd') . '-' . rand(1000, 9999);
+             // Strictly alphanumeric txnid without hyphens so PayU CheckoutPro accepts it cleanly
+             $orderno = 'AF' . date('Ymd') . rand(10000, 99999);
              ///////////////check data of this customer is in cart or not
              $cartdata = DB::table("cart")->where("customer_id",$customerid)->get();
              if($cartdata->isEmpty()){return response()->json(["status"=>false,"code"=>500,"msg"=>"Cart is Empty","data"=>""]);}
