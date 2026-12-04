@@ -307,7 +307,7 @@ class ProductController extends Controller
   {
       $company = Company::where("user_id", Auth::user()->id)->first();
       if (empty($company)) {
-          return redirect('/seller/product')->withErrors(["Please Add Your Company By Admin First"]);
+          return redirect('/seller/product')->withErrors(["Please complete your factory company profile and get Admin approval before uploading products."]);
       }
       $data['title'] = 'Bulk Upload Products';
       $data['company'] = $company;
@@ -346,7 +346,7 @@ class ProductController extends Controller
 
       $company = Company::where("user_id", Auth::user()->id)->first();
       if (empty($company)) {
-          return redirect()->back()->withErrors(["Please Add Your Company By Admin First"]);
+          return redirect()->back()->withErrors(["Please complete your factory company profile and get Admin approval before uploading products."]);
       }
 
       $file = $request->file('spreadsheet_file') ?: $request->file('csv_file');
@@ -368,19 +368,19 @@ class ProductController extends Controller
           return redirect('/seller/product')->with('success', $msg);
 
       } catch (\Exception $e) {
-          return redirect()->back()->withErrors(["Bulk import failed: " . $e->getMessage()]);
+          return redirect()->back()->withErrors([Helper::friendlyError($e, 'Bulk product import could not be completed. Please review your spreadsheet format and try again.')]);
       }
   }
   public function destroy(Product $product)
     {
         $product->delete();
-        return redirect()->back()->withErrors(["Successfully Deleted"]);
+        return redirect()->back()->with('success', 'Product deleted successfully.');
     }
   public function addform(){
        $company = Company::where("user_id",Auth::user()->id)->first();
-       if(empty($company)){return redirect()->back()->withErrors(["Please Add Your Company By Admin"]);}
+       if(empty($company)){return redirect()->back()->withErrors(["Please complete your factory company profile and get Admin approval before adding products."]);}
        $Brand = Brand::where("user_id",Auth::user()->id)->first();
-       if(empty($Brand)){return redirect()->back()->withErrors(["Please Add Your Brand First"]);}
+       if(empty($Brand)){return redirect()->back()->withErrors(["Please add at least one brand before creating products."]);}
         $data['title'] = 'Add Product';
         $data['step1Data'] =session()->get('product_step1', []);
         return view('product.add',$data);

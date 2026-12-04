@@ -147,10 +147,10 @@ class SellerCatalogueApprovalWebController extends Controller
             return redirect()->route('seller.catalogue.submissions')
                 ->with('success', "Product '{$product->name}' has been successfully submitted for Administrator Review.");
         } catch (ValidationException $e) {
-            $msg = collect($e->errors())->flatten()->first() ?: 'Product submission was blocked due to validation errors.';
+            $msg = collect($e->errors())->flatten()->first() ?: 'Product submission could not be completed.';
             return back()->with('error', $msg);
         } catch (\Throwable $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Helper\Helper::friendlyError($e, 'Unable to submit product for review right now. Please try again.'));
         }
     }
 
@@ -169,10 +169,10 @@ class SellerCatalogueApprovalWebController extends Controller
             return redirect()->route('seller.catalogue.submissions')
                 ->with('success', "Product '{$product->name}' has been resubmitted for admin evaluation.");
         } catch (ValidationException $e) {
-            $msg = collect($e->errors())->flatten()->first() ?: 'Resubmission blocked.';
+            $msg = collect($e->errors())->flatten()->first() ?: 'Product resubmission could not be completed.';
             return back()->with('error', $msg);
         } catch (\Throwable $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Helper\Helper::friendlyError($e, 'Unable to resubmit product right now. Please try again.'));
         }
     }
 }

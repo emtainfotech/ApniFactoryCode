@@ -47,7 +47,7 @@ class CreateCustomNotification extends CreateRecord
                         (string)($record->title ?? 'ApniFactory Update'),
                         (string)($record->msg ?? '')
                     );
-                    $waNotice = $waOk ? ' WhatsApp message also dispatched!' : ' (WhatsApp send failed - check Meta credentials)';
+                    $waNotice = $waOk ? ' WhatsApp message also dispatched!' : ' (WhatsApp delivery could not be completed)';
                 }
             }
 
@@ -58,8 +58,8 @@ class CreateCustomNotification extends CreateRecord
                 ->send();
         } catch (\Exception $e) {
             FilamentNotify::make()
-                ->title('Warning: FCM Dispatch Notice')
-                ->body('Saved to database, but push delivery encountered: ' . $e->getMessage())
+                ->title('Push Delivery Warning')
+                ->body(\App\Helper\Helper::friendlyError($e, 'Notification saved to the user feed, but push delivery encountered an issue.'))
                 ->warning()
                 ->send();
         }

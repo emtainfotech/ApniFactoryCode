@@ -209,14 +209,14 @@ class CompanyResource extends Resource
                     ])
                     ->action(function ($record, array $data) {
                         if (empty($record->mobile)) {
-                            \Filament\Notifications\Notification::make()->title('Seller mobile not available')->danger()->send();
+                            \Filament\Notifications\Notification::make()->title('Seller mobile unavailable')->body('No mobile number is saved for this seller company.')->danger()->send();
                             return;
                         }
                         $res = \App\Traits\WhatsappTraits::sendWhatsappTextMessage((string)$record->mobile, (string)$data['message'], 'admin_company_message');
                         if (!empty($res['sent'])) {
                             \Filament\Notifications\Notification::make()->title('WhatsApp sent to ' . $record->name)->success()->send();
                         } else {
-                            \Filament\Notifications\Notification::make()->title('WhatsApp failed')->body($res['error'] ?? 'Check Meta credentials in .env')->danger()->send();
+                            \Filament\Notifications\Notification::make()->title('WhatsApp delivery failed')->body($res['error'] ?? 'Unable to send WhatsApp message. Verify credentials in Integration Settings.')->danger()->send();
                         }
                     }),
                 Tables\Actions\EditAction::make(),

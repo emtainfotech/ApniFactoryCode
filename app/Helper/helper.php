@@ -329,4 +329,28 @@ class Helper {
      }
      return $urls;
  }
+
+ /**
+  * Convert an unexpected exception into a user-safe message without leaking SQL or internal stack traces.
+  */
+ public static function friendlyError(\Throwable $e, string $fallback = 'Something went wrong. Please try again.'): string
+ {
+     if ($e instanceof \Illuminate\Validation\ValidationException) {
+         $first = collect($e->errors())->flatten()->first();
+         return $first ?: $fallback;
+     }
+
+     $raw = trim((string)$e->getMessage());
+     \Illuminate\Support\Facades\Log::error($fallback . ' — ' . $raw, ['exception' => get_class($e)]);
+
+     if ($raw === '' || strlen($raw) > 180) {
+         return $fallback;
+     }
+
+     if (preg_match('/SQLSTATE|QueryException|PDOException|Unknown column|Call to |Undefined |Syntax error|Stack trace|\.php|vendor\\\\/i', $raw)) {
+         return $fallback;
+     }
+
+     return $raw;
+ }
 }

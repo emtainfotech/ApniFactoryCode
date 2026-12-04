@@ -216,7 +216,7 @@ class OrderController extends Controller
                 "updated_at"  => now()
             ];
             try { DB::table("notifications")->insert($savenotificationbuy); } catch (\Throwable $e) {}
-        return response()->json(["status" => true, "code" => 100, "message" => "Transection Successfully!!! Please Wait...", "orderno" => $orderNo]);
+        return response()->json(["status" => true, "code" => 100, "message" => "Payment verified successfully. Preparing your order...", "orderno" => $orderNo]);
    }
     public function transectionfailed_app_testingconvertassuccess(Request $request){
         if (!config('marketplace_integration.legacy_test_endpoints_enabled', false)) {
@@ -474,7 +474,7 @@ class OrderController extends Controller
                 //$cmp_minmumordervalue;
                 if($netamount<$cmp_minmumordervalue){
                     DB::rollBack();
-                    return response()->json(["status"=>false,"code"=>500,"msg"=>"Add More Product into Cart, to match minimum order value amount $cmp_minmumordervalue","data"=>json_decode('{}')]);
+                    return response()->json(["status"=>false,"code"=>500,"msg"=>"Minimum order value for this factory is ₹{$cmp_minmumordervalue}. Please add more items to continue.","data"=>json_decode('{}')]);
                 }
            /////////////tx calculation
            $finaltax=array();$taxamount=0;
@@ -539,7 +539,8 @@ class OrderController extends Controller
         DB::commit();
         } catch (\Throwable $e) {
             DB::rollBack();
-            return response()->json(["status"=>false,"code"=>500,"msg"=>"Order placement failed: ".$e->getMessage(),"data"=>null]);
+            \Illuminate\Support\Facades\Log::error('Order placement failed: ' . $e->getMessage());
+            return response()->json(["status"=>false,"code"=>500,"msg"=>"Unable to initiate your order right now. Please try again shortly.","data"=>null]);
         }
           $customer = Customer::where("id",$customerid)->first();
           $payuCfg = app(PayuConfigService::class)->resolve();

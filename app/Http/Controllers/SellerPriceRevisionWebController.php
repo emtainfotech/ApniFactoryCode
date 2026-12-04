@@ -150,7 +150,7 @@ class SellerPriceRevisionWebController extends Controller
             return redirect()->route('seller.pricing.revisions.show', $revision->id)
                 ->with('success', "Price revision {$revision->revision_code} successfully scheduled for {$revision->effective_at->format('d M Y, h:i A')}.");
         } catch (\Throwable $e) {
-            return redirect()->back()->withInput()->with('error', 'Failed to schedule revision: ' . $e->getMessage());
+            return redirect()->back()->withInput()->with('error', \App\Helper\Helper::friendlyError($e, 'Unable to schedule this price revision. Please check your effective date and rates.'));
         }
     }
 
@@ -189,7 +189,7 @@ class SellerPriceRevisionWebController extends Controller
             return redirect()->route('seller.pricing.revisions.show', $id)
                 ->with('success', "Price revision {$revision->revision_code} has been cancelled.");
         } catch (\Throwable $e) {
-            return redirect()->back()->with('error', $e->getMessage());
+            return redirect()->back()->with('error', \App\Helper\Helper::friendlyError($e, 'Unable to cancel this price revision right now.'));
         }
     }
 }

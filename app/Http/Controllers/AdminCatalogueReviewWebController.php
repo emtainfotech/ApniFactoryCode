@@ -108,7 +108,7 @@ class AdminCatalogueReviewWebController extends Controller
             $msg = collect($e->errors())->flatten()->first() ?: 'Product approval failed validation.';
             return back()->with('error', $msg);
         } catch (\Throwable $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Helper\Helper::friendlyError($e, 'Unable to approve product right now. Please try again.'));
         }
     }
 
@@ -230,7 +230,7 @@ class AdminCatalogueReviewWebController extends Controller
             $msg = collect($e->errors())->flatten()->first() ?: 'Product rejection failed.';
             return back()->with('error', $msg);
         } catch (\Throwable $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Helper\Helper::friendlyError($e, 'Unable to reject product right now. Please try again.'));
         }
     }
 
@@ -253,10 +253,10 @@ class AdminCatalogueReviewWebController extends Controller
             return redirect()->route('admin.catalogue.reviews')
                 ->with('success', "Corrections requested for product '{$product->name}'. Product returned to seller.");
         } catch (ValidationException $e) {
-            $msg = collect($e->errors())->flatten()->first() ?: 'Request corrections failed.';
+            $msg = collect($e->errors())->flatten()->first() ?: 'Correction request could not be sent.';
             return back()->with('error', $msg);
         } catch (\Throwable $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Helper\Helper::friendlyError($e, 'Unable to send correction request right now. Please try again.'));
         }
     }
 }

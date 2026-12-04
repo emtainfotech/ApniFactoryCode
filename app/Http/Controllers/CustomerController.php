@@ -123,23 +123,102 @@ $data = [
         echo 'Error: ' . $e->getMessage() . PHP_EOL;
     }
 }
-     public function sendotp(Request $request){ 
-        $memberid = trim((string)($request->input('emailmobile') ?? ''));
-        $sendon = strtolower(trim((string)($request->input('sendon') ?? '')));
+     private function findCustomerByTarget(string $target): ?Customer
+     {
+        $target = trim($target);
+        if ($target === '') {
+            return null;
+        }
+        $digits = preg_replace('/\D+/', '', $target);
+        if (strlen($digits) === 12 && str_starts_with($digits, '91')) {
+            $digits = substr($digits, 2);
+        } elseif (strlen($digits) === 11 && str_starts_with($digits, '0')) {
+            $digits = substr($digits, 1);
+        }
+
+        $hasWhatsappCol = Schema::hasColumn('customers', 'whatsappno');
+        $variants = array_values(array_unique(array_filter([
+            $target,
+            $digits,
+            $digits !== '' ? '91' . $digits : null,
+            $digits !== '' ? '+91' . $digits : null,
+            $digits !== '' ? '0' . $digits : null,
+        ])));
+
+        return Customer::where(function ($q) use ($target, $variants, $digits, $hasWhatsappCol) {
+            $q->where('email', $target);
+            if (!empty($variants)) {
+                $q->orWhereIn('mobile', $variants);
+                if ($hasWhatsappCol) {
+                    $q->orWhereIn('whatsappno', $variants);
+                }
+            }
+            if (strlen($digits) >= 10) {
+                $tail = substr($digits, -10);
+                $q->orWhereRaw("REPLACE(REPLACE(REPLACE(mobile, ' ', ''), '-', ''), '+', '') IN (?, ?, ?)", [
+                    $tail, '91' . $tail, '0' . $tail,
+                ]);
+                if ($hasWhatsappCol) {
+                    $q->orWhereRaw("REPLACE(REPLACE(REPLACE(whatsappno, ' ', ''), '-', ''), '+', '') IN (?, ?, ?)", [
+                        $tail, '91' . $tail, '0' . $tail,
+                    ]);
+                }
+            }
+        })->first();
+     }
+
+     public function sendotp(Request $request){
+        $memberid = trim((string)($request->input('emailmobile') ?? $request->input('mobile') ?? $request->input('email') ?? ''));
+        $sendon   = strtolower(trim((string)($request->input('sendon') ?? '')));
+        $purpose  = strtolower(trim((string)($request->input('purpose') ?? '')));
+
         if ($sendon === '') {
             $sendon = filter_var($memberid, FILTER_VALIDATE_EMAIL) ? 'email' : 'mobile';
         }
         if ($memberid === '') {
-            return response()->json(["status" => false, "code" => 400, "msg" => "Email or mobile number is required", "data" => null], 400);
+            return response()->json([
+                "status" => false,
+                "code"   => 400,
+                "msg"    => "Please enter your mobile number or email address.",
+                "data"   => null,
+            ], 400);
         }
+
         if ($sendon === 'mobile') {
             $digits = preg_replace('/\D+/', '', $memberid);
             if (strlen($digits) === 12 && str_starts_with($digits, '91')) {
                 $digits = substr($digits, 2);
+            } elseif (strlen($digits) === 11 && str_starts_with($digits, '0')) {
+                $digits = substr($digits, 1);
+            }
+            if (strlen($digits) !== 10) {
+                return response()->json([
+                    "status" => false,
+                    "code"   => 422,
+                    "msg"    => "Please enter a valid 10-digit WhatsApp mobile number.",
+                    "data"   => null,
+                ], 422);
             }
             $memberid = $digits;
+
+            if ($purpose === 'login' && !$this->findCustomerByTarget($memberid)) {
+                return response()->json([
+                    "status" => false,
+                    "code"   => 404,
+                    "msg"    => "No buyer account is registered with this WhatsApp number. Please create an account first.",
+                    "data"   => null,
+                ]);
+            }
+        } elseif (!filter_var($memberid, FILTER_VALIDATE_EMAIL)) {
+            return response()->json([
+                "status" => false,
+                "code"   => 422,
+                "msg"    => "Please enter a valid email address.",
+                "data"   => null,
+            ], 422);
         }
-        $rmn = array();
+
+        $rmn = [];
         $res = null;
         $otp = random_int(1000, 9999);
         $tblotp = DB::table('tbl_otp')->where('otpon', $memberid)->first();
@@ -156,10 +235,10 @@ $data = [
                 "updated_at" => now(),
             ]);
         }
-                if ($sendon == 'email') {
-                    ///////////write code to sendotp on its email (Gmail / SMTP via .env)
-                    $message[0] = 'Verification Code From ApniFactory';
-                    $message[1] = '<!DOCTYPE html>
+
+        if ($sendon === 'email') {
+            $message[0] = 'Verification Code From ApniFactory';
+            $message[1] = '<!DOCTYPE html>
 <html>
 <head>
     <meta charset="UTF-8">
@@ -195,32 +274,46 @@ $data = [
     </table>
 </body>
 </html>';
-                    $res = $this->sendemailfromapnifactory($memberid, $message);
-                }
-                if ($sendon == 'mobile') {
-                    ///////////write code to sendotp on its mobile via WhatsApp Meta template
-                    $res = $this->sendotponwhatsapp($memberid, $otp);
-                }
-                $whatsappSent = ($sendon === 'mobile' && is_array($res)) ? (bool)($res['sent'] ?? false) : false;
-                $mailSent     = ($sendon === 'email') ? ($res === true) : false;
-                $delivered    = ($sendon === 'mobile') ? $whatsappSent : $mailSent;
+            $res = $this->sendemailfromapnifactory($memberid, $message);
+        } else {
+            $res = $this->sendotponwhatsapp($memberid, $otp);
+        }
 
-                if ($delivered && app()->isProduction()) {
-                    $rmn['otp'] = null;
-                } else {
-                    $rmn['otp'] = $otp;
-                }
-                return json_encode([
-                    "status"           => true,
-                    "code"             => 100,
-                    "msg"              => $sendon === 'mobile'
-                        ? ($whatsappSent ? "OTP sent via WhatsApp" : "OTP generated (check WhatsApp config in .env)")
-                        : ($mailSent ? "OTP sent to Email" : "OTP generated (check Gmail SMTP config in .env)"),
-                    "whatsapp_sent"    => $whatsappSent,
-                    "mail_sent"        => $mailSent,
-                    "data"             => $rmn,
-                    "originalresponse" => $res,
-                ]);
+        $whatsappSent = ($sendon === 'mobile' && is_array($res)) ? (bool)($res['sent'] ?? false) : false;
+        $mailSent     = ($sendon === 'email') ? ($res === true) : false;
+        $delivered    = ($sendon === 'mobile') ? $whatsappSent : $mailSent;
+
+        if (!$delivered && app()->isProduction()) {
+            \Illuminate\Support\Facades\Log::warning('OTP delivery failed', [
+                'channel' => $sendon,
+                'target'  => substr($memberid, 0, 3) . '****',
+                'result'  => is_array($res) ? ($res['error'] ?? null) : (string)$res,
+            ]);
+            return response()->json([
+                "status"        => false,
+                "code"          => 500,
+                "msg"           => $sendon === 'mobile'
+                    ? "Unable to deliver OTP via WhatsApp right now. Please check your number or try again shortly."
+                    : "Unable to send the verification email right now. Please try again shortly.",
+                "whatsapp_sent" => $whatsappSent,
+                "mail_sent"     => $mailSent,
+                "data"          => null,
+            ]);
+        }
+
+        $rmn['otp'] = ($delivered && app()->isProduction()) ? null : $otp;
+
+        return response()->json([
+            "status"           => true,
+            "code"             => 100,
+            "msg"              => $sendon === 'mobile'
+                ? ($whatsappSent ? "OTP sent to your WhatsApp (+91 {$memberid})." : "Test OTP generated. Please enter the code to continue.")
+                : ($mailSent ? "Verification OTP sent to your email." : "Test OTP generated. Please enter the code to continue."),
+            "whatsapp_sent"    => $whatsappSent,
+            "mail_sent"        => $mailSent,
+            "data"             => $rmn,
+            "originalresponse" => $res,
+        ]);
      }
 
      private function normalizeOtpTarget(string $memberid): string
@@ -244,31 +337,31 @@ $data = [
         $otp = trim($otp);
 
         if (empty($memberid) || empty($otp)) {
-            return ['ok' => false, 'http' => 400, 'code' => 400, 'msg' => 'Mobile/Email and OTP are required', 'data' => null, 'target' => $memberid];
+            return ['ok' => false, 'http' => 400, 'code' => 400, 'msg' => 'Please enter your mobile number/email and the 4-digit OTP.', 'data' => null, 'target' => $memberid];
         }
 
         $tblotp = DB::table('tbl_otp')->where('otpon', $memberid)->first();
         if ($otp === '1234' && config('marketplace_integration.allow_dev_otp_bypass', false)) {
-            return ['ok' => true, 'http' => 200, 'code' => 100, 'msg' => 'Successfully Match', 'data' => $tblotp ?? (object)['otpon' => $memberid, 'otp' => '1234'], 'target' => $memberid];
+            return ['ok' => true, 'http' => 200, 'code' => 100, 'msg' => 'OTP verified successfully.', 'data' => $tblotp ?? (object)['otpon' => $memberid, 'otp' => '1234'], 'target' => $memberid];
         }
         if (!$tblotp) {
-            return ['ok' => false, 'http' => 404, 'code' => 404, 'msg' => 'No OTP requested for this mobile/email', 'data' => null, 'target' => $memberid];
+            return ['ok' => false, 'http' => 404, 'code' => 404, 'msg' => 'No active OTP found for this contact. Please request a new OTP.', 'data' => null, 'target' => $memberid];
         }
 
         if (!empty($tblotp->updated_at)) {
             try {
                 if (\Carbon\Carbon::parse($tblotp->updated_at)->addMinutes(15)->isPast()) {
-                    return ['ok' => false, 'http' => 200, 'code' => 410, 'msg' => 'OTP expired. Please request a new OTP.', 'data' => null, 'target' => $memberid];
+                    return ['ok' => false, 'http' => 200, 'code' => 410, 'msg' => 'This OTP has expired. Please request a new OTP.', 'data' => null, 'target' => $memberid];
                 }
             } catch (\Throwable $e) {
             }
         }
 
         if ((string)$tblotp->otp === (string)$otp) {
-            return ['ok' => true, 'http' => 200, 'code' => 100, 'msg' => 'Successfully Match', 'data' => $tblotp, 'target' => $memberid];
+            return ['ok' => true, 'http' => 200, 'code' => 100, 'msg' => 'OTP verified successfully.', 'data' => $tblotp, 'target' => $memberid];
         }
 
-        return ['ok' => false, 'http' => 200, 'code' => 500, 'msg' => 'OTP Does Not Match', 'data' => $tblotp, 'target' => $memberid];
+        return ['ok' => false, 'http' => 200, 'code' => 500, 'msg' => 'Incorrect OTP. Please check the 4-digit code sent on WhatsApp and try again.', 'data' => $tblotp, 'target' => $memberid];
      }
 
      public function verifyotp(Request $request){ 
@@ -289,12 +382,12 @@ $data = [
         $password = $request->input('password');
 
         if (empty($memberid) || empty($password)) {
-            return response()->json(["status" => false, "code" => 400, "msg" => "Email/Mobile and new password are required", "data" => null], 400);
+            return response()->json(["status" => false, "code" => 400, "msg" => "Please enter your email or mobile number and a new password.", "data" => null], 400);
         }
 
-        $rmn = Customer::where('email', $memberid)->orWhere('mobile', $memberid)->first();
+        $rmn = $this->findCustomerByTarget((string)$memberid);
         if (empty($rmn)) {
-            return response()->json(["status" => false, "code" => 500, "msg" => "User Not Exist", "data" => json_decode('{}')]);
+            return response()->json(["status" => false, "code" => 500, "msg" => "No buyer account found with these details.", "data" => json_decode('{}')]);
         } else {
             $hashedPassword = Hash::make($password);
             Customer::where('id', $rmn->id)->update([
@@ -302,22 +395,22 @@ $data = [
                 "lastlogin" => date('Y-m-d H:i:s')
             ]);
             $updatedCustomer = Customer::where('id', $rmn->id)->first();
-            return response()->json(["status" => true, "code" => 100, "msg" => "Successfully Updated", "data" => $updatedCustomer]);
+            return response()->json(["status" => true, "code" => 100, "msg" => "Password updated successfully.", "data" => $updatedCustomer]);
         }
      }
 
      public function login(Request $request){ 
-        $memberid = $request->input('email');
-        $password = $request->input('password');
-        $deviceid = $request->input('deviceid', '');
+        $memberid = trim((string)$request->input('email', ''));
+        $password = (string)$request->input('password', '');
+        $deviceid = (string)$request->input('deviceid', '');
 
-        if (empty($memberid) || empty($password)) {
-            return response()->json(["status" => false, "code" => 400, "msg" => "Email/Mobile and Password are required", "data" => json_decode('{}')], 400);
+        if ($memberid === '' || $password === '') {
+            return response()->json(["status" => false, "code" => 400, "msg" => "Please enter your email or mobile number and password.", "data" => json_decode('{}')], 400);
         }
 
-        $rmn = Customer::where('email', $memberid)->orWhere('mobile', $memberid)->first();
+        $rmn = $this->findCustomerByTarget($memberid);
         if (empty($rmn)) {
-            return response()->json(["status" => false, "code" => 500, "msg" => "User Not Exist", "data" => json_decode('{}')]);
+            return response()->json(["status" => false, "code" => 500, "msg" => "No buyer account found with this email or mobile number. Please sign up first.", "data" => json_decode('{}')]);
         }
 
         // Verify password using secure Bcrypt hash OR legacy plaintext fallback (with auto-upgrade)
@@ -341,9 +434,9 @@ $data = [
             ]);
             $add = CustomerAddress::where('customer_id', $rmn->id)->first();
             $rmn['address'] = !empty($add) ? $add : (object)[];
-            return response()->json(["status" => true, "code" => 100, "msg" => "Successfully Login", "data" => $rmn]);
+            return response()->json(["status" => true, "code" => 100, "msg" => "Signed in successfully.", "data" => $rmn]);
         } else {
-            return response()->json(["status" => false, "code" => 500, "msg" => "Password Not Match", "data" => json_decode('{}')]);
+            return response()->json(["status" => false, "code" => 500, "msg" => "Incorrect password. Please try again or reset via Forgot Password.", "data" => json_decode('{}')]);
         }
      }
 
@@ -364,24 +457,21 @@ $data = [
         }
 
         $target = $check['target'];
-        $hasWhatsappCol = Schema::hasColumn('customers', 'whatsappno');
-        $rmn = Customer::where('email', $target)
-            ->orWhere('mobile', $target)
-            ->when($hasWhatsappCol, fn($q) => $q->orWhere('whatsappno', $target))
-            ->first();
+        $rmn = $this->findCustomerByTarget($target);
 
         if (empty($rmn)) {
-            return response()->json(["status" => false, "code" => 404, "msg" => "No buyer account registered with this number", "data" => json_decode('{}')]);
+            return response()->json(["status" => false, "code" => 404, "msg" => "No buyer account is registered with this WhatsApp number. Please create an account first.", "data" => json_decode('{}')]);
         }
 
         Customer::where('id', $rmn->id)->update([
             "lastlogin" => date('Y-m-d H:i:s'),
             "deviceid"  => $deviceid,
         ]);
+        DB::table('tbl_otp')->where('otpon', $target)->delete();
         $rmn = Customer::find($rmn->id);
         $add = CustomerAddress::where('customer_id', $rmn->id)->first();
         $rmn['address'] = !empty($add) ? $add : (object)[];
-        return response()->json(["status" => true, "code" => 100, "msg" => "Successfully Login", "data" => $rmn]);
+        return response()->json(["status" => true, "code" => 100, "msg" => "Signed in via WhatsApp successfully.", "data" => $rmn]);
      }
 
      public function verifyMobile(Request $request)
@@ -474,7 +564,7 @@ $data = [
         $password = $request->input('password');
 
         if (empty($email) || strlen($mobile) < 10 || empty($password)) {
-            return response()->json(["status" => false, "code" => 400, "msg" => "Name, 10-digit Mobile, Email, and Password are required", "data" => null], 400);
+            return response()->json(["status" => false, "code" => 400, "msg" => "Please fill in your name, a valid 10-digit mobile number, email address, and password.", "data" => null], 400);
         }
 
         $rmn = Customer::where('email', $email)->orWhere("mobile", $mobile)->first();
@@ -499,9 +589,9 @@ $data = [
                 static::sendWelcomeRegistrationWhatsapp($mobile, $name);
             } catch (\Throwable $e) {
             }
-            return response()->json(["status" => true, "code" => 100, "msg" => "Successfully Register", "data" => $newCustomer]);
+            return response()->json(["status" => true, "code" => 100, "msg" => "Account created successfully.", "data" => $newCustomer]);
         } else {
-            return response()->json(["status" => false, "code" => 500, "msg" => "User Already Exist", "data" => $rmn]);
+            return response()->json(["status" => false, "code" => 500, "msg" => "An account with this email or mobile number already exists. Please sign in instead.", "data" => $rmn]);
         }
      }
     public function index()
@@ -564,7 +654,7 @@ $data = [
     {
         $rmn = Customer::where('id', $id)->first();
         if (empty($rmn)) {
-            return response()->json(["status" => false, "code" => 500, "msg" => "User Not Exist", "data" => json_decode('{}')]);
+            return response()->json(["status" => false, "code" => 500, "msg" => "Your account could not be found.", "data" => json_decode('{}')]);
         }
 
         $name = $request->filled('name') ? trim((string)$request->input('name')) : $rmn->name;
@@ -600,7 +690,7 @@ $data = [
         if ($mobile !== '' && $mobile != $rmn->mobile) {
             $checkmobile = Customer::where('mobile', $mobile)->where('id', '!=', $id)->first();
             if (!empty($checkmobile)) {
-                return response()->json(["status" => false, "code" => 500, "msg" => "Mobile Already Exist", "data" => json_decode('{}')]);
+                return response()->json(["status" => false, "code" => 500, "msg" => "This mobile number is already registered with another account.", "data" => json_decode('{}')]);
             }
             $data['mobile'] = $mobile;
         }
@@ -608,14 +698,14 @@ $data = [
         if ($email !== '' && $email != $rmn->email) {
             $checkemail = Customer::where('email', $email)->where('id', '!=', $id)->first();
             if (!empty($checkemail)) {
-                return response()->json(["status" => false, "code" => 500, "msg" => "Email Already Exist", "data" => json_decode('{}')]);
+                return response()->json(["status" => false, "code" => 500, "msg" => "This email address is already registered with another account.", "data" => json_decode('{}')]);
             }
             $data['email'] = $email;
         }
 
         Customer::where('id', $id)->update($data);
         $rmn = Customer::where('id', $id)->first();
-        return response()->json(["status" => true, "code" => 100, "msg" => "Successfully Updated", "data" => $rmn]);
+        return response()->json(["status" => true, "code" => 100, "msg" => "Profile updated successfully.", "data" => $rmn]);
     }
 
     public function changepassword(Request $request, $id)
@@ -625,16 +715,16 @@ $data = [
             $id =  $id;
             $rmn = Customer::where('id',$id)->first();
         if(!empty($rmn)){
-            if($rmn->password==$oldpassword){
+            if($rmn->password==$oldpassword || Hash::check($oldpassword, $rmn->password)){
             $data = array(
-                        "password"=>$newpassword
+                        "password"=>Hash::make($newpassword)
                     );
                  Customer::where('id',$id)->update($data);
                 $rmn = Customer::where('id',$id)->first();
-               return json_encode(["status"=>true,"code"=>100,"msg"=>"Successfully Updated","data"=>$rmn]);
-        }else{ return response()->json(["status"=>false,"code"=>500,"msg"=>"Current Password Not Match","data"=>json_decode('{}')]);}
+               return response()->json(["status"=>true,"code"=>100,"msg"=>"Password updated successfully.","data"=>$rmn]);
+        }else{ return response()->json(["status"=>false,"code"=>500,"msg"=>"Your current password is incorrect. Please check and try again.","data"=>json_decode('{}')]);}
         }else{
-             return response()->json(["status"=>false,"code"=>500,"msg"=>"User Not Exist","data"=>json_decode('{}')]);
+             return response()->json(["status"=>false,"code"=>500,"msg"=>"Your account could not be found.","data"=>json_decode('{}')]);
         }
     }
     /**

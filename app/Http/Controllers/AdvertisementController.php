@@ -56,8 +56,8 @@ class AdvertisementController extends Controller
                             "file"=>'slider/'.$images
                             );
             Advertisement::insert($array);        
-            return back()->withErrors(["Request Successfully Send"]);
-        }else{ return back()->withErrors(["Request Already Exist"]);}
+            return back()->withErrors(["Advertisement request sent successfully."]);
+        }else{ return back()->withErrors(["This advertisement request already exists."]);}
     }
 
     /**

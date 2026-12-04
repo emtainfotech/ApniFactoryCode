@@ -28,6 +28,9 @@
 					  <h5 class="card-title">Add Your {{$title}}</h5>
 					  <hr/>
                        <div class="form-body mt-4">
+						       @if(session('success'))
+						             <div class="alert alert-success">{{ session('success') }}</div>
+                                @endif
 						       @foreach($errors->all() as $error)
 						             <div class="alert alert-danger">{{ $error ?? ''  }}</div>
                                 @endforeach

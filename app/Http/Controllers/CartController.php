@@ -163,18 +163,18 @@ class CartController extends Controller
          $userid = (int)($reqdata['userid'] ?? 0);
          $replaceCart = filter_var($reqdata['replace_cart'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
-         if ($productid <= 0 || $userid <= 0) {
-             return response()->json(["status"=>false,"code"=>500,"msg"=>"Product and user are required","grandtotal"=>0.0,"counter"=>0,"data"=>[]]);
-         }
+        if ($productid <= 0 || $userid <= 0) {
+            return response()->json(["status"=>false,"code"=>500,"msg"=>"Please sign in and choose a valid product.","grandtotal"=>0.0,"counter"=>0,"data"=>[]]);
+        }
 
-         $prod = Product::where("id", $productid)->first();
-         if (!$prod) {
-             return response()->json(["status"=>false,"code"=>500,"msg"=>"Product not found","grandtotal"=>0.0,"counter"=>0,"data"=>[]]);
-         }
-         $company = Company::where("user_id", $prod->user_id)->first();
-         if (!$company) {
-             return response()->json(["status"=>false,"code"=>500,"msg"=>"Company not found for product","grandtotal"=>0.0,"counter"=>0,"data"=>[]]);
-         }
+        $prod = Product::where("id", $productid)->first();
+        if (!$prod) {
+            return response()->json(["status"=>false,"code"=>500,"msg"=>"This product is currently unavailable.","grandtotal"=>0.0,"counter"=>0,"data"=>[]]);
+        }
+        $company = Company::where("user_id", $prod->user_id)->first();
+        if (!$company) {
+            return response()->json(["status"=>false,"code"=>500,"msg"=>"Seller store details are unavailable for this item.","grandtotal"=>0.0,"counter"=>0,"data"=>[]]);
+        }
 
          $existingCart = DB::table("cart")->where("customer_id", $userid)->first(['company_id']);
          if ($existingCart && !empty($existingCart->company_id) && (int)$existingCart->company_id !== (int)$company->id) {
@@ -216,7 +216,7 @@ class CartController extends Controller
          }
 
          if (empty($requestedAttrs)) {
-             return response()->json(["status"=>false,"code"=>500,"msg"=>"Please Add Quantity","grandtotal"=>0.0,"counter"=>0,"data"=>[]]);
+             return response()->json(["status"=>false,"code"=>500,"msg"=>"Please select a pack size and quantity of at least 1.","grandtotal"=>0.0,"counter"=>0,"data"=>[]]);
          }
 
          // Resolve and verify every target attribute belongs to this product before mutating cart
@@ -239,7 +239,7 @@ class CartController extends Controller
              return response()->json([
                  "status" => false,
                  "code" => 500,
-                 "msg" => "Selected product size/variant is unavailable",
+                 "msg" => "The selected pack size is no longer available. Please choose another size.",
                  "grandtotal" => floatval($granttotal),
                  "counter" => $cnt,
                  "data" => [],
@@ -309,7 +309,7 @@ class CartController extends Controller
          return response()->json([
              "status" => true,
              "code" => 100,
-             "msg" => $addedCount > 0 ? "Added to Cart" : "Quantity updated in Cart",
+             "msg" => $addedCount > 0 ? "Added to cart." : "Cart quantity updated.",
              "grandtotal" => floatval($granttotal),
              "counter" => $cnt,
          ]);

@@ -85,7 +85,7 @@ class ViewOrder extends ViewRecord
                     $order = $this->record;
                     $seller = Company::where('user_id', $order->user_id)->first();
                     if (!$seller || empty($seller->mobile)) {
-                        Notification::make()->title('Seller mobile number not found')->danger()->send();
+                        Notification::make()->title('Seller mobile unavailable')->body('No mobile number is saved for this seller company.')->danger()->send();
                         return;
                     }
                     $sent = WhatsappTraits::sendtosellerthatorderreceived(
@@ -96,7 +96,7 @@ class ViewOrder extends ViewRecord
                     if ($sent) {
                         Notification::make()->title("Order #{$order->orderno} WhatsApp alert sent to {$seller->name}")->success()->send();
                     } else {
-                        Notification::make()->title('WhatsApp send failed')->body('Check WhatsApp Meta API credentials in .env or Integrations Settings.')->warning()->send();
+                        Notification::make()->title('WhatsApp delivery failed')->body('Unable to notify seller via WhatsApp. Please verify credentials in Integration Settings.')->warning()->send();
                     }
                 }),
         ];

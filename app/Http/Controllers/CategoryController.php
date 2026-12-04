@@ -43,8 +43,8 @@ class CategoryController extends Controller
                             "adminstatus"=>'pending'
                             );
             Category::insert($array);        
-            return back()->withErrors(["Request Successfully Send"]);
-        }else{ return back()->withErrors(["Request Already Exist"]);}
+            return back()->withErrors(["Category request submitted successfully."]);
+        }else{ return back()->withErrors(["A category request with this name already exists."]);}
        
     }
 

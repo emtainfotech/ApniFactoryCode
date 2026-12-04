@@ -210,7 +210,7 @@ class IntegrationSettings extends Page
     public function sendTestWhatsapp(): void
     {
         if (trim($this->testWhatsappMobile) === '') {
-            Notification::make()->title('Enter a recipient WhatsApp mobile number')->danger()->send();
+            Notification::make()->title('WhatsApp number required')->body('Please enter a recipient 10-digit WhatsApp mobile number before sending.')->danger()->send();
             return;
         }
 
@@ -233,8 +233,8 @@ class IntegrationSettings extends Page
             Notification::make()->title('Test WhatsApp dispatched successfully!')->success()->send();
         } else {
             Notification::make()
-                ->title('WhatsApp send failed')
-                ->body((string)($this->whatsappTestResult['error'] ?? 'Check Meta token/template approval & logs below'))
+                ->title('WhatsApp delivery failed')
+                ->body((string)($this->whatsappTestResult['error'] ?? 'Unable to deliver the test WhatsApp message. Verify your Meta API token, template name, and delivery logs below.'))
                 ->danger()
                 ->send();
         }
@@ -256,7 +256,7 @@ class IntegrationSettings extends Page
     public function sendTestGmailOtp(): void
     {
         if (!filter_var($this->testEmail, FILTER_VALIDATE_EMAIL)) {
-            Notification::make()->title('Enter a valid email address')->danger()->send();
+            Notification::make()->title('Invalid email address')->body('Please enter a valid recipient email address.')->danger()->send();
             return;
         }
 
@@ -273,7 +273,7 @@ class IntegrationSettings extends Page
             ];
             Notification::make()->title("Test OTP ({$otp}) emailed to {$this->testEmail}!")->success()->send();
         } else {
-            $err = is_string($res) && $res !== '' ? $res : 'SMTP credentials not configured or rejected.';
+            $err = is_string($res) && $res !== '' ? $res : 'Unable to send email. Verify SMTP credentials in Integration Settings.';
             $this->mailTestResult = [
                 'sent'    => false,
                 'message' => $err,
@@ -288,14 +288,14 @@ class IntegrationSettings extends Page
         if (!empty($this->gstResult['status'])) {
             Notification::make()->title('GSTIN Verified Successfully')->success()->send();
         } else {
-            Notification::make()->title('GSTIN Verification Failed')->body($this->gstResult['message'] ?? 'Check logs/config')->danger()->send();
+            Notification::make()->title('GSTIN Verification Failed')->body($this->gstResult['message'] ?? 'Unable to verify this GSTIN right now. Check your GSTIN format or Integration Settings.')->danger()->send();
         }
     }
 
     public function runTestPayuVerify(): void
     {
         if (trim($this->testPayuTxnid) === '') {
-            Notification::make()->title('Enter a PayU Order No / txnid')->danger()->send();
+            Notification::make()->title('Transaction ID required')->body('Please enter a PayU Order No or txnid to check payment status.')->danger()->send();
             return;
         }
         $this->payuVerifyResult = app(PayuConfigService::class)->verifyTransactionS2S(trim($this->testPayuTxnid));

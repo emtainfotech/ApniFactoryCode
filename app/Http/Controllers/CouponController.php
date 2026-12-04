@@ -92,7 +92,7 @@ class CouponController extends Controller
         $coupn = Coupon::find($couponId);
 
         if (!$coupn) {
-            return response()->json(["status" => false, "code" => 404, "msg" => "Coupon not found", "data" => []], 404);
+            return response()->json(["status" => false, "code" => 404, "msg" => "Coupon not found or expired.", "data" => []], 404);
         }
 
         return response()->json(["status" => true, "code" => 100, "msg" => "Successfully Show", "data" => $coupn]);
@@ -136,10 +136,10 @@ class CouponController extends Controller
     ///////////////////////////////////////////userd in app api
     public function listforapp(Request $request)
     {
-        if(empty($request->userid)){ return response()->json(["status"=>false,"code"=>500,"msg"=>"Please add Product into cart"]);}
+        if(empty($request->userid)){ return response()->json(["status"=>false,"code"=>500,"msg"=>"Please sign in and add items to your cart first."]);}
         $userid = $request->userid;
          $cmpid = DB::table("cart")->where("customer_id",$userid)->first();
-        if(empty($cmpid)){ return response()->json(["status"=>false,"code"=>500,"msg"=>"Please add Product into cart"]);}
+        if(empty($cmpid)){ return response()->json(["status"=>false,"code"=>500,"msg"=>"Your cart is empty. Please add products before viewing coupons."]);}
          $sellerid = Company::where("id",$cmpid->company_id)->first();
          $data= Coupon::whereIn("status", ["Active", "active", "1"])->where('startdate','<=',date('Y-m-d'))->where('expiry','>=',date('Y-m-d'));
          $couponof = $request->couponof;
@@ -151,10 +151,10 @@ class CouponController extends Controller
     
         public function applycoupon(Request $request)
     {
-        if(empty($request->userid)){ return response()->json(["status"=>false,"code"=>500,"msg"=>"Please add Product into cart"]);}
+        if(empty($request->userid)){ return response()->json(["status"=>false,"code"=>500,"msg"=>"Please sign in and add items to your cart first."]);}
         $userid = $request->userid;
         $cmpid = DB::table("cart")->where("customer_id",$userid)->first();
-        if(empty($cmpid)){ return response()->json(["status"=>false,"code"=>500,"msg"=>"Please add Product into cart"]);}
+        if(empty($cmpid)){ return response()->json(["status"=>false,"code"=>500,"msg"=>"Your cart is empty. Please add products before applying a coupon."]);}
         $couponid = $request->couponid;
         $coupn = Coupon::where("id",$couponid)->first();
         $cpntpe = $coupn->type;

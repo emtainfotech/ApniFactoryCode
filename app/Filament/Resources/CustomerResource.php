@@ -116,14 +116,14 @@ class CustomerResource extends Resource
                     ->action(function ($record, array $data) {
                         $phone = $record->whatsappno ?: $record->mobile;
                         if (empty($phone)) {
-                            \Filament\Notifications\Notification::make()->title('Customer phone not available')->danger()->send();
+                            \Filament\Notifications\Notification::make()->title('Customer phone unavailable')->body('No mobile or WhatsApp number is recorded for this customer.')->danger()->send();
                             return;
                         }
                         $res = \App\Traits\WhatsappTraits::sendWhatsappTextMessage((string)$phone, (string)$data['message'], 'admin_customer_message');
                         if (!empty($res['sent'])) {
                             \Filament\Notifications\Notification::make()->title('WhatsApp sent to ' . $record->name)->success()->send();
                         } else {
-                            \Filament\Notifications\Notification::make()->title('WhatsApp failed')->body($res['error'] ?? 'Check Meta credentials in .env')->danger()->send();
+                            \Filament\Notifications\Notification::make()->title('WhatsApp delivery failed')->body($res['error'] ?? 'Unable to send WhatsApp message. Verify credentials in Integration Settings.')->danger()->send();
                         }
                     }),
                 Tables\Actions\EditAction::make(),

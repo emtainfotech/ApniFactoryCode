@@ -68,7 +68,7 @@ class AdminPriceRevisionWebController extends Controller
             return redirect()->route('admin.pricing.revisions.queue')
                 ->with('success', "Price revision {$revision->revision_code} approved successfully.");
         } catch (\Throwable $e) {
-            return redirect()->back()->with('error', $e->getMessage());
+            return redirect()->back()->with('error', \App\Helper\Helper::friendlyError($e, 'Unable to approve this price revision right now.'));
         }
     }
 
@@ -90,7 +90,7 @@ class AdminPriceRevisionWebController extends Controller
             return redirect()->route('admin.pricing.revisions.queue')
                 ->with('success', "Price revision {$revision->revision_code} rejected.");
         } catch (\Throwable $e) {
-            return redirect()->back()->with('error', $e->getMessage());
+            return redirect()->back()->with('error', \App\Helper\Helper::friendlyError($e, 'Unable to reject this price revision right now.'));
         }
     }
 }

@@ -60,7 +60,7 @@ class BankDetailsController extends Controller
                      $data['otpsend'] = 2;
                      $data['otp_target_label'] = "Email ({$target})";
                  } else {
-                     return back()->withErrors(['Email OTP Error: ' . (is_string($mailResult) ? $mailResult : 'Check Gmail SMTP settings in .env.')]);
+                     return back()->withErrors(['Unable to send verification email right now. Please try again shortly or verify using WhatsApp OTP.']);
                  }
              } else {
                  $waRes = $this->sendotponwhatsapp($target, $otp);
@@ -68,8 +68,7 @@ class BankDetailsController extends Controller
                      $data['otpsend'] = 2;
                      $data['otp_target_label'] = "WhatsApp (+91 {$target})";
                  } else {
-                     $errMsg = is_array($waRes) ? ($waRes['error'] ?? 'WhatsApp API Error') : 'WhatsApp API Error';
-                     return back()->withErrors(["WhatsApp OTP failed ({$errMsg}). Try verifying via Email OTP or check WhatsApp credentials in .env."]);
+                     return back()->withErrors(['Unable to send WhatsApp OTP right now. Please try verifying via Email OTP instead.']);
                  }
              }
          }
@@ -151,7 +150,7 @@ class BankDetailsController extends Controller
                     );
                 }
             } catch (\Throwable $e) {}
-         return back()->withErrors(["Successfully Updated"]);
+         return back()->with('success', 'Bank details saved successfully.');
     }
 
     /**

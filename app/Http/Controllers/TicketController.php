@@ -51,8 +51,8 @@ class TicketController extends Controller
                             "adminmsg"=>''
                             );
             Ticket::insert($array);        
-            return back()->withErrors(["Successfully Added"]);
-        }else{ return back()->withErrors(["Request Already Exist"]);}
+            return back()->withErrors(["Support ticket submitted successfully."]);
+        }else{ return back()->withErrors(["A support ticket with these details already exists."]);}
     }
 
     /**

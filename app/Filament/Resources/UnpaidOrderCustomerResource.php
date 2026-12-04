@@ -138,14 +138,14 @@ class UnpaidOrderCustomerResource extends Resource
                     ->action(function (Order $record, array $data): void {
                         $phone = $record->customer?->whatsappno ?: ($record->customer?->mobile ?? '');
                         if ($phone === '') {
-                            Notification::make()->title('Customer mobile number not available')->danger()->send();
+                            Notification::make()->title('Customer mobile unavailable')->body('No mobile or WhatsApp number is recorded for this customer.')->danger()->send();
                             return;
                         }
                         $res = WhatsappTraits::sendWhatsappTextMessage((string)$phone, (string)$data['message'], 'unpaid_checkout_followup');
                         if (!empty($res['sent'])) {
                             Notification::make()->title('WhatsApp sent to ' . ($record->customer?->name ?: $phone))->success()->send();
                         } else {
-                            Notification::make()->title('WhatsApp failed')->body($res['error'] ?? 'Check Meta credentials in .env')->danger()->send();
+                            Notification::make()->title('WhatsApp delivery failed')->body($res['error'] ?? 'Unable to send WhatsApp follow-up. Verify credentials in Integration Settings.')->danger()->send();
                         }
                     }),
             ])

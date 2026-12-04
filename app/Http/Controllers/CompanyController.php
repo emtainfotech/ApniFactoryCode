@@ -235,7 +235,7 @@ class CompanyController extends Controller
              $newpassword =  $request->newpassword;
 
             if (!Hash::check($request->currentpassword, $user->password)) {
-                return back()->withErrors(['current_password' => 'The provided password does not match our records.']);
+                return back()->withErrors(['current_password' => 'Your current password is incorrect. Please check and try again.']);
             }
 
             $user->update([

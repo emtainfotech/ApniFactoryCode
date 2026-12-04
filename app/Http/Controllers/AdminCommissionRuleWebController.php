@@ -105,7 +105,7 @@ class AdminCommissionRuleWebController extends Controller
             return redirect()->route('admin.commissions.rules.show', $rule->id)
                 ->with('success', "Commission rule {$rule->rule_code} created successfully.");
         } catch (\Throwable $e) {
-            return redirect()->back()->withInput()->with('error', 'Error: ' . $e->getMessage());
+            return redirect()->back()->withInput()->with('error', \App\Helper\Helper::friendlyError($e, 'Unable to create commission rule. Please check your inputs and try again.'));
         }
     }
 
@@ -136,7 +136,7 @@ class AdminCommissionRuleWebController extends Controller
             return redirect()->route('admin.commissions.rules.show', $id)
                 ->with('success', "Commission rule {$rule->rule_code} approved successfully.");
         } catch (\Throwable $e) {
-            return redirect()->back()->with('error', $e->getMessage());
+            return redirect()->back()->with('error', \App\Helper\Helper::friendlyError($e, 'Unable to approve this commission rule right now.'));
         }
     }
 
@@ -155,7 +155,7 @@ class AdminCommissionRuleWebController extends Controller
             return redirect()->route('admin.commissions.rules.show', $id)
                 ->with('success', "Commission rule {$rule->rule_code} rejected.");
         } catch (\Throwable $e) {
-            return redirect()->back()->with('error', $e->getMessage());
+            return redirect()->back()->with('error', \App\Helper\Helper::friendlyError($e, 'Unable to reject this commission rule right now.'));
         }
     }
 
