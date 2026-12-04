@@ -755,36 +755,107 @@ $data = [
     
 // dd($queries);
 }
-       public function sendemailfromapnifactory($email, $message)
+    public static function resolveMailConfig(): array
+    {
+        $db = [];
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('profiles')) {
+                $db = DB::table('profiles')
+                    ->whereIn('attribute', [
+                        'mail_host',
+                        'mail_port',
+                        'mail_encryption',
+                        'mail_username',
+                        'mail_password',
+                        'mail_from_address',
+                        'mail_from_name',
+                    ])
+                    ->pluck('value', 'attribute')
+                    ->mapWithKeys(fn ($v, $k) => [strtolower((string)$k) => trim((string)$v)])
+                    ->toArray();
+            }
+        } catch (\Throwable $e) {
+            $db = [];
+        }
+
+        $pick = function (string $dbKey, string $cfgKey, string $default = '') use ($db): string {
+            if (!empty($db[$dbKey])) {
+                return $db[$dbKey];
+            }
+            $val = (string)config($cfgKey, '');
+            return trim($val) !== '' ? trim($val) : $default;
+        };
+
+        $host = $pick('mail_host', 'mail.mailers.smtp.host', 'smtp.hostinger.com');
+        $port = (int)($pick('mail_port', 'mail.mailers.smtp.port', '465') ?: 465);
+        $enc = $pick('mail_encryption', 'mail.mailers.smtp.encryption', 'ssl');
+        $username = $pick('mail_username', 'mail.mailers.smtp.username', '');
+        $password = $pick('mail_password', 'mail.mailers.smtp.password', '');
+        $fromAddress = $pick('mail_from_address', 'mail.from.address', $username);
+        $fromName = $pick('mail_from_name', 'mail.from.name', config('app.name', 'ApniFactory'));
+
+        $hasDbOverride = !empty($db['mail_host'])
+            || !empty($db['mail_port'])
+            || !empty($db['mail_encryption'])
+            || !empty($db['mail_username'])
+            || !empty($db['mail_password'])
+            || !empty($db['mail_from_address']);
+
+        $isPlaceholder = $username === ''
+            || $password === ''
+            || str_contains(strtolower($username), 'your-gmail')
+            || str_contains(strtolower($username), 'your-email')
+            || str_contains(strtolower($password), 'your-16-char')
+            || str_contains(strtolower($password), 'your-hostinger')
+            || str_contains(strtolower($password), 'replace-with');
+
+        return [
+            'mailer'          => (string)config('mail.default', 'smtp'),
+            'host'            => $host,
+            'port'            => $port,
+            'encryption'      => $enc,
+            'username'        => $username,
+            'password'        => $password,
+            'from_address'    => $fromAddress,
+            'from_name'       => $fromName,
+            'has_db_override' => $hasDbOverride,
+            'ready'           => (string)config('mail.default', 'smtp') !== 'smtp' || !$isPlaceholder,
+        ];
+    }
+
+    public function sendemailfromapnifactory($email, $message)
     {
         $subject = is_array($message) ? (string)($message[0] ?? 'Verification Code From ApniFactory') : 'Verification Code From ApniFactory';
         $htmlBody = is_array($message) ? (string)($message[1] ?? '') : (string)$message;
 
-        $smtpUsername = (string)config('mail.mailers.smtp.username', '');
-        $smtpPassword = (string)config('mail.mailers.smtp.password', '');
-        $mailer = (string)config('mail.default', 'smtp');
-
-        $isPlaceholderMail = $smtpUsername === ''
-            || $smtpPassword === ''
-            || str_contains(strtolower($smtpUsername), 'your-gmail')
-            || str_contains(strtolower($smtpUsername), 'your-email')
-            || str_contains(strtolower($smtpPassword), 'your-16-char')
-            || str_contains(strtolower($smtpPassword), 'your-hostinger')
-            || str_contains(strtolower($smtpPassword), 'replace-with');
+        $mailCfg = static::resolveMailConfig();
+        $mailer = $mailCfg['mailer'];
 
         try {
-            // Prefer Laravel Mailer configured via .env (Gmail SMTP / log) when credentials are present or mailer is 'log'/'array'
-            if ($mailer !== 'smtp' || !$isPlaceholderMail) {
+            if ($mailer === 'smtp' && $mailCfg['has_db_override']) {
+                config([
+                    'mail.mailers.smtp.host'       => $mailCfg['host'],
+                    'mail.mailers.smtp.port'       => $mailCfg['port'],
+                    'mail.mailers.smtp.encryption' => $mailCfg['encryption'],
+                    'mail.mailers.smtp.username'   => $mailCfg['username'],
+                    'mail.mailers.smtp.password'   => $mailCfg['password'],
+                    'mail.from.address'            => $mailCfg['from_address'],
+                    'mail.from.name'               => $mailCfg['from_name'],
+                ]);
+                \Illuminate\Support\Facades\Mail::purge('smtp');
+            }
+
+            if ($mailer !== 'smtp' || $mailCfg['ready']) {
                 \Illuminate\Support\Facades\Mail::html($htmlBody, function ($mail) use ($email, $subject) {
                     $mail->to($email)->subject($subject);
                 });
                 return true;
             }
 
-            \Illuminate\Support\Facades\Log::warning("Email delivery skipped/simulated for {$email}: SMTP credentials in .env are still placeholders.", [
+            \Illuminate\Support\Facades\Log::warning("Email delivery skipped/simulated for {$email}: SMTP credentials are not configured.", [
                 'subject' => $subject,
             ]);
-            return false;
+            return 'SMTP credentials are missing or still set to placeholders.';
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::error("Mailer Error ({$email}): " . $e->getMessage());
             return $e->getMessage();

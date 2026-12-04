@@ -19,50 +19,70 @@ class IntegrationSettings extends Page
     protected static string $view = 'filament.pages.integration-settings';
     protected static ?string $navigationGroup = 'System Settings';
     protected static ?string $navigationLabel = 'Integrations & Gateways';
-    protected static ?string $title = 'WhatsApp, Gmail OTP, GST Verification & PayU Live Settings';
+    protected static ?string $title = 'WhatsApp, Email OTP, GST Verification & PayU Settings';
     protected static ?int $navigationSort = 99;
 
-    // WhatsApp test inputs
+    // WhatsApp config & test inputs
+    public bool $whatsappEnabled = true;
+    public string $whatsappPhoneNumberId = '';
+    public string $whatsappApiVersion = 'v22.0';
+    public string $whatsappAccessToken = '';
     public string $testWhatsappMobile = '';
-    public string $testWhatsappType = 'otp';
+    public string $testWhatsappType = 'template:otp_whatsapp';
     public string $testWhatsappMessage = 'Hello from ApniFactory Admin Panel! WhatsApp integration is active.';
+    public ?array $whatsappTestResult = null;
 
-    // Gmail OTP test input
+    // Email OTP (Hostinger SMTP) config & test inputs
+    public string $mailHost = 'smtp.hostinger.com';
+    public string $mailPort = '465';
+    public string $mailEncryption = 'ssl';
+    public string $mailUsername = '';
+    public string $mailPassword = '';
+    public string $mailFromAddress = '';
     public string $testEmail = '';
+    public ?array $mailTestResult = null;
 
-    // GST test input
-    public string $testGstin = '08AAACA3622K1ZV';
-    public ?array $gstResult = null;
-
-    // PayU Verify S2S input
-    public string $testPayuTxnid = '';
-    public ?array $payuVerifyResult = null;
-
-    // Live overrides saved in `profiles`
+    // PayU config & S2S verify input
     public string $payuMode = 'production';
     public string $payuProdKey = '';
     public string $payuProdSalt = '';
-    public string $whatsappPhoneNumberId = '';
-    public string $whatsappAccessToken = '';
+    public string $testPayuTxnid = '';
+    public ?array $payuVerifyResult = null;
+
+    // GST config & test input
     public string $gstProvider = 'auto';
+    public string $sprintverifyPartner = 'CORP00001';
     public string $sprintverifyKey = '';
-    public string $sprintverifyPartner = '';
     public string $sprintverifySecret = '';
+    public string $testGstin = '08AAACA3622K1ZV';
+    public ?array $gstResult = null;
 
     public function mount(): void
     {
         $payu = app(PayuConfigService::class)->resolve();
         $wa = static::resolveWhatsappConfig();
         $gst = app(GstVerificationService::class)->resolveConfig();
+        $mail = static::resolveMailConfig();
 
-        $this->payuMode = $payu['mode'] ?? 'production';
-        $this->payuProdKey = $this->getProfileAttr('payu_prod_key') ?: '';
-        $this->payuProdSalt = '';
-        $this->whatsappPhoneNumberId = $wa['phone_number_id'] ?? '';
+        $this->whatsappEnabled = !empty($wa['enabled']);
+        $this->whatsappPhoneNumberId = (string)($wa['phone_number_id'] ?? '');
+        $this->whatsappApiVersion = (string)($wa['api_version'] ?? 'v22.0');
         $this->whatsappAccessToken = '';
-        $this->gstProvider = $gst['provider'] ?? 'auto';
+
+        $this->mailHost = (string)($mail['host'] ?? 'smtp.hostinger.com');
+        $this->mailPort = (string)($mail['port'] ?? '465');
+        $this->mailEncryption = (string)($mail['encryption'] ?? 'ssl');
+        $this->mailUsername = (string)($mail['username'] ?? '');
+        $this->mailPassword = '';
+        $this->mailFromAddress = (string)($mail['from_address'] ?? '');
+
+        $this->payuMode = (string)($payu['mode'] ?? 'production');
+        $this->payuProdKey = $this->getProfileAttr('payu_prod_key') ?: (empty($payu['is_uat']) ? (string)($payu['key'] ?? '') : '');
+        $this->payuProdSalt = '';
+
+        $this->gstProvider = (string)($gst['provider'] ?? 'auto');
+        $this->sprintverifyPartner = (string)($gst['sprintverify_partner'] ?? 'CORP00001');
         $this->sprintverifyKey = '';
-        $this->sprintverifyPartner = $gst['sprintverify_partner'] ?? 'CORP00001';
         $this->sprintverifySecret = '';
     }
 
@@ -101,6 +121,54 @@ class IntegrationSettings extends Page
         }
     }
 
+    public function saveWhatsappSettings(): void
+    {
+        $this->setProfileAttr('whatsapp_enabled', $this->whatsappEnabled ? '1' : '0', 'WhatsApp');
+        if (trim($this->whatsappPhoneNumberId) !== '') {
+            $this->setProfileAttr('whatsapp_phone_number_id', trim($this->whatsappPhoneNumberId), 'WhatsApp');
+        }
+        if (trim($this->whatsappApiVersion) !== '') {
+            $this->setProfileAttr('whatsapp_api_version', trim($this->whatsappApiVersion), 'WhatsApp');
+        }
+        if (trim($this->whatsappAccessToken) !== '') {
+            $this->setProfileAttr('whatsapp_access_token', trim($this->whatsappAccessToken), 'WhatsApp');
+            $this->whatsappAccessToken = '';
+        }
+
+        Notification::make()
+            ->title('WhatsApp Cloud API settings saved!')
+            ->success()
+            ->send();
+    }
+
+    public function saveMailSettings(): void
+    {
+        if (trim($this->mailHost) !== '') {
+            $this->setProfileAttr('mail_host', trim($this->mailHost), 'Mail');
+        }
+        if (trim($this->mailPort) !== '') {
+            $this->setProfileAttr('mail_port', trim($this->mailPort), 'Mail');
+        }
+        if (trim($this->mailEncryption) !== '') {
+            $this->setProfileAttr('mail_encryption', trim($this->mailEncryption), 'Mail');
+        }
+        if (trim($this->mailUsername) !== '') {
+            $this->setProfileAttr('mail_username', trim($this->mailUsername), 'Mail');
+        }
+        if (trim($this->mailPassword) !== '') {
+            $this->setProfileAttr('mail_password', trim($this->mailPassword), 'Mail');
+            $this->mailPassword = '';
+        }
+        if (trim($this->mailFromAddress) !== '') {
+            $this->setProfileAttr('mail_from_address', trim($this->mailFromAddress), 'Mail');
+        }
+
+        Notification::make()
+            ->title('Email SMTP settings saved!')
+            ->success()
+            ->send();
+    }
+
     public function savePayuSettings(): void
     {
         $this->setProfileAttr('payu_mode', $this->payuMode ?: 'production', 'Gateway');
@@ -118,31 +186,15 @@ class IntegrationSettings extends Page
             ->send();
     }
 
-    public function saveWhatsappSettings(): void
-    {
-        if (trim($this->whatsappPhoneNumberId) !== '') {
-            $this->setProfileAttr('whatsapp_phone_number_id', trim($this->whatsappPhoneNumberId), 'WhatsApp');
-        }
-        if (trim($this->whatsappAccessToken) !== '') {
-            $this->setProfileAttr('whatsapp_access_token', trim($this->whatsappAccessToken), 'WhatsApp');
-            $this->whatsappAccessToken = '';
-        }
-
-        Notification::make()
-            ->title('WhatsApp Cloud API settings saved!')
-            ->success()
-            ->send();
-    }
-
     public function saveGstSettings(): void
     {
         $this->setProfileAttr('gst_verification_provider', $this->gstProvider ?: 'auto', 'App');
+        if (trim($this->sprintverifyPartner) !== '') {
+            $this->setProfileAttr('sprintverify_partner_id', trim($this->sprintverifyPartner), 'App');
+        }
         if (trim($this->sprintverifyKey) !== '') {
             $this->setProfileAttr('sprintverify_api_key', trim($this->sprintverifyKey), 'App');
             $this->sprintverifyKey = '';
-        }
-        if (trim($this->sprintverifyPartner) !== '') {
-            $this->setProfileAttr('sprintverify_partner_id', trim($this->sprintverifyPartner), 'App');
         }
         if (trim($this->sprintverifySecret) !== '') {
             $this->setProfileAttr('sprintverify_jwt_secret', trim($this->sprintverifySecret), 'App');
@@ -162,22 +214,43 @@ class IntegrationSettings extends Page
             return;
         }
 
-        if ($this->testWhatsappType === 'otp') {
+        if ($this->testWhatsappType === 'text') {
+            $res = static::sendWhatsappTextMessage($this->testWhatsappMobile, $this->testWhatsappMessage, 'admin_test');
+        } elseif ($this->testWhatsappType === 'template:otp_whatsapp' || $this->testWhatsappType === 'otp') {
             $otp = random_int(1000, 9999);
             $res = $this->sendotponwhatsapp($this->testWhatsappMobile, $otp);
-            $ok = !empty($res['sent']);
-            $err = $res['error'] ?? 'Unknown error';
         } else {
-            $res = static::sendWhatsappTextMessage($this->testWhatsappMobile, $this->testWhatsappMessage, 'admin_test');
-            $ok = !empty($res['sent']);
-            $err = $res['error'] ?? 'Unknown error';
+            $actionon = str_starts_with($this->testWhatsappType, 'template:')
+                ? substr($this->testWhatsappType, 9)
+                : $this->testWhatsappType;
+            $sampleParams = $this->sampleParamsForTemplate($actionon);
+            $res = static::sendDynamicWhatsappTemplate($this->testWhatsappMobile, $actionon, $sampleParams);
         }
 
-        if ($ok) {
-            Notification::make()->title('Test WhatsApp sent successfully!')->success()->send();
+        $this->whatsappTestResult = is_array($res) ? $res : ['sent' => false, 'error' => 'Invalid response'];
+
+        if (!empty($this->whatsappTestResult['sent'])) {
+            Notification::make()->title('Test WhatsApp dispatched successfully!')->success()->send();
         } else {
-            Notification::make()->title('WhatsApp send failed')->body((string)$err)->danger()->send();
+            Notification::make()
+                ->title('WhatsApp send failed')
+                ->body((string)($this->whatsappTestResult['error'] ?? 'Check Meta token/template approval & logs below'))
+                ->danger()
+                ->send();
         }
+    }
+
+    private function sampleParamsForTemplate(string $actionon): array
+    {
+        return match ($actionon) {
+            'otp_whatsapp' => [(string)random_int(1000, 9999)],
+            'order_placed', 'ordertransection_success' => ['AF-' . random_int(1000, 9999), '1,499.00'],
+            'order_received' => ['AF-' . random_int(1000, 9999), 'ApniFactory Buyer'],
+            'invoice_uploaded_seller' => ['AF-' . random_int(1000, 9999), 'INV-' . random_int(100, 999)],
+            'welcome_registration' => ['ApniFactory Partner'],
+            'order_status' => ['AF-' . random_int(1000, 9999), 'Confirmed'],
+            default => ['AF-' . random_int(1000, 9999)],
+        };
     }
 
     public function sendTestGmailOtp(): void
@@ -189,14 +262,23 @@ class IntegrationSettings extends Page
 
         $otp = random_int(1000, 9999);
         $res = $this->sendemailfromapnifactory($this->testEmail, [
-            'ApniFactory Test Gmail OTP',
+            'ApniFactory Test Email OTP',
             "<p>Hello,</p><p>Your ApniFactory test verification OTP is: <strong style='font-size:22px;'>{$otp}</strong></p>",
         ]);
 
         if ($res === true) {
+            $this->mailTestResult = [
+                'sent'    => true,
+                'message' => "Test OTP ({$otp}) emailed to {$this->testEmail}.",
+            ];
             Notification::make()->title("Test OTP ({$otp}) emailed to {$this->testEmail}!")->success()->send();
         } else {
-            Notification::make()->title('Email send failed')->body((string)$res)->danger()->send();
+            $err = is_string($res) && $res !== '' ? $res : 'SMTP credentials not configured or rejected.';
+            $this->mailTestResult = [
+                'sent'    => false,
+                'message' => $err,
+            ];
+            Notification::make()->title('Email send failed')->body($err)->danger()->send();
         }
     }
 
@@ -229,13 +311,33 @@ class IntegrationSettings extends Page
         $payu = app(PayuConfigService::class)->resolve();
         $wa = static::resolveWhatsappConfig();
         $gst = app(GstVerificationService::class)->resolveConfig();
+        $mail = static::resolveMailConfig();
 
-        $mailUsername = (string)config('mail.mailers.smtp.username', '');
-        $mailReady = config('mail.default') !== 'smtp' || (
-            $mailUsername !== ''
-            && !str_contains(strtolower($mailUsername), 'your-gmail')
-            && !str_contains(strtolower($mailUsername), 'your-email')
-        );
+        $templates = [];
+        try {
+            $catalog = static::getWhatsappTemplateCatalog();
+            foreach ($catalog as $actionon => $meta) {
+                $templates[$actionon] = [
+                    'actionon' => $actionon,
+                    'label'    => $meta['label'] ?? ucwords(str_replace('_', ' ', $actionon)),
+                    'template' => $meta['template'] ?? $actionon,
+                ];
+            }
+            if (Schema::hasTable('whatsappmsgs')) {
+                $dbTemplates = DB::table('whatsappmsgs')->orderBy('id', 'asc')->get();
+                foreach ($dbTemplates as $row) {
+                    $key = trim((string)($row->actionon ?? ''));
+                    if ($key !== '') {
+                        $templates[$key] = [
+                            'actionon' => $key,
+                            'label'    => $templates[$key]['label'] ?? ucwords(str_replace('_', ' ', $key)),
+                            'template' => trim((string)($row->template_name ?: $row->templatename ?: $key)),
+                        ];
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+        }
 
         $logs = collect();
         try {
@@ -257,7 +359,6 @@ class IntegrationSettings extends Page
         } catch (\Throwable $e) {
         }
 
-        // Fallback/supplemental recent API delivery logs from storage/logs/api_delivery.jsonl
         try {
             $logPath = storage_path('logs/api_delivery.jsonl');
             if ($logs->isEmpty() && is_file($logPath)) {
@@ -276,14 +377,23 @@ class IntegrationSettings extends Page
         } catch (\Throwable $e) {
         }
 
+        $templatesUrl = null;
+        try {
+            $templatesUrl = route('filament.resources.whatsappmsgs.index');
+        } catch (\Throwable $e) {
+        }
+
         return [
-            'payu'      => $payu,
-            'wa'        => $wa,
-            'gst'       => $gst,
-            'mailReady' => $mailReady,
-            'mailHost'  => config('mail.mailers.smtp.host'),
-            'mailUser'  => $mailUsername ?: '(not set)',
-            'logs'      => $logs,
+            'payu'         => $payu,
+            'wa'           => $wa,
+            'gst'          => $gst,
+            'mail'         => $mail,
+            'mailReady'    => !empty($mail['ready']),
+            'mailHost'     => $mail['host'] ?? 'smtp.hostinger.com',
+            'mailUser'     => ($mail['username'] ?? '') ?: '(not set)',
+            'templates'    => array_values($templates),
+            'templatesUrl' => $templatesUrl,
+            'logs'         => $logs,
         ];
     }
 }
