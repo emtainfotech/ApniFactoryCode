@@ -530,27 +530,45 @@ class CartController extends Controller
          return response()->json(["status"=>true,"code"=>500,"msg"=>"Already In wishlist","grandtotal"=>0,"counter"=>0,"data"=>[]]);
          }
      }
-    public function userwishlist(Request $request){ 
-        $userid = $request->get('userid'); $granttotal=0;$cnt=0;$wishlist=array();
-          $wishlistdetail = DB::table("wishlist")->where("userid",$userid)->get();
-             foreach($wishlistdetail as $crtdt){
-                 $dt["id"]=$crtdt->id;
-                 $dt["name"]=$crtdt->productname;
-                 $dt["image"]=$crtdt->productimage;
-             $prod = Product::where("id",$crtdt->productid)->first();
-                 $dt["productid"]=$prod->id;
-                 $dt["brandid"]=$prod->brand_id; 
-                 $dt["category"]=Helper::getcatname($prod->category_id);
-                 $dt["company"]=Helper::getcompanynamebybrandid($prod->brand_id);
-                 $dt["brand"]= Helper::getbrandname($prod->brand_id);
-                 $proarrti = ProductAttributes::where("product_id",$prod->id)->orderby('id','asc')->get();
-                 $dt['attribute']=$proarrti;
-                //  $rlt['color']= Helper::getcolorsnamebyid($prod->color);
-             array_push($wishlist,$dt);
-                 $cnt++;
-             }
-         return response()->json(["status"=>true,"code"=>100,"msg"=>"Successfully Show","counter"=>$cnt,"data"=>$wishlist]);
-     }
+    public function userwishlist(Request $request){
+        $userid = $request->get('userid');
+        $cnt = 0;
+        $wishlist = [];
+        $wishlistdetail = DB::table("wishlist")->where("userid", $userid)->get();
+        $boxPackMap = BoxPacking::pluck('name', 'id')->toArray();
+        $shadeMap = ShadeCard::pluck('name', 'id')->toArray();
+
+        foreach ($wishlistdetail as $crtdt) {
+            $prod = Product::where("id", $crtdt->productid)->first();
+            if (!$prod) {
+                continue;
+            }
+            $proarrti = ProductAttributes::where("product_id", $prod->id)->orderBy('id', 'asc')->get()->map(function ($attr) use ($boxPackMap, $shadeMap) {
+                $arr = $attr->toArray();
+                $qtyId = (string)($attr->quantity ?? '');
+                $clrId = (string)($attr->color ?? '');
+                $arr['pack_size'] = $boxPackMap[$qtyId] ?? ($qtyId !== '' && !is_numeric($qtyId) ? $qtyId : '');
+                $arr['color_name'] = $shadeMap[$clrId] ?? ($clrId !== '' && !is_numeric($clrId) ? $clrId : '');
+                return $arr;
+            })->values();
+
+            $dt = [
+                "id"        => $crtdt->id,
+                "name"      => $crtdt->productname ?: $prod->name,
+                "image"     => $crtdt->productimage ?: $prod->image,
+                "productid" => $prod->id,
+                "brandid"   => $prod->brand_id,
+                "category"  => Helper::getcatname($prod->category_id),
+                "company"   => Helper::getcompanynamebybrandid($prod->brand_id),
+                "brand"     => Helper::getbrandname($prod->brand_id),
+                "attribute" => $proarrti,
+            ];
+            $wishlist[] = $dt;
+            $cnt++;
+        }
+
+        return response()->json(["status" => true, "code" => 100, "msg" => "Successfully Show", "counter" => $cnt, "data" => $wishlist]);
+    }
     public function deletewishlist(Request $request){ 
         $userid = $request->get('userid');
         $wishlistid = $request->get('wishlistid'); $granttotal=0;$cnt=0;

@@ -8,6 +8,7 @@ use DB;
 use App\Models\CustomerAddress;
 use Google\Client;
 use App\Traits\WhatsappTraits;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 
@@ -561,53 +562,60 @@ $data = [
      */
     public function update(Request $request, $id)
     {
-          $name =  $request['name'];
-            $mobile =  $request['mobile'];
-            $email =  $request['email'];
-            // $password =  $request['password'];
-            $location =  $request['location'];
-            $whatsappno =  $request['whatsappno'];
-            $gstorpan =  $request['gstorpan'];
-            $id =  $id;
-            $file = $request->file('image');
-            $rmn = Customer::where('id',$id)->first();
-            if(!empty($file)){
-            $imageName = $id.time().'.'.$file->extension();
-            $imagePath = public_path(). '/user';
-           $file->move($imagePath, $imageName);
-           $imageName ='user/'.$imageName;
-            }else{
-               $imageName = $rmn->image;
-           }
-        if(!empty($rmn)){
-            $data = array(
-                        "name"=>$name,
-                        // "password"=>$password,
-                        "location"=>$location,
-                        "gstorpan"=>$gstorpan,
-                        "image"=>$imageName
-                    );
-            if (Schema::hasColumn('customers', 'whatsappno')) {
-                $data['whatsappno'] = $whatsappno;
-            }
-            if($mobile!=$rmn->mobile){
-           $checkmobile =  Customer::where('mobile',$mobile)->first();
-               if(!empty($checkmobile)){
-                   return response()->json(["status"=>false,"code"=>500,"msg"=>"Mobile Already Exist","data"=>json_decode('{}')]);
-               }else{$data['mobile']=$mobile;}
-            }
-            if($email!=$rmn->email){
-           $checkemail =  Customer::where('email',$email)->first();
-               if(!empty($checkemail)){
-                   return response()->json(["status"=>false,"code"=>500,"msg"=>"Email Already Exist","data"=>json_decode('{}')]);
-               }else{$data['email']=$email;}
-            }
-                 Customer::where('id',$id)->update($data);
-                $rmn = Customer::where('id',$id)->first();
-               return json_encode(["status"=>true,"code"=>100,"msg"=>"Successfully Updated","data"=>$rmn]);
-        }else{
-             return response()->json(["status"=>false,"code"=>500,"msg"=>"User Not Exist","data"=>json_decode('{}')]);
+        $rmn = Customer::where('id', $id)->first();
+        if (empty($rmn)) {
+            return response()->json(["status" => false, "code" => 500, "msg" => "User Not Exist", "data" => json_decode('{}')]);
         }
+
+        $name = $request->filled('name') ? trim((string)$request->input('name')) : $rmn->name;
+        $mobile = $request->filled('mobile') ? trim((string)$request->input('mobile')) : $rmn->mobile;
+        $email = $request->filled('email') ? trim((string)$request->input('email')) : $rmn->email;
+        $rawLoc = $request->has('location') ? trim((string)$request->input('location')) : null;
+        $location = ($rawLoc !== null && strcasecmp($rawLoc, 'Na') !== 0 && $rawLoc !== '') ? $rawLoc : $rmn->location;
+        $whatsappno = $request->has('whatsappno') ? trim((string)$request->input('whatsappno')) : $rmn->whatsappno;
+        $gstorpan = $request->has('gstorpan') ? trim((string)$request->input('gstorpan')) : $rmn->gstorpan;
+
+        $file = $request->file('image') ?: ($request->file('company_logo') ?: $request->file('logo'));
+        if (!empty($file)) {
+            $ext = strtolower($file->getClientOriginalExtension() ?: $file->extension() ?: 'jpg');
+            $imageName = $id . '_' . time() . '.' . $ext;
+            $storageDir = storage_path('app/public/user');
+            File::ensureDirectoryExists($storageDir, 0755, true);
+            $file->move($storageDir, $imageName);
+            $imagePathValue = 'user/' . $imageName;
+        } else {
+            $imagePathValue = $rmn->image;
+        }
+
+        $data = [
+            "name"     => $name,
+            "location" => $location,
+            "gstorpan" => $gstorpan,
+            "image"    => $imagePathValue,
+        ];
+        if (Schema::hasColumn('customers', 'whatsappno')) {
+            $data['whatsappno'] = $whatsappno;
+        }
+
+        if ($mobile !== '' && $mobile != $rmn->mobile) {
+            $checkmobile = Customer::where('mobile', $mobile)->where('id', '!=', $id)->first();
+            if (!empty($checkmobile)) {
+                return response()->json(["status" => false, "code" => 500, "msg" => "Mobile Already Exist", "data" => json_decode('{}')]);
+            }
+            $data['mobile'] = $mobile;
+        }
+
+        if ($email !== '' && $email != $rmn->email) {
+            $checkemail = Customer::where('email', $email)->where('id', '!=', $id)->first();
+            if (!empty($checkemail)) {
+                return response()->json(["status" => false, "code" => 500, "msg" => "Email Already Exist", "data" => json_decode('{}')]);
+            }
+            $data['email'] = $email;
+        }
+
+        Customer::where('id', $id)->update($data);
+        $rmn = Customer::where('id', $id)->first();
+        return response()->json(["status" => true, "code" => 100, "msg" => "Successfully Updated", "data" => $rmn]);
     }
 
     public function changepassword(Request $request, $id)

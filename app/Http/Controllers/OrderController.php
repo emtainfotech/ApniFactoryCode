@@ -609,35 +609,97 @@ class OrderController extends Controller
             $detailsByOrder = DB::table("orderdetail")->whereIn("orderno", $orderNos)->get()->groupBy('orderno');
             $tracksByOrder = DB::table("order_tracks")->whereIn("orderno", $orderNos)->get()->keyBy('orderno');
             $statusesByOrder = DB::table("order_status")->whereIn("order_no", $orderNos)->orderby("id","desc")->get()->groupBy('order_no');
+            $sellerIds = $order->pluck('user_id')->filter()->unique()->values()->toArray();
+            $companiesBySeller = !empty($sellerIds)
+                ? Company::whereIn('user_id', $sellerIds)->get(['user_id', 'name', 'city', 'state'])->keyBy('user_id')
+                : collect();
 
             foreach($order as $ord){
-                $ord["orderdetail"] = $detailsByOrder->get($ord->orderno, collect())->values();
+                $details = $detailsByOrder->get($ord->orderno, collect())->values();
+                $comp = $companiesBySeller->get($ord->user_id);
+                $ord["orderdetail"] = $details;
                 $ord["ordertrack"] = $tracksByOrder->get($ord->orderno, null);
                 $ord["orderstatus"] = $statusesByOrder->get($ord->orderno, collect())->values();
+                $ord["company_name"] = $comp ? $comp->name : '';
+                $ord["company_location"] = $comp ? trim(collect([$comp->city, $comp->state])->filter(fn ($v) => !in_array(strtoupper(trim((string)$v)), ['', 'NA', 'N/A', 'NULL'], true))->implode(', ')) : '';
                 $ordr[] = $ord;
             }
         }
         return response()->json(["status"=>true,"code"=>100,"msg"=>"Successfully Show","data"=>$ordr]);
     }
-    
+
     public function orderdetailforapi(Request $request){
         $orderdet = array();
         $orderno = $request->get('orderno');
         $order = Order::where("orderno",$orderno)->first();
+        if (!$order) {
+            return response()->json(["status"=>false,"code"=>404,"msg"=>"Order not found","data"=>null], 404);
+        }
         $data = $order;
-        $cartattribut = DB::table("orderdetail")->select('productname','hsn','brdcmpcat','attribute','coupondetail','productimage')->where("order_id",$order->id)->get();
+        $cartattribut = DB::table("orderdetail")
+            ->select('product_id','productname','hsn','brdcmpcat','attribute','coupondetail','productimage')
+            ->where("order_id", $order->id)
+            ->get();
+        if ($cartattribut->isEmpty()) {
+            $cartattribut = DB::table("orderdetail")
+                ->select('product_id','productname','hsn','brdcmpcat','attribute','coupondetail','productimage')
+                ->where("orderno", $orderno)
+                ->get();
+        }
+
         foreach ($cartattribut as $orderdetail){
+            $rawAttr = json_decode($orderdetail->attribute, true);
+            $attrList = [];
+            if (is_array($rawAttr)) {
+                $attrList = array_is_list($rawAttr) ? $rawAttr : [$rawAttr];
+            }
+            $normalizedAttrs = [];
+            foreach ($attrList as $row) {
+                if (!is_array($row)) continue;
+                $qtyVal = (int)($row['qty'] ?? $row['quantity'] ?? 1);
+                $unitVal = (float)($row['unitprice'] ?? $row['unit_price'] ?? $row['prprice'] ?? $row['price'] ?? 0);
+                $totalVal = (float)($row['totalprice'] ?? $row['total_price'] ?? $row['amntaftrcoupn'] ?? $row['amount'] ?? $row['total'] ?? ($unitVal * max(1, $qtyVal)));
+                if ($unitVal <= 0 && $totalVal > 0 && $qtyVal > 0) {
+                    $unitVal = round($totalVal / $qtyVal, 2);
+                }
+                $pack = trim((string)($row['boxpacking'] ?? $row['pack_size'] ?? $row['size'] ?? ''));
+                $pcsRaw = $row['boxpcs'] ?? $row['pcs'] ?? null;
+                $pcs = ($pcsRaw !== null && trim((string)$pcsRaw) !== '' && strtolower((string)$pcsRaw) !== 'null') ? (int)$pcsRaw : null;
+
+                $normalizedAttrs[] = [
+                    'boxpacking'    => $pack !== '' ? $pack : 'Standard Pack',
+                    'color'         => trim((string)($row['color'] ?? $row['shade'] ?? 'Standard')) ?: 'Standard',
+                    'qty'           => $qtyVal,
+                    'boxpcs'        => $pcs,
+                    'prprice'       => (float)($row['prprice'] ?? $unitVal),
+                    'coupon'        => (float)($row['coupon'] ?? 0),
+                    'amntaftrcoupn' => (float)($row['amntaftrcoupn'] ?? $totalVal),
+                    'unitprice'     => $unitVal,
+                    'totalprice'    => $totalVal,
+                    'tax'           => (int)preg_replace('/[^0-9]/', '', (string)($row['tax'] ?? '18')),
+                    'taxamount'     => (float)($row['taxamount'] ?? 0),
+                ];
+            }
+
             $or['productname'] = $orderdetail->productname;
             $or['productimage'] = $orderdetail->productimage;
             $or['hsn'] = $orderdetail->hsn;
             $or['brdcmpcat'] = $orderdetail->brdcmpcat;
-            $or['attribute'] = json_decode($orderdetail->attribute,true);
+            $or['attribute'] = $normalizedAttrs;
             $or['coupondetail'] = $orderdetail->coupondetail;
-            array_push($orderdet,$or);
+            array_push($orderdet, $or);
         }
         $data['orderdetail'] = $orderdet;
-    // $data['orderattributes'] = json_decode($cartattribut->attribute,true);
-        $data['transection'] = DB::table("transections")->select('txnid','status','txndetail')->where("order_no",$orderno)->first();
+
+        $sellerCompany = Company::where("user_id", $order->user_id)->first(['id','name','mobile','email','city','state','gstno','pincode']);
+        $buyerCustomer = Customer::where("id", $order->customer_id)->first(['id','name','email','mobile','whatsappno','gstorpan','location']);
+        $data['company'] = $sellerCompany;
+        $data['customer'] = $buyerCustomer;
+        $data['transection'] = DB::table("transections")
+            ->select('txnid','status','txndetail','txnmethod','gateway_name','gateway_payment_id','verification_status','created_at')
+            ->where("order_no",$orderno)
+            ->orderByDesc('id')
+            ->first();
         $data['track'] = DB::table("order_tracks")->where("order_id",$order->id)->first();
         $data['status'] = DB::table("order_status")->select('msg','status','created_at')->where("order_no",$orderno)->get();
         
