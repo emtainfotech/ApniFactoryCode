@@ -10,6 +10,7 @@ use App\Models\Slider;
 use App\Models\Product;
 use App\Models\ShadeCard;
 use App\Models\ProductAttributes;
+use App\Models\BoxPacking;
 use App\Models\Brand;
 use App\Models\Company;
 use DB;
@@ -676,24 +677,31 @@ class AppController extends Controller
               return [];
           }
           $pids = $productlist->pluck('id')->toArray();
-          $attributes = DB::table('product_attributes')
-              ->select(
-                  'product_id',
-                  'color',
-                  DB::raw('MIN(CAST(price AS DECIMAL(12,2))) as min_price'),
-                  DB::raw('SUBSTRING_INDEX(GROUP_CONCAT(id ORDER BY CAST(price AS DECIMAL(12,2)) ASC), ",", 1) as attribute_id')
-              )
+          $rawAttrs = DB::table('product_attributes')
+              ->select('id', 'product_id', 'color', 'quantity', 'pack_litres', 'price', 'oldprice')
               ->whereIn('product_id', $pids)
               ->where(function($q) {
                   $q->whereNull('status')->orWhereIn('status', ['active', 'Active', '1']);
               })
               ->whereRaw('CAST(price AS DECIMAL(12,2)) > 0')
-              ->groupBy('product_id', 'color')
+              ->orderByRaw('CAST(price AS DECIMAL(12,2)) ASC')
               ->get();
 
-          $colorIds = $attributes->pluck('color')->unique()->filter()->values()->toArray();
+          $colorIds = $rawAttrs->pluck('color')->unique()->filter()->values()->toArray();
           $shadeCards = ShadeCard::whereIn('id', $colorIds)->get()->keyBy('id');
-          $attrsByProduct = $attributes->groupBy('product_id');
+          $boxPackMap = BoxPacking::pluck('name', 'id')->toArray();
+          $attrsByProduct = $rawAttrs->groupBy('product_id');
+
+          $resolveSizeLabel = static function ($pat) use ($boxPackMap): string {
+              if (!empty($pat->pack_litres)) {
+                  return trim((string)$pat->pack_litres);
+              }
+              $qtyVal = trim((string)($pat->quantity ?? ''));
+              if ($qtyVal !== '' && isset($boxPackMap[$qtyVal])) {
+                  return trim((string)$boxPackMap[$qtyVal]);
+              }
+              return $qtyVal;
+          };
 
           $items = [];
           foreach ($productlist as $prod) {
@@ -712,24 +720,39 @@ class AppController extends Controller
                       'hexcode_image' => '',
                       'colorid' => '0',
                       'attribute_id' => 0,
+                      'pack_size' => '',
+                      'attributes' => [],
                   ];
               } else {
-                  foreach ($prodAttrs as $pat) {
-                      $sc = $shadeCards->get($pat->color);
+                  $byColor = $prodAttrs->groupBy(static fn ($a) => (string)($a->color ?: '0'));
+                  foreach ($byColor as $colorKey => $colorGroup) {
+                      $primaryAttr = $colorGroup->first();
+                      $sc = $shadeCards->get($primaryAttr->color);
                       $colorName = $sc ? $sc->name : '';
                       $hexcode = $sc ? $sc->hexcode : '';
+                      $sizes = [];
+                      foreach ($colorGroup as $pat) {
+                          $sizes[] = [
+                              'attribute_id' => (int)$pat->id,
+                              'pack_size' => $resolveSizeLabel($pat),
+                              'price' => (float)$pat->price,
+                              'oldprice' => (float)($pat->oldprice ?? 0),
+                          ];
+                      }
                       $items[] = [
                           'name' => $colorName ? $prod->name . ' (' . $colorName . ')' : $prod->name,
                           'image' => $prod->image,
-                          'price' => (float)$pat->min_price,
+                          'price' => (float)$primaryAttr->price,
                           'cid' => $prod->category_id,
                           'categoryname' => $resolvedCatName,
                           'pid' => $prod->id,
                           'color' => $colorName,
                           'hexcode' => $hexcode,
                           'hexcode_image' => ($hexcode == '' && $sc) ? ($sc->image ?? '') : '',
-                          'colorid' => $pat->color ?: '0',
-                          'attribute_id' => (int)($pat->attribute_id ?? 0),
+                          'colorid' => $primaryAttr->color ?: '0',
+                          'attribute_id' => (int)$primaryAttr->id,
+                          'pack_size' => $sizes[0]['pack_size'] ?? '',
+                          'attributes' => $sizes,
                       ];
                   }
               }

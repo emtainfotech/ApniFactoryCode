@@ -157,14 +157,15 @@ class CartController extends Controller
          }
          return (int)$existing->company_id === (int)$company->id;
      }
-       public function addtocart(Request $request){ 
-         $attribute=$rt=array();$granttotal=0;$cnt=0;
-         $reqdata = $request->json()->all();
-         $productid = $reqdata['productid'];
-         $userid = $reqdata['userid'];
-         $attribute = $reqdata['attributes'];
-         $brandid = $reqdata['brandid'] ?? 0;
+     public function addtocart(Request $request){
+         $reqdata = $request->json()->all() ?: $request->all();
+         $productid = (int)($reqdata['productid'] ?? 0);
+         $userid = (int)($reqdata['userid'] ?? 0);
          $replaceCart = filter_var($reqdata['replace_cart'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+         if ($productid <= 0 || $userid <= 0) {
+             return response()->json(["status"=>false,"code"=>500,"msg"=>"Product and user are required","grandtotal"=>0.0,"counter"=>0,"data"=>[]]);
+         }
 
          $prod = Product::where("id", $productid)->first();
          if (!$prod) {
@@ -198,7 +199,8 @@ class CartController extends Controller
          }
 
          // Automatically resolve the least (lowest) product price attribute if none specified
-         if (empty($reqdata['attributes'])) {
+         $requestedAttrs = is_array($reqdata['attributes'] ?? null) ? $reqdata['attributes'] : [];
+         if (empty($requestedAttrs)) {
              $lowestAttr = ProductAttributes::where("product_id", $productid)
                  ->where(function($q) {
                      $q->whereNull('status')->orWhereIn('status', ['active', 'Active', '1']);
@@ -207,111 +209,110 @@ class CartController extends Controller
                  ->orderByRaw('CAST(price AS DECIMAL(12,2)) asc')
                  ->first();
              if ($lowestAttr) {
-                 $reqdata['attributes'] = [
+                 $requestedAttrs = [
                      ['id' => $lowestAttr->id, 'qty' => 1]
                  ];
              }
          }
 
-         $check = DB::table("cart")->where("customer_id",$userid)->where("product_id",$productid)->first();
-        if(empty($check)){
-             ////////////////////////////////////////if attribute array empty h to entry na ho////
-             if(empty($reqdata['attributes'])){
-                  return response()->json(["status"=>false,"code"=>500,"msg"=>"Please Add Quantity","grandtotal"=>0.0,"counter"=>0,"data"=>[]]);
-                  exit();
+         if (empty($requestedAttrs)) {
+             return response()->json(["status"=>false,"code"=>500,"msg"=>"Please Add Quantity","grandtotal"=>0.0,"counter"=>0,"data"=>[]]);
+         }
+
+         // Resolve and verify every target attribute belongs to this product before mutating cart
+         $resolvedAttrs = [];
+         foreach ($requestedAttrs as $atrbty) {
+             $atid = (int)($atrbty['id'] ?? 0);
+             $qty = max(1, (int)($atrbty['qty'] ?? 1));
+             if ($atid <= 0) continue;
+             $attributedetail = ProductAttributes::where("id", $atid)
+                 ->where("product_id", $productid)
+                 ->first();
+             if ($attributedetail) {
+                 $resolvedAttrs[] = ['attr' => $attributedetail, 'qty' => $qty];
              }
-             $company = Company::where("user_id",$prod->user_id)->first();
-             $company_id = $company->id;
-             $cartid = DB::table("cart")->insertGetId(
-                array(
-                        "product_id"=>$productid,
-                        "customer_id"=>$userid,
-                        "company_id"=>$company_id,
-                        "brand_id"=>$prod->brand_id,
-                        "category_id"=>$prod->category_id,
-                        "productname"=>$prod->name
-                    )
-                ); 
-              foreach($reqdata['attributes'] as $atrbty){
-                  $totalprice=0;
-                  $attributedetail = ProductAttributes::where("id",$atrbty['id'])->first();
-                  if(!$attributedetail) continue;
-                  $price = $attributedetail->price;
-                  $fndpcs = BoxPacking::where("id",$attributedetail->quantity)->first();
-                  $pcs = $fndpcs ? (int)$fndpcs->pcs : 1;
-                  $unitprice = $price*$pcs;
-                  $totalprice = $unitprice*$atrbty['qty'];
-                  $tot = $totalprice*($prod ? $prod->tax : 0);
-                  $cartattribt = array(
-                                         "customer_id"=>$userid,
-                                         "cart_id"=>$cartid,
-                                         "product_attributes_id"=>$atrbty['id'],
-                                         "qty"=>$atrbty['qty'],
-                                         "boxpcs"=>$pcs,
-                                         "unitprice"=>$unitprice,
-                                         "totalprice"=>$totalprice,
-                                         "prprice"=>$price,
-                                         "tax"=>$prod ? $prod->tax : 0,
-                                         "taxamount"=>$tot/100
-                                      );
-                 DB::table("cartattribute")->insert($cartattribt);                   
-              }
-              $granttotal = DB::table("cartattribute")->where("customer_id",$userid)->sum('totalprice');
-              $cnt = DB::table("cart")->where("customer_id",$userid)->count('id');
-          return response()->json(["status"=>true,"code"=>100,"msg"=>"Added to Cart","grandtotal"=>floatval($granttotal),"counter"=>$cnt]);
-          }else{
-              ////product already h but attribute new aa rha h tb
-              $cartid = $check->id;
-               foreach($reqdata['attributes'] as $atrbty){
-                   $atid = $atrbty['id'];
-                   $checkattri = DB::table("cartattribute")->where("product_attributes_id",$atid)->where("customer_id",$userid)->first();
-                      if(empty($checkattri)){
-                          $totalprice=0;
-                           $attributedetail = ProductAttributes::where("id",$atrbty['id'])->first();
-                           if(!$attributedetail) continue;
-                              $price = $attributedetail->price;
-                              $fndpcs = BoxPacking::where("id",$attributedetail->quantity)->first();
-                              $pcs = $fndpcs ? (int)$fndpcs->pcs : 1;
-                              $unitprice = $price*$pcs;
-                              $totalprice = $unitprice*$atrbty['qty'];
-                              $tot = $totalprice*($prod ? $prod->tax : 0);
-                              $cartattribt = array(
-                                                     "customer_id"=>$userid,
-                                                     "cart_id"=>$cartid,
-                                                     "product_attributes_id"=>$atrbty['id'],
-                                                     "qty"=>$atrbty['qty'],
-                                                     "boxpcs"=>$pcs,
-                                                     "unitprice"=>$unitprice,
-                                                     "totalprice"=>$totalprice,
-                                                     "prprice"=>$price,
-                                                     "tax"=>$prod ? $prod->tax : 0,
-                                                     "taxamount"=>$tot/100 
-                                                  );
-                             DB::table("cartattribute")->insert($cartattribt);   
-                        $granttotal = DB::table("cartattribute")->where("customer_id",$userid)->sum('totalprice');
-                        $cnt = DB::table("cart")->where("customer_id",$userid)->count('id');
-                        return response()->json(["status"=>true,"code"=>100,"msg"=>"Added to Cart","grandtotal"=>floatval($granttotal),"counter"=>$cnt]);     
-                     } else {
-                        $addQty = (int)($atrbty['qty'] ?? 1);
-                        $newQty = (int)$checkattri->qty + $addQty;
-                        $unitprice = (float)$checkattri->unitprice;
-                        $newTotal = $unitprice * $newQty;
-                        $tax = $prod ? (float)$prod->tax : 0;
-                        $tot = ($newTotal * $tax) / 100;
-                        DB::table("cartattribute")->where("id", $checkattri->id)->update([
-                            "qty" => $newQty,
-                            "totalprice" => $newTotal,
-                            "taxamount" => $tot
-                        ]);
-                        $granttotal = DB::table("cartattribute")->where("customer_id", $userid)->sum('totalprice');
-                        $cnt = DB::table("cart")->where("customer_id", $userid)->count('id');
-                        return response()->json(["status"=>true,"code"=>100,"msg"=>"Quantity updated in Cart","grandtotal"=>floatval($granttotal),"counter"=>$cnt]);
-                     }
-              }
+         }
+
+         if (empty($resolvedAttrs)) {
+             $granttotal = DB::table("cartattribute")->where("customer_id", $userid)->sum('totalprice');
+             $cnt = DB::table("cart")->where("customer_id", $userid)->count('id');
+             return response()->json([
+                 "status" => false,
+                 "code" => 500,
+                 "msg" => "Selected product size/variant is unavailable",
+                 "grandtotal" => floatval($granttotal),
+                 "counter" => $cnt,
+                 "data" => [],
+             ]);
+         }
+
+         $check = DB::table("cart")->where("customer_id", $userid)->where("product_id", $productid)->first();
+         $cartid = $check ? $check->id : DB::table("cart")->insertGetId([
+             "product_id" => $productid,
+             "customer_id" => $userid,
+             "company_id" => $company->id,
+             "brand_id" => $prod->brand_id,
+             "category_id" => $prod->category_id,
+             "productname" => $prod->name,
+         ]);
+
+         $taxRate = (float)($prod->tax ?? 0);
+         $addedCount = 0;
+
+         foreach ($resolvedAttrs as $entry) {
+             $attributedetail = $entry['attr'];
+             $addQty = $entry['qty'];
+
+             $checkattri = DB::table("cartattribute")
+                 ->where("cart_id", $cartid)
+                 ->where("product_attributes_id", $attributedetail->id)
+                 ->where("customer_id", $userid)
+                 ->first();
+
+             if (empty($checkattri)) {
+                 $price = (float)$attributedetail->price;
+                 $fndpcs = BoxPacking::where("id", $attributedetail->quantity)->first();
+                 $pcs = $fndpcs ? (int)$fndpcs->pcs : 1;
+                 $unitprice = $price * $pcs;
+                 $totalprice = $unitprice * $addQty;
+                 $taxAmount = ($totalprice * $taxRate) / 100;
+
+                 DB::table("cartattribute")->insert([
+                     "customer_id" => $userid,
+                     "cart_id" => $cartid,
+                     "product_attributes_id" => $attributedetail->id,
+                     "qty" => $addQty,
+                     "boxpcs" => $pcs,
+                     "unitprice" => $unitprice,
+                     "totalprice" => $totalprice,
+                     "prprice" => $price,
+                     "tax" => $taxRate,
+                     "taxamount" => $taxAmount,
+                 ]);
+                 $addedCount++;
+             } else {
+                 $newQty = (int)$checkattri->qty + $addQty;
+                 $unitprice = (float)$checkattri->unitprice;
+                 $newTotal = $unitprice * $newQty;
+                 $taxAmount = ($newTotal * $taxRate) / 100;
+
+                 DB::table("cartattribute")->where("id", $checkattri->id)->update([
+                     "qty" => $newQty,
+                     "totalprice" => $newTotal,
+                     "taxamount" => $taxAmount,
+                 ]);
+             }
+         }
+
          $granttotal = DB::table("cartattribute")->where("customer_id", $userid)->sum('totalprice');
          $cnt = DB::table("cart")->where("customer_id", $userid)->count('id');
-         return response()->json(["status"=>true,"code"=>100,"msg"=>"Cart updated","grandtotal"=>floatval($granttotal),"counter"=>$cnt]);
-         }
+         return response()->json([
+             "status" => true,
+             "code" => 100,
+             "msg" => $addedCount > 0 ? "Added to Cart" : "Quantity updated in Cart",
+             "grandtotal" => floatval($granttotal),
+             "counter" => $cnt,
+         ]);
      }
     
     public function usercart(Request $request){ 
