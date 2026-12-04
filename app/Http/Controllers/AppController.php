@@ -67,6 +67,8 @@ class AppController extends Controller
              $p->{'relatedid'} = $firstAttrs->get($p->id, 0);
              $p->{'company_id'} = $comp ? (int)$comp->id : 0;
              $p->{'company_name'} = $comp ? (string)$comp->name : '';
+             $p->{'company_city'} = $comp ? ($comp->city ?: 'India') : 'India';
+             $p->{'company_state'} = $comp ? (string)($comp->state ?: '') : '';
              unset($p->user_id);
              return $p;
          };
@@ -455,6 +457,7 @@ class AppController extends Controller
                 'company_id' => $comp ? (int)$comp->id : 0,
                 'company_name' => $comp ? (string)$comp->name : '',
                 'company_city' => $comp ? ($comp->city ?: 'India') : 'India',
+                'company_state' => $comp ? (string)($comp->state ?: '') : '',
                 'company_photo' => $comp && $comp->photo ? Helper::imageUrl($comp->photo) : asset('img/Apni-Factory-3.png'),
                 'price' => $price,
                 'oldprice' => $oldPrice,
