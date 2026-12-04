@@ -266,7 +266,7 @@
         </div>
 
 @php
-    $sellerPendingOrders = \DB::table('orders')
+    $sellerPendingOrdersQuery = \DB::table('orders')
         ->where('orders.user_id', Auth::user()->id)
         ->join('order_status', 'orders.orderno', '=', 'order_status.order_no')
         ->whereIn('order_status.status', ['pending', 'Wait For Confirmation', 'Order Received'])
@@ -274,8 +274,9 @@
             $q->selectRaw('MAX(id)')->from('order_status')->groupBy('order_no');
         })
         ->select('orders.*')
-        ->orderBy('orders.id', 'desc')
-        ->get();
+        ->orderBy('orders.id', 'desc');
+    \App\Models\Order::applyPaidFilter($sellerPendingOrdersQuery, 'orders');
+    $sellerPendingOrders = $sellerPendingOrdersQuery->get();
 @endphp
 
 @if($sellerPendingOrders->count() > 0)

@@ -28,18 +28,24 @@ class OrderResource extends Resource
     protected static ?string $navigationIcon = 'heroicon-o-collection';
     protected static ?string $navigationBadgeTooltip = 'Number of pending orders';
 
+public static function getEloquentQuery(): Builder
+{
+    return parent::getEloquentQuery()->paidOrders();
+}
+
 public static function getNavigationBadge(): ?string
 {
     $count = \Illuminate\Support\Facades\Cache::remember('admin_pending_orders_badge', 30, function () {
-        return DB::table('orders')
+        $q = DB::table('orders')
             ->join('order_status', 'orders.orderno', '=', 'order_status.order_no')
             ->where('order_status.status', 'pending')
             ->whereIn('order_status.id', function ($query) {
                 $query->selectRaw('MAX(id)')
                     ->from('order_status')
                     ->groupBy('order_no');
-            })
-            ->count();
+            });
+        \App\Models\Order::applyPaidFilter($q, 'orders');
+        return $q->count();
     });
     return 'Pending : ' . (string) $count;
 }

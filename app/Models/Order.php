@@ -109,7 +109,47 @@ class Order extends Model
 
     public function isPaid(): bool
     {
-        return strtolower($this->payment_status) === 'paid';
+        return in_array(strtolower((string)$this->payment_status), ['paid', 'success', 'completed'], true);
+    }
+
+    /**
+     * Scope orders that have completed payment (shown in Seller Panel, Admin Orders & Buyer Order History).
+     */
+    public function scopePaidOrders($query)
+    {
+        return static::applyPaidFilter($query, 'orders');
+    }
+
+    /**
+     * Scope unpaid/failed/cancelled/abandoned checkout attempts for Admin follow-up.
+     */
+    public function scopeUnpaidAttempts($query)
+    {
+        return $query->where(function ($q) {
+            $q->whereNull('orders.payment_status')
+              ->orWhereRaw("LOWER(orders.payment_status) NOT IN ('paid', 'success', 'completed')");
+        })->whereNotExists(function ($sub) {
+            $sub->select(\Illuminate\Support\Facades\DB::raw(1))
+                ->from('transections')
+                ->whereColumn('transections.order_no', 'orders.orderno')
+                ->whereRaw("LOWER(transections.status) = 'success'");
+        });
+    }
+
+    /**
+     * Reusable paid-order filter for both Eloquent and raw Query\Builder joins.
+     */
+    public static function applyPaidFilter($query, string $tableAlias = 'orders')
+    {
+        return $query->where(function ($q) use ($tableAlias) {
+            $q->whereRaw("LOWER(COALESCE({$tableAlias}.payment_status, '')) IN ('paid', 'success', 'completed')")
+              ->orWhereExists(function ($sub) use ($tableAlias) {
+                  $sub->select(\Illuminate\Support\Facades\DB::raw(1))
+                      ->from('transections')
+                      ->whereColumn('transections.order_no', "{$tableAlias}.orderno")
+                      ->whereRaw("LOWER(transections.status) = 'success'");
+              });
+        });
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace Tests\Unit;
 
+use App\Models\Order;
 use App\Services\GstVerificationService;
 use App\Services\PayuConfigService;
 use App\Services\WhatsappService;
@@ -99,5 +100,16 @@ class WhatsAppGstPayuOtpUnitTest extends TestCase
         $res = WhatsappTraits::sendTemplateByAction('9876543210', 'order_status', ['ORD-1', 'Placed', 'Today', 'Note']);
         $this->assertFalse($res['sent']);
         $this->assertArrayHasKey('error', $res);
+    }
+
+    public function test_order_paid_and_unpaid_scopes_generate_valid_sql(): void
+    {
+        $paidSql = Order::paidOrders()->toSql();
+        $unpaidSql = Order::unpaidAttempts()->toSql();
+
+        $this->assertStringContainsString('payment_status', $paidSql);
+        $this->assertStringContainsString('transections', $paidSql);
+        $this->assertStringContainsString('NOT IN', strtoupper($unpaidSql));
+        $this->assertStringContainsString('transections', $unpaidSql);
     }
 }

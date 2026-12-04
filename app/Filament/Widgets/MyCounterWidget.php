@@ -72,6 +72,12 @@ class MyCounterWidget extends BaseWidget
             })
             ->count();
 
+        $paidOrderCount = Order::paidOrders()->count();
+        $paidRevenue = (float) Order::paidOrders()->sum('grandtotal');
+        $unpaidAttemptQuery = Order::unpaidAttempts();
+        $unpaidAttemptCount = (clone $unpaidAttemptQuery)->count();
+        $unpaidAttemptAmount = (float) (clone $unpaidAttemptQuery)->sum('grandtotal');
+
         return [
                 Card::make('Total App Customer', Customer::count())
                 ->color('primary'),
@@ -81,10 +87,15 @@ class MyCounterWidget extends BaseWidget
                 Card::make('Total Brand', Brand::count()),
                 Card::make('Active Ticket', Ticket::whereIn('status', ['1', 'Active', 'active', 'Pending', 'pending'])->count()),
                 Card::make('Total Product', Product::count()),
-                Card::make('Total order', Order::count()),
+                Card::make('Total Paid Orders', $paidOrderCount)
+                    ->color('success'),
                 Card::make('Processing Orders', $processingord->count()),
                 Card::make('Pending Orders', $pendingord->count()),
-                Card::make('Total Revenue', '₹' . number_format(Order::sum('grandtotal'), 2)),
+                Card::make('Failed / Cancelled Payments', $unpaidAttemptCount)
+                    ->description('₹' . number_format($unpaidAttemptAmount, 2) . ' unpaid checkout(s)')
+                    ->descriptionIcon('heroicon-s-exclamation-circle')
+                    ->color($unpaidAttemptCount > 0 ? 'danger' : 'success'),
+                Card::make('Total Revenue', '₹' . number_format($paidRevenue, 2)),
                 Card::make('Generated Credit Notes', $totalCreditNotes)
                     ->description('₹' . number_format($totalCreditAmount, 2) . ' Total Credited')
                     ->descriptionIcon('heroicon-s-receipt-refund')

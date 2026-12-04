@@ -124,13 +124,32 @@ class OrderController extends Controller
         $customerid = $customer->customer_id;
         $sellerid = $customer->user_id;
 
-        ///remove cart condition & mark order paid
+        ///remove cart condition & mark order paid + create active seller order status ONLY on payment success
                 if ($isSuccess) {
                     DB::table("orders")->where("orderno", $orderNo)->update([
-                        "payment_status" => "paid",
+                        "payment_status" => "Paid",
                         "paid_at"        => now(),
                         "updated_at"     => now(),
                     ]);
+
+                    $orderRow = DB::table("orders")->where("orderno", $orderNo)->first();
+                    $hasInitialStatus = DB::table("order_status")->where("order_no", $orderNo)->exists();
+                    if (!$hasInitialStatus && $orderRow) {
+                        DB::table("order_status")->insert([
+                            'order_id'   => $orderRow->id,
+                            'order_no'   => $orderNo,
+                            'status'     => 'pending',
+                            'msg'        => 'Wait For Confirmation',
+                            'user_id'    => $sellerid,
+                            'created_at' => now(),
+                            'updated_at' => now(),
+                        ]);
+                    }
+                    try {
+                        \Illuminate\Support\Facades\Cache::forget('admin_pending_orders_badge');
+                        \Illuminate\Support\Facades\Cache::forget('admin_success_transactions_badge');
+                    } catch (\Throwable $e) {}
+
                     DB::table("cart")->where("customer_id",$customerid)->delete();
                     DB::table("cartattribute")->where("customer_id",$customerid)->delete();
 
@@ -219,45 +238,62 @@ class OrderController extends Controller
    }
    public function transectionfailed_app(Request $request){
         $resp = json_encode($request->all());
-       $payid = $request->get('mihpayid');
+       $payid = $request->get('mihpayid') ?: $request->get('txnid');
        $mode = $request->get('mode');
-       $status = $request->get('status');
+       $rawStatus = strtolower(trim((string)($request->get('status') ?: 'failed')));
+       $isCancelled = in_array($rawStatus, ['cancel', 'cancelled', 'usercancelled', 'aborted'], true);
+       $txnStatus = $isCancelled ? 'cancelled' : 'failed';
+       $orderPaymentStatus = $isCancelled ? 'Cancelled' : 'Failed';
        $order_id = $request->get('txnid');
-       $payment_source = $request->get('payment_source');
+       $payment_source = $request->get('payment_source') ?: 'payu';
         $txndetail = json_encode(array(
            "field9"=>$request->get('field9'),
-           "payment_source"=>$request->get('payment_source'),
+           "payment_source"=>$payment_source,
            "PG_TYPE"=>$request->get('PG_TYPE'),
            "bank_ref_num"=>$request->get('bank_ref_num'),
            "bankcode"=>$request->get('bankcode'),
            "error"=>$request->get('error'),
-           "error_Message"=>$request->get('error_Message'),
+           "error_Message"=>$request->get('error_Message') ?: $request->get('errorMsg') ?: ($isCancelled ? 'Payment cancelled by user' : 'Payment failed'),
            "device_type"=>$request->get('device_type'),
            "net_amount_debit"=>$request->get('net_amount_debit'),
            "addedon"=>$request->get('addedon')
            ));
-        $updateorder_id = DB::table("transections")->where("order_no",$order_id)->update([
-            "txnresponse"=>$resp,
-            "status"=>$status,
-            "txnid"=>$payid,
-            "txndetail"=>$txndetail,
-            "txnmethod"=>$payment_source,
-            "updated_at"=>now()
+        if (!empty($order_id)) {
+            DB::table("transections")->where("order_no", $order_id)->update([
+                "txnresponse"          => $resp,
+                "status"               => $txnStatus,
+                "txnid"                => $payid,
+                "txndetail"            => $txndetail,
+                "txnmethod"            => $payment_source,
+                "verification_status"  => 'failed',
+                "callback_received_at" => now(),
+                "updated_at"           => now(),
             ]);
-        $customer = DB::table("transections")->where("order_no",$order_id)->first();
+            DB::table("orders")->where("orderno", $order_id)
+                ->whereRaw("LOWER(COALESCE(payment_status, 'pending')) NOT IN ('paid', 'success', 'completed')")
+                ->update([
+                    "payment_status" => $orderPaymentStatus,
+                    "updated_at"     => now(),
+                ]);
+        }
+        $customer = !empty($order_id) ? DB::table("transections")->where("order_no", $order_id)->first() : null;
         if ($customer) {
             $token = Customer::where("id", $customer->customer_id)->first();
             $tokenid = $token ? ($token->firebaseid ?? '') : '';
             if ($tokenid !== '') {
-                try { $this->sendnotification($tokenid,'order_transectionfailed',$order_id); } catch (\Throwable $e) {}
+                try { $this->sendnotification($tokenid, 'order_transectionfailed', $order_id); } catch (\Throwable $e) {}
             }
-            $buyerPhone = $token ? ($token->mobile ?? '') : '';
+            $buyerPhone = $token ? ($token->whatsappno ?: ($token->mobile ?? '')) : '';
             if ($buyerPhone !== '') {
                 try { $this->sendwhatsappmsg($buyerPhone, 'ordertransection_failed', $order_id); } catch (\Throwable $e) {}
             }
         }
-        return response()->json(["message"=>"Transections Failed !!! Please Try Again."]);
-       
+        return response()->json([
+            "status"  => false,
+            "message" => $isCancelled
+                ? "Payment was cancelled. Complete payment to place your order."
+                : "Transections Failed !!! Please Try Again."
+        ]);
    }
    public function orderstatus_app(Request $request){
              $orderid = $request->get('orderid');
@@ -470,32 +506,35 @@ class OrderController extends Controller
                             "netamount"=>$netamount,///floatval($granttotal+$caltax-$couponamnt),
                             "taxdetail"=>json_encode($finaltax),
                             "taxamount"=>$taxamount,
-                            "grandtotal"=>$netamount + $taxamount
+                            "grandtotal"=>$netamount + $taxamount,
+                            "payment_status"=>"Pending",
+                            "created_at"=>now(),
+                            "updated_at"=>now()
                         );
         $realOrderId = Order::insertGetId($orderarray);    
         $updateorder_id = DB::table("orderdetail")->where("orderno",$orderno)->update(["order_id"=>$realOrderId]);
-        ////////////////////////now create transection transection history 
+        ////////////////////////now create checkout transection history (order_status stays empty until PayU payment succeeds)
         $transection = array(
                              'order_id'=>$realOrderId, 
                              'order_no'=>$orderno, 
                              'customer_id'=>$customerid, 
                              'user_id'=>$producthsn->user_id, 
-                             'status'=>$txnstatus, 
-                             'txnid'=>$txn_id,
-                             'txndetail'=>$txndetail,
+                             'status'=>'initiated', 
+                             'txnid'=>$orderno,
+                             'gateway_name'=>'payu',
+                             'gateway_order_id'=>$orderno,
+                             'amount'=>$netamount + $taxamount,
+                             'currency'=>'INR',
+                             'initiated_at'=>now(),
+                             'verification_status'=>'unverified',
+                             'reconciliation_status'=>'pending',
+                             'txndetail'=>json_encode(['stage' => 'checkout_initiated']),
                              'txnresponse'=>$txnresponse, 
-                             'txnmethod'=>$txnmethod
+                             'txnmethod'=>'payu',
+                             'created_at'=>now(),
+                             'updated_at'=>now()
                              );
         DB::table("transections")->insert($transection);    
-        /////////////////////enter default order status
-        $orderstatus = array(
-                             'order_id'=>$realOrderId, 
-                             'order_no'=>$orderno, 
-                             'status'=>'pending', 
-                             'msg'=>'Wait For Confirmation', 
-                             'user_id'=>$producthsn->user_id
-                             );
-        DB::table("order_status")->insert($orderstatus);    
         DB::commit();
         } catch (\Throwable $e) {
             DB::rollBack();
@@ -541,7 +580,7 @@ class OrderController extends Controller
          return response()->json([
              "status"           => true,
              "code"             => 100,
-             "msg"              => "Successfully Placed",
+             "msg"              => "Checkout initiated. Complete payment to place order.",
              "data"             => $orderarray,
              "hash"             => $hash,
              "furl"             => $furl,
@@ -556,7 +595,10 @@ class OrderController extends Controller
     
     public function orderhistory(Request $request){
         $customerid = $request->get('userid');
-        $order = Order::where("customer_id",$customerid)->orderby("id","desc")->get();
+        $order = Order::where("customer_id", $customerid)
+            ->paidOrders()
+            ->orderby("id","desc")
+            ->get();
         $ordr = [];
         if($order->isNotEmpty()){
             $orderNos = $order->pluck('orderno')->toArray();
@@ -729,7 +771,7 @@ class OrderController extends Controller
     public function sellerorderlist(Request $request)
     {
         $sellerId = Auth::user()->id;
-        $query = Order::where("user_id", $sellerId);
+        $query = Order::where("user_id", $sellerId)->paidOrders();
 
         // Filter by Order Number
         if ($request->filled('orderno')) {
