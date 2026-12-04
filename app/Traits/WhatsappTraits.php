@@ -563,7 +563,10 @@ $data = [
         $isPlaceholderMail = $smtpUsername === ''
             || $smtpPassword === ''
             || str_contains(strtolower($smtpUsername), 'your-gmail')
-            || str_contains(strtolower($smtpPassword), 'your-16-char');
+            || str_contains(strtolower($smtpUsername), 'your-email')
+            || str_contains(strtolower($smtpPassword), 'your-16-char')
+            || str_contains(strtolower($smtpPassword), 'your-hostinger')
+            || str_contains(strtolower($smtpPassword), 'replace-with');
 
         try {
             // Prefer Laravel Mailer configured via .env (Gmail SMTP / log) when credentials are present or mailer is 'log'/'array'

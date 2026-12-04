@@ -15,12 +15,12 @@
             </div>
 
             <div class="p-4 bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700">
-                <div class="text-xs font-semibold uppercase text-gray-500">Gmail / Email OTP</div>
+                <div class="text-xs font-semibold uppercase text-gray-500">Email OTP (Hostinger SMTP)</div>
                 <div class="mt-2 flex items-center gap-2">
                     @if($mailReady)
                         <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-green-100 text-green-800">SMTP READY</span>
                     @else
-                        <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">NEEDS GMAIL (.env)</span>
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">NEEDS SMTP (.env)</span>
                     @endif
                 </div>
                 <div class="text-xs text-gray-500 mt-2">{{ $mailHost }} | {{ $mailUser }}</div>
@@ -90,8 +90,8 @@
             {{-- Section 2: Gmail OTP & PayU Live Settings --}}
             <div class="space-y-6">
                 <div class="p-5 bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 space-y-3">
-                    <h3 class="text-base font-bold text-gray-900 dark:text-white">Gmail / SMTP OTP Verification Test</h3>
-                    <p class="text-xs text-gray-500">Configure <code>MAIL_HOST=smtp.gmail.com</code>, <code>MAIL_USERNAME</code>, and <code>MAIL_PASSWORD</code> (Google App Password) in <code>.env</code>.</p>
+                    <h3 class="text-base font-bold text-gray-900 dark:text-white">Email OTP Verification Test (Hostinger SMTP)</h3>
+                    <p class="text-xs text-gray-500">Configure <code>MAIL_HOST=smtp.hostinger.com</code>, <code>MAIL_PORT=465</code>, <code>MAIL_ENCRYPTION=ssl</code>, <code>MAIL_USERNAME</code>, and <code>MAIL_PASSWORD</code> in <code>.env</code>.</p>
                     <div class="flex gap-2">
                         <input type="email" wire:model.defer="testEmail" class="flex-1 rounded-lg border-gray-300 text-sm" placeholder="recipient@gmail.com">
                         <button type="button" wire:click="sendTestGmailOtp" class="px-4 py-2 bg-indigo-600 text-white text-sm font-semibold rounded-lg hover:bg-indigo-700">

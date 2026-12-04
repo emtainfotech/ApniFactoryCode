@@ -232,7 +232,9 @@ class IntegrationSettings extends Page
 
         $mailUsername = (string)config('mail.mailers.smtp.username', '');
         $mailReady = config('mail.default') !== 'smtp' || (
-            $mailUsername !== '' && !str_contains(strtolower($mailUsername), 'your-gmail')
+            $mailUsername !== ''
+            && !str_contains(strtolower($mailUsername), 'your-gmail')
+            && !str_contains(strtolower($mailUsername), 'your-email')
         );
 
         $logs = collect();
