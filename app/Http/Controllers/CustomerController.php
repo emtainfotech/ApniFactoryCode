@@ -9,6 +9,7 @@ use App\Models\CustomerAddress;
 use Google\Client;
 use App\Traits\WhatsappTraits;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 
 class CustomerController extends Controller
 {
@@ -362,9 +363,10 @@ $data = [
         }
 
         $target = $check['target'];
+        $hasWhatsappCol = Schema::hasColumn('customers', 'whatsappno');
         $rmn = Customer::where('email', $target)
             ->orWhere('mobile', $target)
-            ->orWhere('whatsappno', $target)
+            ->when($hasWhatsappCol, fn($q) => $q->orWhere('whatsappno', $target))
             ->first();
 
         if (empty($rmn)) {
@@ -412,7 +414,8 @@ $data = [
             return response()->json(["status" => false, "code" => 404, "msg" => "Customer not found", "data" => null], 404);
         }
 
-        if ($field === 'mobile' || $field === 'both') {
+        $hasWhatsappCol = Schema::hasColumn('customers', 'whatsappno');
+        if ($field === 'mobile' || $field === 'both' || !$hasWhatsappCol) {
             $duplicate = Customer::where('mobile', $mobile)->where('id', '!=', $customerId)->first();
             if ($duplicate) {
                 return response()->json(["status" => false, "code" => 409, "msg" => "This mobile number is already registered with another account", "data" => null]);
@@ -421,13 +424,20 @@ $data = [
 
         $update = ['updated_at' => now()];
         if ($field === 'whatsappno') {
-            $update['whatsappno'] = $mobile;
+            if ($hasWhatsappCol) {
+                $update['whatsappno'] = $mobile;
+            } else {
+                // Schema without separate whatsappno column: store verified WhatsApp/mobile in mobile
+                $update['mobile'] = $mobile;
+            }
         } elseif ($field === 'both') {
             $update['mobile'] = $mobile;
-            $update['whatsappno'] = $mobile;
+            if ($hasWhatsappCol) {
+                $update['whatsappno'] = $mobile;
+            }
         } else {
             $update['mobile'] = $mobile;
-            if (empty($customer->whatsappno)) {
+            if ($hasWhatsappCol && empty($customer->whatsappno)) {
                 $update['whatsappno'] = $mobile;
             }
         }
@@ -471,7 +481,6 @@ $data = [
             $data = [
                 "email"      => $email,
                 "mobile"     => $mobile,
-                "whatsappno" => $whatsapp,
                 "regby"      => $regby,
                 "name"       => $name,
                 "password"   => Hash::make($password),
@@ -480,6 +489,9 @@ $data = [
                 "created_at" => now(),
                 "updated_at" => now(),
             ];
+            if (Schema::hasColumn('customers', 'whatsappno')) {
+                $data["whatsappno"] = $whatsapp;
+            }
             $customerId = Customer::insertGetId($data);
             $newCustomer = Customer::find($customerId);
             try {
@@ -572,10 +584,12 @@ $data = [
                         "name"=>$name,
                         // "password"=>$password,
                         "location"=>$location,
-                        "whatsappno"=>$whatsappno,
                         "gstorpan"=>$gstorpan,
                         "image"=>$imageName
                     );
+            if (Schema::hasColumn('customers', 'whatsappno')) {
+                $data['whatsappno'] = $whatsappno;
+            }
             if($mobile!=$rmn->mobile){
            $checkmobile =  Customer::where('mobile',$mobile)->first();
                if(!empty($checkmobile)){
