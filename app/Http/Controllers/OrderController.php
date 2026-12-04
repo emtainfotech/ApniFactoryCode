@@ -554,10 +554,13 @@ class OrderController extends Controller
           if ($firstNameClean === '') {
               $firstNameClean = 'Buyer';
           }
-          $rawPhone = $addre?->phoneno ?: ($customer?->whatsappno ?: ($customer?->mobile ?: ''));
-          $phoneDigits = preg_replace('/\D+/', '', (string)$rawPhone);
-          if (strlen($phoneDigits) > 10) {
-              $phoneDigits = substr($phoneDigits, -10);
+          $phoneDigits = '';
+          foreach ([$addre?->phoneno ?? '', $customer?->whatsappno ?? '', $customer?->mobile ?? ''] as $candidatePhone) {
+              $digits = preg_replace('/\D+/', '', (string)$candidatePhone);
+              if (strlen($digits) >= 10) {
+                  $phoneDigits = substr($digits, -10);
+                  break;
+              }
           }
 
         $params = [
