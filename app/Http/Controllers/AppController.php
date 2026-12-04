@@ -693,12 +693,13 @@ class AppController extends Controller
           $attrsByProduct = $rawAttrs->groupBy('product_id');
 
           $resolveSizeLabel = static function ($pat) use ($boxPackMap): string {
-              if (!empty($pat->pack_litres)) {
-                  return trim((string)$pat->pack_litres);
-              }
               $qtyVal = trim((string)($pat->quantity ?? ''));
               if ($qtyVal !== '' && isset($boxPackMap[$qtyVal])) {
                   return trim((string)$boxPackMap[$qtyVal]);
+              }
+              if (!empty($pat->pack_litres)) {
+                  $litres = trim((string)$pat->pack_litres);
+                  return is_numeric($litres) ? (rtrim(rtrim($litres, '0'), '.') . ' Ltr') : $litres;
               }
               return $qtyVal;
           };
