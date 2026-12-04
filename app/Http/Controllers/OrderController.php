@@ -691,15 +691,55 @@ class OrderController extends Controller
         }
         $data['orderdetail'] = $orderdet;
 
-        $sellerCompany = Company::where("user_id", $order->user_id)->first(['id','name','mobile','email','city','state','gstno','pincode']);
-        $buyerCustomer = Customer::where("id", $order->customer_id)->first(['id','name','email','mobile','whatsappno','gstorpan','location']);
-        $data['company'] = $sellerCompany;
-        $data['customer'] = $buyerCustomer;
-        $data['transection'] = DB::table("transections")
-            ->select('txnid','status','txndetail','txnmethod','gateway_name','gateway_payment_id','verification_status','created_at')
-            ->where("order_no",$orderno)
-            ->orderByDesc('id')
-            ->first();
+        try {
+            $sellerCompany = Company::where("user_id", $order->user_id)->first();
+            $data['company'] = $sellerCompany ? [
+                'id'      => $sellerCompany->id,
+                'name'    => $sellerCompany->name ?? '',
+                'mobile'  => $sellerCompany->mobile ?? '',
+                'email'   => $sellerCompany->email ?? '',
+                'city'    => $sellerCompany->city ?? '',
+                'state'   => $sellerCompany->state ?? '',
+                'gstno'   => $sellerCompany->gst ?? ($sellerCompany->gstno ?? ''),
+                'pincode' => $sellerCompany->pincode ?? '',
+            ] : null;
+        } catch (\Throwable $e) {
+            $data['company'] = null;
+        }
+
+        try {
+            $buyerCustomer = Customer::where("id", $order->customer_id)->first();
+            $data['customer'] = $buyerCustomer ? [
+                'id'         => $buyerCustomer->id,
+                'name'       => $buyerCustomer->name ?? '',
+                'email'      => $buyerCustomer->email ?? '',
+                'mobile'     => $buyerCustomer->mobile ?? '',
+                'whatsappno' => $buyerCustomer->whatsappno ?? ($buyerCustomer->mobile ?? ''),
+                'gstorpan'   => $buyerCustomer->gstorpan ?? '',
+                'location'   => $buyerCustomer->location ?? '',
+            ] : null;
+        } catch (\Throwable $e) {
+            $data['customer'] = null;
+        }
+
+        try {
+            $txnRow = DB::table("transections")
+                ->where("order_no", $orderno)
+                ->orderByDesc('id')
+                ->first();
+            $data['transection'] = $txnRow ? (object)[
+                'txnid'               => $txnRow->txnid ?? '',
+                'status'              => $txnRow->status ?? '',
+                'txndetail'           => $txnRow->txndetail ?? '',
+                'txnmethod'           => $txnRow->txnmethod ?? '',
+                'gateway_name'        => $txnRow->gateway_name ?? 'payu',
+                'gateway_payment_id'  => $txnRow->gateway_payment_id ?? '',
+                'verification_status' => $txnRow->verification_status ?? '',
+                'created_at'          => $txnRow->created_at ?? null,
+            ] : null;
+        } catch (\Throwable $e) {
+            $data['transection'] = null;
+        }
         $data['track'] = DB::table("order_tracks")->where("order_id",$order->id)->first();
         $data['status'] = DB::table("order_status")->select('msg','status','created_at')->where("order_no",$orderno)->get();
         
