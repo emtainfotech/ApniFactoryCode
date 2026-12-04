@@ -67,8 +67,8 @@ class AppController extends Controller
              $p->{'relatedid'} = $firstAttrs->get($p->id, 0);
              $p->{'company_id'} = $comp ? (int)$comp->id : 0;
              $p->{'company_name'} = $comp ? (string)$comp->name : '';
-             $p->{'company_city'} = $comp ? ($comp->city ?: 'India') : 'India';
-             $p->{'company_state'} = $comp ? (string)($comp->state ?: '') : '';
+             $p->{'company_city'} = $comp ? ($this->cleanLocationValue($comp->city) ?: 'India') : 'India';
+             $p->{'company_state'} = $comp ? $this->cleanLocationValue($comp->state) : '';
              unset($p->user_id);
              return $p;
          };
@@ -200,8 +200,8 @@ class AppController extends Controller
                      'id' => $comp->id,
                      'name' => $comp->name,
                      'photo' => Helper::imageUrl($comp->photo),
-                     'city' => $comp->city ?: 'India',
-                     'state' => $comp->state ?: '',
+                     'city' => $this->cleanLocationValue($comp->city) ?: 'India',
+                     'state' => $this->cleanLocationValue($comp->state),
                      'minordervalue' => $comp->minordervalue ? (float)$comp->minordervalue : 0.0,
                  ];
              }
@@ -320,8 +320,8 @@ class AppController extends Controller
                      'id' => $comp->id,
                      'name' => $comp->name,
                      'photo' => Helper::imageUrl($comp->photo),
-                     'city' => $comp->city ?: 'India',
-                     'state' => $comp->state ?: '',
+                     'city' => $this->cleanLocationValue($comp->city) ?: 'India',
+                     'state' => $this->cleanLocationValue($comp->state),
                      'minordervalue' => $comp->minordervalue ? (float)$comp->minordervalue : 0.0,
                  ];
              }
@@ -376,6 +376,14 @@ class AppController extends Controller
             "more_products" => $moreProducts,
         ];
         return response()->json(["status"=>true,"code"=>100,"msg"=>"Successfully Show","data"=>$rmn]);
+     }
+
+     private function cleanLocationValue($value): string {
+        $trimmed = trim((string)($value ?? ''));
+        if ($trimmed === '' || in_array(strtoupper($trimmed), ['NA', 'N/A', 'NULL', 'NONE', '-'], true)) {
+            return '';
+        }
+        return $trimmed;
      }
 
      private function resolveCompaniesByUserId(array $userIds): array {
@@ -456,8 +464,8 @@ class AppController extends Controller
                 'brand_name' => Helper::getbrandname($p->brand_id),
                 'company_id' => $comp ? (int)$comp->id : 0,
                 'company_name' => $comp ? (string)$comp->name : '',
-                'company_city' => $comp ? ($comp->city ?: 'India') : 'India',
-                'company_state' => $comp ? (string)($comp->state ?: '') : '',
+                'company_city' => $comp ? ($this->cleanLocationValue($comp->city) ?: 'India') : 'India',
+                'company_state' => $comp ? $this->cleanLocationValue($comp->state) : '',
                 'company_photo' => $comp && $comp->photo ? Helper::imageUrl($comp->photo) : asset('img/Apni-Factory-3.png'),
                 'price' => $price,
                 'oldprice' => $oldPrice,
