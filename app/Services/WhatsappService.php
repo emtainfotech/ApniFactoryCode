@@ -37,4 +37,29 @@ class WhatsappService
     {
         return static::orderinvoiceuploadmsgtoseller($mobile, $sellerName, $orderNo, $invoiceNo);
     }
+
+    public function sendTemplate(
+        string $mobile,
+        string $actionon,
+        array $bodyParams = [],
+        array $headerParams = [],
+        array $buttonParams = [],
+        ?string $explicitTemplate = null,
+        ?string $explicitLanguage = null
+    ): array {
+        return static::sendTemplateByAction(
+            $mobile,
+            $actionon,
+            $bodyParams,
+            $headerParams,
+            $buttonParams,
+            $explicitTemplate,
+            $explicitLanguage
+        );
+    }
+
+    public function getDefaultTemplates(): array
+    {
+        return static::getDefaultTemplateCatalog();
+    }
 }

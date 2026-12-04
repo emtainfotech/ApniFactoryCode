@@ -81,4 +81,23 @@ class WhatsAppGstPayuOtpUnitTest extends TestCase
         $this->assertTrue($panResp['status']);
         $this->assertEquals('PAN', $panResp['data']['taxpayer_type']);
     }
+
+    public function test_whatsapp_dynamic_template_catalog_and_send_validation(): void
+    {
+        $catalog = WhatsappTraits::getDefaultTemplateCatalog();
+        $this->assertArrayHasKey('otp_whatsapp', $catalog);
+        $this->assertArrayHasKey('order_placed', $catalog);
+        $this->assertArrayHasKey('order_status', $catalog);
+        $this->assertArrayHasKey('order_received', $catalog);
+
+        $resolved = WhatsappTraits::resolveDynamicTemplate('order_status', 'order_status', 'en');
+        $this->assertEquals('order_status', $resolved['actionon']);
+        $this->assertNotEmpty($resolved['template']);
+
+        // Missing credentials / disabled returns structured failure cleanly without throwing
+        Config::set('services.whatsapp.access_token', '');
+        $res = WhatsappTraits::sendTemplateByAction('9876543210', 'order_status', ['ORD-1', 'Placed', 'Today', 'Note']);
+        $this->assertFalse($res['sent']);
+        $this->assertArrayHasKey('error', $res);
+    }
 }

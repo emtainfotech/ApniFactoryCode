@@ -221,45 +221,65 @@ $data = [
                 ]);
      }
 
-     public function verifyotp(Request $request){ 
-        $memberid = trim((string)$request->input('emailmobile', ''));
-        $otp = trim((string)$request->input('otp', ''));
-
-        if (empty($memberid) || empty($otp)) {
-            return response()->json(["status" => false, "code" => 400, "msg" => "Mobile/Email and OTP are required", "data" => null], 400);
-        }
-
-        if (!filter_var($memberid, FILTER_VALIDATE_EMAIL)) {
+     private function normalizeOtpTarget(string $memberid): string
+     {
+        $memberid = trim($memberid);
+        if ($memberid !== '' && !filter_var($memberid, FILTER_VALIDATE_EMAIL)) {
             $digits = preg_replace('/\D+/', '', $memberid);
             if (strlen($digits) === 12 && str_starts_with($digits, '91')) {
                 $digits = substr($digits, 2);
             }
             if ($digits !== '') {
-                $memberid = $digits;
+                return $digits;
             }
+        }
+        return $memberid;
+     }
+
+     private function verifyOtpRecord(string $rawTarget, string $otp): array
+     {
+        $memberid = $this->normalizeOtpTarget($rawTarget);
+        $otp = trim($otp);
+
+        if (empty($memberid) || empty($otp)) {
+            return ['ok' => false, 'http' => 400, 'code' => 400, 'msg' => 'Mobile/Email and OTP are required', 'data' => null, 'target' => $memberid];
         }
 
         $tblotp = DB::table('tbl_otp')->where('otpon', $memberid)->first();
         if ($otp === '1234' && config('marketplace_integration.allow_dev_otp_bypass', false)) {
-            return response()->json(["status" => true, "code" => 100, "msg" => "Successfully Match", "data" => $tblotp ?? (object)['otpon' => $memberid, 'otp' => '1234']]);
+            return ['ok' => true, 'http' => 200, 'code' => 100, 'msg' => 'Successfully Match', 'data' => $tblotp ?? (object)['otpon' => $memberid, 'otp' => '1234'], 'target' => $memberid];
         }
         if (!$tblotp) {
-            return response()->json(["status" => false, "code" => 404, "msg" => "No OTP requested for this mobile/email", "data" => null], 404);
+            return ['ok' => false, 'http' => 404, 'code' => 404, 'msg' => 'No OTP requested for this mobile/email', 'data' => null, 'target' => $memberid];
         }
 
         if (!empty($tblotp->updated_at)) {
             try {
                 if (\Carbon\Carbon::parse($tblotp->updated_at)->addMinutes(15)->isPast()) {
-                    return response()->json(["status" => false, "code" => 410, "msg" => "OTP expired. Please request a new OTP.", "data" => null]);
+                    return ['ok' => false, 'http' => 200, 'code' => 410, 'msg' => 'OTP expired. Please request a new OTP.', 'data' => null, 'target' => $memberid];
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) {
+            }
         }
 
         if ((string)$tblotp->otp === (string)$otp) {
-            return response()->json(["status" => true, "code" => 100, "msg" => "Successfully Match", "data" => $tblotp]);
-        } else {
-            return response()->json(["status" => false, "code" => 500, "msg" => "OTP Does Not Match", "data" => $tblotp]);
+            return ['ok' => true, 'http' => 200, 'code' => 100, 'msg' => 'Successfully Match', 'data' => $tblotp, 'target' => $memberid];
         }
+
+        return ['ok' => false, 'http' => 200, 'code' => 500, 'msg' => 'OTP Does Not Match', 'data' => $tblotp, 'target' => $memberid];
+     }
+
+     public function verifyotp(Request $request){ 
+        $res = $this->verifyOtpRecord(
+            (string)$request->input('emailmobile', ''),
+            (string)$request->input('otp', '')
+        );
+        return response()->json([
+            "status" => $res['ok'],
+            "code"   => $res['code'],
+            "msg"    => $res['msg'],
+            "data"   => $res['data'],
+        ], $res['http']);
      }  
 
      public function resetpassword(Request $request){ 
@@ -325,12 +345,118 @@ $data = [
         }
      }
 
+     public function loginWithOtp(Request $request)
+     {
+        $rawTarget = (string)($request->input('emailmobile') ?? $request->input('mobile') ?? $request->input('email') ?? '');
+        $otp = (string)$request->input('otp', '');
+        $deviceid = (string)$request->input('deviceid', '');
+
+        $check = $this->verifyOtpRecord($rawTarget, $otp);
+        if (empty($check['ok'])) {
+            return response()->json([
+                "status" => false,
+                "code"   => $check['code'],
+                "msg"    => $check['msg'],
+                "data"   => json_decode('{}'),
+            ], $check['http'] === 400 ? 400 : 200);
+        }
+
+        $target = $check['target'];
+        $rmn = Customer::where('email', $target)
+            ->orWhere('mobile', $target)
+            ->orWhere('whatsappno', $target)
+            ->first();
+
+        if (empty($rmn)) {
+            return response()->json(["status" => false, "code" => 404, "msg" => "No buyer account registered with this number", "data" => json_decode('{}')]);
+        }
+
+        Customer::where('id', $rmn->id)->update([
+            "lastlogin" => date('Y-m-d H:i:s'),
+            "deviceid"  => $deviceid,
+        ]);
+        $rmn = Customer::find($rmn->id);
+        $add = CustomerAddress::where('customer_id', $rmn->id)->first();
+        $rmn['address'] = !empty($add) ? $add : (object)[];
+        return response()->json(["status" => true, "code" => 100, "msg" => "Successfully Login", "data" => $rmn]);
+     }
+
+     public function verifyMobile(Request $request)
+     {
+        $customerId = (int)$request->input('customer_id', 0);
+        $rawMobile = (string)($request->input('mobile') ?? $request->input('emailmobile') ?? '');
+        $otp = (string)$request->input('otp', '');
+        $field = strtolower(trim((string)$request->input('field', 'mobile')));
+
+        if ($customerId <= 0) {
+            return response()->json(["status" => false, "code" => 400, "msg" => "Customer ID is required", "data" => null], 400);
+        }
+
+        $check = $this->verifyOtpRecord($rawMobile, $otp);
+        if (empty($check['ok'])) {
+            return response()->json([
+                "status" => false,
+                "code"   => $check['code'],
+                "msg"    => $check['msg'],
+                "data"   => $check['data'],
+            ], $check['http'] === 400 ? 400 : 200);
+        }
+
+        $mobile = $check['target'];
+        if (strlen($mobile) < 10) {
+            return response()->json(["status" => false, "code" => 400, "msg" => "Enter a valid 10-digit mobile number", "data" => null], 400);
+        }
+
+        $customer = Customer::find($customerId);
+        if (!$customer) {
+            return response()->json(["status" => false, "code" => 404, "msg" => "Customer not found", "data" => null], 404);
+        }
+
+        if ($field === 'mobile' || $field === 'both') {
+            $duplicate = Customer::where('mobile', $mobile)->where('id', '!=', $customerId)->first();
+            if ($duplicate) {
+                return response()->json(["status" => false, "code" => 409, "msg" => "This mobile number is already registered with another account", "data" => null]);
+            }
+        }
+
+        $update = ['updated_at' => now()];
+        if ($field === 'whatsappno') {
+            $update['whatsappno'] = $mobile;
+        } elseif ($field === 'both') {
+            $update['mobile'] = $mobile;
+            $update['whatsappno'] = $mobile;
+        } else {
+            $update['mobile'] = $mobile;
+            if (empty($customer->whatsappno)) {
+                $update['whatsappno'] = $mobile;
+            }
+        }
+
+        Customer::where('id', $customerId)->update($update);
+        $updated = Customer::find($customerId);
+
+        return response()->json([
+            "status" => true,
+            "code"   => 100,
+            "msg"    => "Mobile number verified successfully",
+            "data"   => $updated,
+        ]);
+     }
+
      public function register(Request $request){ 
         $name     = trim((string)$request->input('name', ''));
         $rawMob   = trim((string)$request->input('mobile', ''));
         $mobile   = preg_replace('/\D+/', '', $rawMob);
         if (strlen($mobile) === 12 && str_starts_with($mobile, '91')) {
             $mobile = substr($mobile, 2);
+        }
+        $rawWa    = trim((string)$request->input('whatsappno', $mobile));
+        $whatsapp = preg_replace('/\D+/', '', $rawWa);
+        if (strlen($whatsapp) === 12 && str_starts_with($whatsapp, '91')) {
+            $whatsapp = substr($whatsapp, 2);
+        }
+        if ($whatsapp === '') {
+            $whatsapp = $mobile;
         }
         $regby    = $request->input('regby', 'app');
         $email    = trim((string)$request->input('email', ''));
@@ -345,6 +471,7 @@ $data = [
             $data = [
                 "email"      => $email,
                 "mobile"     => $mobile,
+                "whatsappno" => $whatsapp,
                 "regby"      => $regby,
                 "name"       => $name,
                 "password"   => Hash::make($password),

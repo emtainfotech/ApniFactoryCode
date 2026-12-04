@@ -15,6 +15,7 @@ use App\Http\Controllers\ProductReviewsController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\SizeController;
 use App\Http\Controllers\PaintPricingController;
+use App\Http\Controllers\WhatsappmsgController;
 
 /*
 |--------------------------------------------------------------------------
@@ -51,7 +52,11 @@ Route::get('seller/paint-pricing/audit/{id}', [PaintPricingController::class, 'a
 });
  Route::post('sendotp', [CustomerController::class, "sendotp"]);
  Route::post('verifyotp', [CustomerController::class, "verifyotp"]);
+ Route::post('login-with-otp', [CustomerController::class, "loginWithOtp"]);
+ Route::post('verify-mobile', [CustomerController::class, "verifyMobile"]);
  Route::post('resetpassword', [CustomerController::class, "resetpassword"]);
+ Route::get('whatsapp/templates', [WhatsappmsgController::class, "index"]);
+ Route::post('whatsapp/send-template', [WhatsappmsgController::class, "sendTemplate"]);
  Route::get('statecitypincode', [AppController::class, "statecitypincode"]);
  /////homescreen
  Route::get('homescreen', [AppController::class, "homescreen"]);

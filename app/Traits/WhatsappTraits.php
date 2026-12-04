@@ -146,6 +146,189 @@ trait WhatsappTraits
         return static::dispatchWhatsappGraphRequest($payload, $actionTag);
     }
 
+    /**
+     * Catalog of built-in WhatsApp template actions used across the app, seller panel & admin panel.
+     */
+    public static function getDefaultTemplateCatalog(): array
+    {
+        $cfg = static::resolveWhatsappConfig();
+        return [
+            'otp_whatsapp' => [
+                'actionon'   => 'otp_whatsapp',
+                'template'   => $cfg['otp_template'],
+                'language'   => $cfg['otp_language'],
+                'variables'  => 'otp',
+                'label'      => 'Mobile / Login / Profile OTP Verification',
+            ],
+            'order_placed' => [
+                'actionon'   => 'order_placed',
+                'template'   => $cfg['order_status_template'],
+                'language'   => $cfg['order_status_language'],
+                'variables'  => 'orderno,status,date,note',
+                'label'      => 'Order Confirmation to Buyer',
+            ],
+            'order_status' => [
+                'actionon'   => 'order_status',
+                'template'   => $cfg['order_status_template'],
+                'language'   => $cfg['order_status_language'],
+                'variables'  => 'orderno,status,date,note',
+                'label'      => 'Order Status Update to Buyer',
+            ],
+            'order_received' => [
+                'actionon'   => 'order_received',
+                'template'   => $cfg['order_received_template'],
+                'language'   => $cfg['order_received_language'],
+                'variables'  => 'name,orderno',
+                'label'      => 'New Order Alert to Seller',
+            ],
+            'invoice_uploaded_seller' => [
+                'actionon'   => 'invoice_uploaded_seller',
+                'template'   => $cfg['invoice_template'],
+                'language'   => $cfg['invoice_language'],
+                'variables'  => 'sellername,invoice_no,order_no',
+                'label'      => 'Invoice Uploaded Alert to Seller',
+            ],
+            'welcome_registration' => [
+                'actionon'   => 'welcome_registration',
+                'template'   => $cfg['welcome_template'] ?: 'welcome_apnifactory',
+                'language'   => $cfg['welcome_language'],
+                'variables'  => 'name',
+                'label'      => 'Welcome Message on Registration',
+            ],
+        ];
+    }
+
+    /**
+     * Resolve template name & metadata dynamically from `whatsappmsgs` table first, falling back to config/.env.
+     */
+    public static function resolveDynamicTemplate(
+        string $actionon,
+        string $fallbackTemplate = '',
+        string $fallbackLanguage = 'en'
+    ): array {
+        $template = $fallbackTemplate;
+        $language = $fallbackLanguage ?: 'en';
+        $variables = [];
+        $templateId = '';
+
+        try {
+            $row = DB::table('whatsappmsgs')->where('actionon', $actionon)->first();
+            if ($row) {
+                if (!empty($row->template)) {
+                    $template = trim((string)$row->template);
+                }
+                if (!empty($row->templateid)) {
+                    $tid = trim((string)$row->templateid);
+                    $templateId = $tid;
+                    // Support storing a Meta language code (e.g. "en", "en_US", "hi") in templateid if needed
+                    if (preg_match('/^[a-z]{2}(_[A-Z]{2})?$/', $tid)) {
+                        $language = $tid;
+                    }
+                }
+                if (!empty($row->variables)) {
+                    $rawVars = trim((string)$row->variables);
+                    $decoded = json_decode($rawVars, true);
+                    if (is_array($decoded)) {
+                        if (!empty($decoded['language'])) {
+                            $language = trim((string)$decoded['language']);
+                        }
+                        $varsList = $decoded['params'] ?? $decoded['variables'] ?? $decoded;
+                        if (is_array($varsList)) {
+                            $variables = array_values(array_filter(array_map('strval', $varsList), fn($v) => $v !== $language));
+                        }
+                    } else {
+                        $variables = array_values(array_filter(array_map('trim', explode(',', $rawVars))));
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            // DB may not be available in unit tests or offline CLI contexts; fall back cleanly.
+        }
+
+        return [
+            'actionon'    => $actionon,
+            'template'    => $template,
+            'templateid'  => $templateId,
+            'language'    => $language,
+            'variables'   => $variables,
+        ];
+    }
+
+    /**
+     * Send any Meta WhatsApp template resolved via `actionon` (DB -> .env fallback) or explicit template name.
+     */
+    public static function sendTemplateByAction(
+        string $mobile,
+        string $actionon,
+        array $bodyParams = [],
+        array $headerParams = [],
+        array $buttonParams = [],
+        ?string $explicitTemplate = null,
+        ?string $explicitLanguage = null
+    ): array {
+        $catalog = static::getDefaultTemplateCatalog();
+        $default = $catalog[$actionon] ?? ['template' => $actionon, 'language' => 'en'];
+        $resolved = static::resolveDynamicTemplate(
+            $actionon,
+            $explicitTemplate ?: (string)($default['template'] ?? $actionon),
+            $explicitLanguage ?: (string)($default['language'] ?? 'en')
+        );
+
+        $templateName = $explicitTemplate ?: $resolved['template'];
+        $languageCode = $explicitLanguage ?: $resolved['language'];
+
+        $components = [];
+        $formatParams = static function (array $items, array $varNames = []): array {
+            $out = [];
+            $i = 0;
+            foreach ($items as $key => $value) {
+                if (is_array($value) && isset($value['type'])) {
+                    $out[] = $value;
+                    $i++;
+                    continue;
+                }
+                $param = ['type' => 'text', 'text' => (string)$value];
+                if (is_string($key) && $key !== '' && !is_numeric($key)) {
+                    $param['parameter_name'] = $key;
+                } elseif (!empty($varNames[$i])) {
+                    $param['parameter_name'] = $varNames[$i];
+                }
+                $out[] = $param;
+                $i++;
+            }
+            return $out;
+        };
+
+        if (!empty($headerParams)) {
+            $components[] = [
+                'type'       => 'header',
+                'parameters' => $formatParams($headerParams),
+            ];
+        }
+        if (!empty($bodyParams)) {
+            $components[] = [
+                'type'       => 'body',
+                'parameters' => $formatParams($bodyParams, $resolved['variables']),
+            ];
+        }
+        if (!empty($buttonParams)) {
+            $components[] = [
+                'type'       => 'button',
+                'sub_type'   => 'url',
+                'index'      => '0',
+                'parameters' => $formatParams($buttonParams),
+            ];
+        }
+
+        return static::sendWhatsappTemplate(
+            $mobile,
+            $templateName,
+            $languageCode,
+            $components,
+            $actionon ?: 'whatsapp_template'
+        );
+    }
+
     public function sendwhatsappmsg($mobile, $actionon, $extra)
     {
         $phone = static::formatWhatsappPhone($mobile);
@@ -589,6 +772,7 @@ $data = [
     public function sendotponwhatsapp($mobile, $otp): array
     {
         $cfg = static::resolveWhatsappConfig();
+        $resolved = static::resolveDynamicTemplate('otp_whatsapp', $cfg['otp_template'], $cfg['otp_language']);
         $otpStr = (string)$otp;
         $components = [
             [
@@ -611,8 +795,8 @@ $data = [
 
         return static::sendWhatsappTemplate(
             (string)$mobile,
-            $cfg['otp_template'],
-            $cfg['otp_language'],
+            $resolved['template'],
+            $resolved['language'],
             $components,
             'otp_whatsapp'
         );
@@ -621,14 +805,15 @@ $data = [
     public static function sendWelcomeRegistrationWhatsapp(string $mobile, string $name): bool
     {
         $cfg = static::resolveWhatsappConfig();
-        if (empty($cfg['welcome_template'])) {
+        $resolved = static::resolveDynamicTemplate('welcome_registration', $cfg['welcome_template'], $cfg['welcome_language']);
+        if (empty($resolved['template'])) {
             return false;
         }
 
         $res = static::sendWhatsappTemplate(
             $mobile,
-            $cfg['welcome_template'],
-            $cfg['welcome_language'],
+            $resolved['template'],
+            $resolved['language'],
             [
                 [
                     'type'       => 'body',
@@ -645,14 +830,15 @@ $data = [
     public static function sendtobuyerthatorderstatuschangedororderplaced($phone, $status, $orderNo, $note): bool
     {
         $cfg = static::resolveWhatsappConfig();
+        $resolved = static::resolveDynamicTemplate('order_status', $cfg['order_status_template'], $cfg['order_status_language']);
         $currentDate = date('M j, Y');
         $status = !empty($status) ? $status : 'Processing';
         $note = !empty($note) ? $note : 'Thank you for shopping with us.';
 
         $res = static::sendWhatsappTemplate(
             (string)$phone,
-            $cfg['order_status_template'],
-            $cfg['order_status_language'],
+            $resolved['template'],
+            $resolved['language'],
             [
                 [
                     'type'       => 'header',
@@ -678,10 +864,11 @@ $data = [
     public static function sendtosellerthatorderreceived($phone, $orderNo, $sellername): bool
     {
         $cfg = static::resolveWhatsappConfig();
+        $resolved = static::resolveDynamicTemplate('order_received', $cfg['order_received_template'], $cfg['order_received_language']);
         $res = static::sendWhatsappTemplate(
             (string)$phone,
-            $cfg['order_received_template'],
-            $cfg['order_received_language'],
+            $resolved['template'],
+            $resolved['language'],
             [
                 [
                     'type'       => 'header',
@@ -705,10 +892,11 @@ $data = [
     public static function orderinvoiceuploadmsgtoseller($phone, $sellername, $order_no, $invoice_no): bool
     {
         $cfg = static::resolveWhatsappConfig();
+        $resolved = static::resolveDynamicTemplate('invoice_uploaded_seller', $cfg['invoice_template'], $cfg['invoice_language']);
         $res = static::sendWhatsappTemplate(
             (string)$phone,
-            $cfg['invoice_template'],
-            $cfg['invoice_language'],
+            $resolved['template'],
+            $resolved['language'],
             [
                 [
                     'type'       => 'body',

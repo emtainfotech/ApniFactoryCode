@@ -8,4 +8,13 @@ use Illuminate\Database\Eloquent\Model;
 class Whatsappmsg extends Model
 {
     use HasFactory;
+
+    protected $table = 'whatsappmsgs';
+
+    protected $fillable = [
+        'template',
+        'templateid',
+        'actionon',
+        'variables',
+    ];
 }
