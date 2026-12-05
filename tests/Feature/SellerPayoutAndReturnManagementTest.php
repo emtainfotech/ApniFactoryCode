@@ -412,7 +412,12 @@ class SellerPayoutAndReturnManagementTest extends TestCase
             'created_at'  => null,
         ]);
 
-        $this->actingAs($this->admin)->get('/admin')->assertStatus(200);
+        $this->actingAs($this->admin)->get('/admin')
+            ->assertStatus(200)
+            ->assertSee('Apni Factory Operations Overview')
+            ->assertSee('/admin/seller-settlements')
+            ->assertSee('/admin/return-requests')
+            ->assertSee('/admin/orders');
         $this->actingAs($this->admin)->get('/admin/seller-settlements')
             ->assertStatus(200)
             ->assertSee($this->order->orderno);

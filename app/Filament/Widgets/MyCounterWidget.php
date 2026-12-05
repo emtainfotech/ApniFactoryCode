@@ -2,58 +2,55 @@
 
 namespace App\Filament\Widgets;
 
-use Filament\Widgets\StatsOverviewWidget as BaseWidget;
-use Filament\Widgets\StatsOverviewWidget\Card;
-use App\Models\Customer;
-use App\Models\User;
+use App\Filament\Pages\IntegrationSettings;
+use App\Filament\Pages\ProductReviewBucket;
+use App\Filament\Resources\CompanyResource;
+use App\Filament\Resources\CustomerResource;
+use App\Filament\Resources\OrderResource;
+use App\Filament\Resources\ProductReviewResource;
+use App\Filament\Resources\ReturnRequestResource;
+use App\Filament\Resources\SellerSettlementResource;
+use App\Filament\Resources\TicketResource;
+use App\Filament\Resources\TransectionResource;
+use App\Filament\Resources\UnpaidOrderCustomerResource;
+use App\Filament\Resources\UserResource;
+use App\Filament\Resources\WalletResource;
 use App\Models\Company;
-use App\Models\Category;
-use App\Models\Brand; 
-use App\Models\Order; 
-use App\Models\Ticket; 
-use App\Models\Product;
-use DB;
-class MyCounterWidget extends BaseWidget
+use App\Models\Customer;
+use App\Models\Order;
+use App\Models\ProductReviews;
+use App\Models\ReturnRequest;
+use App\Models\SellerSettlement;
+use App\Models\Ticket;
+use App\Models\User;
+use App\Services\SellerPayoutService;
+use Filament\Widgets\Widget;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+class MyCounterWidget extends Widget
 {
-    //  protected static string $view = 'filament.widgets.admin-dashboard';
+    protected static ?int $sort = 1;
+    protected int | string | array $columnSpan = 'full';
+    protected static string $view = 'filament.widgets.admin-dashboard';
 
-    // // Sets widget width to take up the full screen width
-    // protected int | string | array $columnSpan = 'full';
-    //  protected function getViewData(): array
-    // {
-    //     return [
-    //         // Section 1: Sales & Orders
-    //         'sales_volume'   => 34,
-    //         'active_orders'  => 45,
-    //         'pending_orders' => 7,
-    //         'returns'        => 9,
-
-    //         // Section 2: Sellers & Catalog
-    //         'total_sellers'  => 56,
-    //         'total_brands'   => Brand::count(),
-    //         'total_category' => Category::count(),
-    //     ];
-    // }
-    protected function getCards(): array
+    protected function getViewData(): array
     {
-        $pendingord = DB::table('order_status as os1')
-                ->select('os1.order_no', 'os1.status')
-                ->join(DB::raw('(SELECT order_no, MAX(created_at) AS last_status_time 
-                                 FROM order_status 
-                                 GROUP BY order_no) as os2'), function($join) {
-                    $join->on('os1.order_no', '=', 'os2.order_no')
-                    ->where('os1.status', '=', 'pending')
-                         ->on('os1.created_at', '=', 'os2.last_status_time');
-                });
-         $processingord = DB::table('order_status as os1')
-                ->select('os1.order_no', 'os1.status')
-                ->join(DB::raw('(SELECT order_no, MAX(created_at) AS last_status_time 
-                                 FROM order_status 
-                                 GROUP BY order_no) as os2'), function($join) {
-                    $join->on('os1.order_no', '=', 'os2.order_no')
-                    ->where('os1.status', '=', 'Order Processed')
-                         ->on('os1.created_at', '=', 'os2.last_status_time');
-                });
+        $pendingOrdersCount = DB::table('order_status as os1')
+            ->join(DB::raw('(SELECT order_no, MAX(id) AS max_id FROM order_status GROUP BY order_no) as os2'), 'os1.id', '=', 'os2.max_id')
+            ->where('os1.status', 'pending')
+            ->count();
+
+        $processingOrdersCount = DB::table('order_status as os1')
+            ->join(DB::raw('(SELECT order_no, MAX(id) AS max_id FROM order_status GROUP BY order_no) as os2'), 'os1.id', '=', 'os2.max_id')
+            ->where('os1.status', 'Order Processed')
+            ->count();
+
+        $paidOrderCount = Order::paidOrders()->count();
+        $paidRevenue = (float) Order::paidOrders()->sum('grandtotal');
+        $unpaidAttemptQuery = Order::unpaidAttempts();
+        $unpaidAttemptCount = (clone $unpaidAttemptQuery)->count();
+        $unpaidAttemptAmount = (float) (clone $unpaidAttemptQuery)->sum('grandtotal');
 
         $totalCreditNotes = DB::table('wallet')->where('credit', '>', 0)->count();
         $totalCreditAmount = (float) DB::table('wallet')->where('credit', '>', 0)->sum('credit');
@@ -67,43 +64,122 @@ class MyCounterWidget extends BaseWidget
             ->where('ot.status', '1')
             ->whereNotExists(function ($query) {
                 $query->select(DB::raw(1))
-                      ->from('wallet')
-                      ->whereColumn('wallet.orderno', 'os.order_no');
+                    ->from('wallet')
+                    ->whereColumn('wallet.orderno', 'os.order_no');
             })
             ->count();
 
-        $paidOrderCount = Order::paidOrders()->count();
-        $paidRevenue = (float) Order::paidOrders()->sum('grandtotal');
-        $unpaidAttemptQuery = Order::unpaidAttempts();
-        $unpaidAttemptCount = (clone $unpaidAttemptQuery)->count();
-        $unpaidAttemptAmount = (float) (clone $unpaidAttemptQuery)->sum('grandtotal');
+        $payoutReadyCount = 0;
+        $payoutPendingAmount = 0.0;
+        if (Schema::hasTable('seller_settlements')) {
+            $payoutSummary = app(SellerPayoutService::class)->getAdminSummary();
+            $payoutReadyCount = (int) ($payoutSummary['ready_for_payout_count'] ?? 0);
+            $payoutPendingAmount = (float) ($payoutSummary['total_payable'] ?? 0);
+        }
+
+        $openReturnsCount = 0;
+        $totalReturnsCount = 0;
+        if (Schema::hasTable('return_requests')) {
+            $totalReturnsCount = ReturnRequest::count();
+            $openReturnsCount = ReturnRequest::whereNotIn('status', ReturnRequest::TERMINAL_STATUSES)->count();
+        }
 
         return [
-                Card::make('Total App Customer', Customer::count())
-                ->color('primary'),
-                Card::make('Total Web Sellers', User::count()),
-                Card::make('Total Category', Category::count()),
-                Card::make('Active Company', Company::whereIn('status', ['1', 'Active', 'active'])->count()),
-                Card::make('Total Brand', Brand::count()),
-                Card::make('Active Ticket', Ticket::whereIn('status', ['1', 'Active', 'active', 'Pending', 'pending'])->count()),
-                Card::make('Total Product', Product::count()),
-                Card::make('Total Paid Orders', $paidOrderCount)
-                    ->color('success'),
-                Card::make('Processing Orders', $processingord->count()),
-                Card::make('Pending Orders', $pendingord->count()),
-                Card::make('Failed / Cancelled Payments', $unpaidAttemptCount)
-                    ->description('₹' . number_format($unpaidAttemptAmount, 2) . ' unpaid checkout(s)')
-                    ->descriptionIcon('heroicon-s-exclamation-circle')
-                    ->color($unpaidAttemptCount > 0 ? 'danger' : 'success'),
-                Card::make('Total Revenue', '₹' . number_format($paidRevenue, 2)),
-                Card::make('Generated Credit Notes', $totalCreditNotes)
-                    ->description('₹' . number_format($totalCreditAmount, 2) . ' Total Credited')
-                    ->descriptionIcon('heroicon-s-receipt-refund')
-                    ->color('success'),
-                Card::make('Pending Credit Notes', $pendingEligibleCreditOrders)
-                    ->description($pendingEligibleCreditOrders > 0 ? "{$pendingEligibleCreditOrders} orders awaiting generation" : 'All delivered orders settled')
-                    ->descriptionIcon('heroicon-s-clock')
-                    ->color($pendingEligibleCreditOrders > 0 ? 'warning' : 'success'),
+            'quickLinks' => [
+                ['label' => 'Seller Payouts (21-Day)', 'url' => SellerSettlementResource::getUrl('index'), 'badge' => $payoutReadyCount > 0 ? "{$payoutReadyCount} Ready" : null, 'tone' => 'emerald'],
+                ['label' => 'Return & Refund CRM', 'url' => ReturnRequestResource::getUrl('index'), 'badge' => $openReturnsCount > 0 ? "{$openReturnsCount} Open" : null, 'tone' => 'rose'],
+                ['label' => 'Orders & Tracking', 'url' => OrderResource::getUrl('index'), 'badge' => $pendingOrdersCount > 0 ? "{$pendingOrdersCount} Pending" : null, 'tone' => 'amber'],
+                ['label' => 'Product Review Bucket', 'url' => ProductReviewBucket::getUrl(), 'badge' => null, 'tone' => 'indigo'],
+                ['label' => 'Integrations & PayU', 'url' => IntegrationSettings::getUrl(), 'badge' => null, 'tone' => 'slate'],
+            ],
+            'salesCards' => [
+                [
+                    'title' => 'Total Revenue (Paid)',
+                    'value' => '₹' . number_format($paidRevenue, 2),
+                    'sub'   => "{$paidOrderCount} verified paid orders",
+                    'url'   => TransectionResource::getUrl('index'),
+                    'accent'=> 'border-emerald-500 text-emerald-600 bg-emerald-50',
+                ],
+                [
+                    'title' => 'Total Paid Orders',
+                    'value' => number_format($paidOrderCount),
+                    'sub'   => 'View all active orders',
+                    'url'   => OrderResource::getUrl('index'),
+                    'accent'=> 'border-blue-500 text-blue-600 bg-blue-50',
+                ],
+                [
+                    'title' => 'Pending Confirmation',
+                    'value' => number_format($pendingOrdersCount),
+                    'sub'   => "{$processingOrdersCount} currently processing",
+                    'url'   => OrderResource::getUrl('index'),
+                    'accent'=> 'border-amber-500 text-amber-600 bg-amber-50',
+                ],
+                [
+                    'title' => 'Seller Payouts (21-Day)',
+                    'value' => '₹' . number_format($payoutPendingAmount, 2),
+                    'sub'   => "{$payoutReadyCount} matured & ready for payout",
+                    'url'   => SellerSettlementResource::getUrl('index'),
+                    'accent'=> 'border-teal-500 text-teal-600 bg-teal-50',
+                ],
+                [
+                    'title' => 'Return & Refund RMA',
+                    'value' => number_format($openReturnsCount) . ' Open',
+                    'sub'   => "{$totalReturnsCount} total return requests",
+                    'url'   => ReturnRequestResource::getUrl('index'),
+                    'accent'=> 'border-rose-500 text-rose-600 bg-rose-50',
+                ],
+                [
+                    'title' => 'Failed / Cancelled Pay',
+                    'value' => number_format($unpaidAttemptCount),
+                    'sub'   => '₹' . number_format($unpaidAttemptAmount, 2) . ' unpaid checkouts',
+                    'url'   => UnpaidOrderCustomerResource::getUrl('index'),
+                    'accent'=> 'border-red-500 text-red-600 bg-red-50',
+                ],
+                [
+                    'title' => 'Generated Credit Notes',
+                    'value' => number_format($totalCreditNotes),
+                    'sub'   => '₹' . number_format($totalCreditAmount, 2) . ' credited',
+                    'url'   => WalletResource::getUrl('index'),
+                    'accent'=> 'border-indigo-500 text-indigo-600 bg-indigo-50',
+                ],
+                [
+                    'title' => 'Pending Credit Notes',
+                    'value' => number_format($pendingEligibleCreditOrders),
+                    'sub'   => $pendingEligibleCreditOrders > 0 ? 'Delivered awaiting notes' : 'All delivered settled',
+                    'url'   => WalletResource::getUrl('index'),
+                    'accent'=> 'border-purple-500 text-purple-600 bg-purple-50',
+                ],
+            ],
+            'operationsCards' => [
+                [
+                    'title' => 'Total App Customers',
+                    'value' => number_format(Customer::count()),
+                    'sub'   => 'Registered B2B buyers',
+                    'url'   => CustomerResource::getUrl('index'),
+                    'accent'=> 'border-sky-500 text-sky-600 bg-sky-50',
+                ],
+                [
+                    'title' => 'Total Web Users',
+                    'value' => number_format(User::count()),
+                    'sub'   => 'Admins, sellers & staff',
+                    'url'   => UserResource::getUrl('index'),
+                    'accent'=> 'border-violet-500 text-violet-600 bg-violet-50',
+                ],
+                [
+                    'title' => 'Active Companies',
+                    'value' => number_format(Company::whereIn('status', ['1', 'Active', 'active'])->count()),
+                    'sub'   => Company::count() . ' total factories/brands',
+                    'url'   => CompanyResource::getUrl('index'),
+                    'accent'=> 'border-emerald-500 text-emerald-600 bg-emerald-50',
+                ],
+                [
+                    'title' => 'Active Support Tickets',
+                    'value' => number_format(Ticket::whereIn('status', ['1', 'Active', 'active', 'Pending', 'pending'])->count()),
+                    'sub'   => ProductReviews::count() . ' product reviews',
+                    'url'   => TicketResource::getUrl('index'),
+                    'accent'=> 'border-orange-500 text-orange-600 bg-orange-50',
+                ],
+            ],
         ];
     }
 }
