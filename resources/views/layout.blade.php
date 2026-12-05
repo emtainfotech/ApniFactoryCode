@@ -88,10 +88,20 @@ $(document).ready(function() {
 
 
 	<script>
-
-		 bkLib.onDomLoaded(nicEditors.allTextAreas);
-		 
-
+		bkLib.onDomLoaded(function () {
+			if (typeof nicEditor === 'undefined') return;
+			document.querySelectorAll('textarea').forEach(function (el) {
+				if (el.closest('.modal') || el.classList.contains('no-nicedit')) {
+					return;
+				}
+				if (!el.id) {
+					el.id = 'nic_' + Math.random().toString(36).slice(2);
+				}
+				try {
+					new nicEditor({ fullPanel: false }).panelInstance(el.id);
+				} catch (e) {}
+			});
+		});
 	</script>
 
 	<!--app JS-->

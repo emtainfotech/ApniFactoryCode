@@ -285,8 +285,8 @@
                                                                 </div>
                                                             </div>
                                                             <div class="mb-2">
-                                                                <label class="form-label fw-bold">Notes</label>
-                                                                <textarea name="notes" class="form-control" rows="2">{{ $st->notes }}</textarea>
+                                                                <label class="form-label fw-bold">Notes (Appended to Audit Log)</label>
+                                                                <textarea name="notes" class="form-control no-nicedit" rows="3" placeholder="Optional remittance note or UTR remark..."></textarea>
                                                             </div>
                                                         </div>
                                                         <div class="modal-footer">

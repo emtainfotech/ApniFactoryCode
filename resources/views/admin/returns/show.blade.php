@@ -195,7 +195,7 @@
                             </div>
                             <div class="mb-2">
                                 <label class="form-label small fw-bold">Admin Remarks / Rejection Reason</label>
-                                <textarea name="remarks" class="form-control form-control-sm" rows="2" placeholder="Enter adjudication notes or rejection rationale..."></textarea>
+                                <textarea name="remarks" class="form-control form-control-sm no-nicedit" rows="2" placeholder="Enter adjudication notes or rejection rationale..."></textarea>
                             </div>
                             <button type="submit" class="btn btn-primary btn-sm w-100">Apply Admin Decision</button>
                         </form>

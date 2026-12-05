@@ -111,7 +111,7 @@
                                 </div>
                                 <div class="mb-2">
                                     <label class="form-label small fw-bold">Detailed Response Notes</label>
-                                    <textarea name="comments" class="form-control form-control-sm" rows="3" placeholder="Provide batch QC notes, packing details, or replacement schedule..."></textarea>
+                                    <textarea name="comments" class="form-control form-control-sm no-nicedit" rows="3" placeholder="Provide batch QC notes, packing details, or replacement schedule..."></textarea>
                                 </div>
                                 <div class="mb-3">
                                     <label class="form-label small fw-bold">Dispatch / Packing Evidence (Mandatory for Dispute)</label>
