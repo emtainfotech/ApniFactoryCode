@@ -3,11 +3,13 @@
 namespace Tests\Feature;
 
 use App\Filament\Resources\AdvertisementResource;
+use App\Filament\Resources\CustomNotificationResource;
 use App\Filament\Resources\SliderResource;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Company;
 use App\Models\MainCategory;
+use App\Models\Notification;
 use App\Models\Product;
 use App\Models\Slider;
 use App\Models\User;
@@ -176,5 +178,33 @@ class UnifiedBannerSliderTest extends TestCase
             ->assertJsonPath('data.mid_banners.0.cta_text', 'Buy Now')
             ->assertJsonCount(2, 'data.slider')
             ->assertJsonCount(1, 'data.advertisement');
+    }
+
+    public function test_notifications_table_supports_push_image_screen_and_deeplink_columns(): void
+    {
+        foreach (['image', 'deep_link', 'screen', 'screenid', 'body', 'customertype'] as $column) {
+            $this->assertTrue(Schema::hasColumn('notifications', $column), "Missing notifications.{$column}");
+        }
+
+        $this->actingAs($this->admin, 'web');
+        $this->get(CustomNotificationResource::getUrl('create'))->assertStatus(200);
+
+        $notification = Notification::create([
+            'title' => 'Apni Factory Test Slider Alert',
+            'msg' => 'Flash sale banner is now live!',
+            'image' => 'notifications/test-banner.png',
+            'type' => 'broadcast',
+            'screen' => 'none',
+            'screenid' => null,
+            'deep_link' => '',
+            'msgread' => 0,
+        ]);
+
+        $this->assertDatabaseHas('notifications', [
+            'id' => $notification->id,
+            'title' => 'Apni Factory Test Slider Alert',
+            'image' => 'notifications/test-banner.png',
+            'screen' => 'none',
+        ]);
     }
 }

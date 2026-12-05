@@ -60,7 +60,7 @@ HTML)
 
         // Self-healing schema check: runs once per deployment (cached via sentinel file) to avoid per-request metadata queries
         try {
-            $schemaFlag = storage_path('framework/schema_bootstrapped_20261205_v3.flag');
+            $schemaFlag = storage_path('framework/schema_bootstrapped_20261205_v4.flag');
             $shouldRunSchemaCheck = app()->runningUnitTests() || !file_exists($schemaFlag);
 
             if ($shouldRunSchemaCheck) {
@@ -96,15 +96,15 @@ HTML)
                 // Self-healing schema check: ensures required notification columns exist
                 if (\Illuminate\Support\Facades\Schema::hasTable('notifications')) {
                     if (!\Illuminate\Support\Facades\Schema::hasColumn('notifications', 'body') ||
-                        !\Illuminate\Support\Facades\Schema::hasColumn('notifications', 'customertype')) {
-                        \Illuminate\Support\Facades\Schema::table('notifications', function (\Illuminate\Database\Schema\Blueprint $table) {
-                            if (!\Illuminate\Support\Facades\Schema::hasColumn('notifications', 'body')) {
-                                $table->text('body')->nullable()->after('msg');
-                            }
-                            if (!\Illuminate\Support\Facades\Schema::hasColumn('notifications', 'customertype')) {
-                                $table->string('customertype')->nullable()->after('type');
-                            }
-                        });
+                        !\Illuminate\Support\Facades\Schema::hasColumn('notifications', 'customertype') ||
+                        !\Illuminate\Support\Facades\Schema::hasColumn('notifications', 'image') ||
+                        !\Illuminate\Support\Facades\Schema::hasColumn('notifications', 'deep_link') ||
+                        !\Illuminate\Support\Facades\Schema::hasColumn('notifications', 'screen') ||
+                        !\Illuminate\Support\Facades\Schema::hasColumn('notifications', 'screenid')) {
+                        $mNotif = include base_path('database/migrations/2026_12_05_210001_add_push_fields_to_notifications_table.php');
+                        if (is_object($mNotif) && method_exists($mNotif, 'up')) {
+                            $mNotif->up();
+                        }
                     }
                 }
 
@@ -134,7 +134,10 @@ HTML)
                 if (!app()->runningUnitTests() &&
                     \Illuminate\Support\Facades\Schema::hasTable('sliders') &&
                     \Illuminate\Support\Facades\Schema::hasColumn('sliders', 'placement') &&
-                    \Illuminate\Support\Facades\Schema::hasColumn('sliders', 'cta_link')) {
+                    \Illuminate\Support\Facades\Schema::hasColumn('sliders', 'cta_link') &&
+                    \Illuminate\Support\Facades\Schema::hasTable('notifications') &&
+                    \Illuminate\Support\Facades\Schema::hasColumn('notifications', 'image') &&
+                    \Illuminate\Support\Facades\Schema::hasColumn('notifications', 'screen')) {
                     @file_put_contents($schemaFlag, date('c'));
                 }
             }
