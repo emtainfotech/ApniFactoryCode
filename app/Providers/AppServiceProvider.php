@@ -118,6 +118,14 @@ HTML)
                     $m2->up();
                 }
             }
+            if (\Illuminate\Support\Facades\Schema::hasTable('sliders') &&
+                (!\Illuminate\Support\Facades\Schema::hasColumn('sliders', 'placement') ||
+                 !\Illuminate\Support\Facades\Schema::hasColumn('sliders', 'cta_link'))) {
+                $m3 = include base_path('database/migrations/2026_12_05_200001_add_unified_banner_fields_to_sliders_table.php');
+                if (is_object($m3) && method_exists($m3, 'up')) {
+                    $m3->up();
+                }
+            }
         } catch (\Throwable $e) {
             // Silently suppress if DB is unreachable during early artisan or composer lifecycle
         }

@@ -84,22 +84,60 @@ class AppController extends Controller
      public function homescreen(Request $request){ 
          $rmn['company'] = array();
          $maincategory = MainCategory::whereIn("status", ["Active", "active", "1"])->orderby("sequence","asc")->get();
-         $slider1 = Slider::whereIn("status", ["Active", "active", "1"])
-             ->where(function($q) { $q->whereNull("enddate")->orWhere("enddate", ">=", date("Y-m-d")); })
-             ->where("screen","homescreen")->orderby("id","desc")->pluck('image');
+         $bannerQuery = Slider::activeWithinTimeframe()
+             ->where(function ($q) {
+                 $q->whereNull('screen')
+                   ->orWhere('screen', '')
+                   ->orWhereIn('screen', ['HomeScreen', 'homescreen']);
+             })
+             ->orderByRaw('COALESCE(sequence, 999999) asc')
+             ->orderBy('id', 'desc')
+             ->get();
+
+         $formatBanner = static function (Slider $b): array {
+             $placement = ($b->placement === Slider::PLACEMENT_BELOW_TOP_PRODUCTS)
+                 ? Slider::PLACEMENT_BELOW_TOP_PRODUCTS
+                 : Slider::PLACEMENT_TOP_HERO;
+             $targetType = $b->target_type ?: ($b->company_id ? 'company' : 'none');
+             $targetId = (int) ($b->target_id ?: ($b->company_id ?: 0));
+             $ctaLink = trim((string) ($b->cta_link ?? ''));
+             if ($ctaLink === '' && $targetType !== 'none' && $targetId > 0) {
+                 $ctaLink = Slider::generateCtaLink($targetType, $targetId);
+             }
+
+             return [
+                 'id' => (int) $b->id,
+                 'title' => (string) ($b->title ?? ''),
+                 'image' => Helper::imageUrl($b->image),
+                 'placement' => $placement,
+                 'recommended_size' => $b->recommended_size ?: Slider::recommendedSizeForPlacement($placement),
+                 'target_type' => $targetType,
+                 'target_id' => $targetId,
+                 'target_label' => (string) ($b->target_label ?? ''),
+                 'cta_link' => $ctaLink,
+                 'cta_text' => (string) ($b->cta_text ?? ''),
+                 'company_id' => (int) ($b->company_id ?? 0),
+                 'sequence' => (int) ($b->sequence ?? 1),
+                 'starts_at' => $b->starts_at ? $b->starts_at->toIso8601String() : $b->startdate,
+                 'ends_at' => $b->ends_at ? $b->ends_at->toIso8601String() : $b->enddate,
+             ];
+         };
+
+         $topBanners = $bannerQuery
+             ->filter(static fn (Slider $b) => $b->placement !== Slider::PLACEMENT_BELOW_TOP_PRODUCTS)
+             ->map($formatBanner)
+             ->values()
+             ->toArray();
+
+         $midBanners = $bannerQuery
+             ->filter(static fn (Slider $b) => $b->placement === Slider::PLACEMENT_BELOW_TOP_PRODUCTS)
+             ->map($formatBanner)
+             ->values()
+             ->toArray();
+
+         $slider = array_values(array_map(static fn (array $item) => $item['image'], $topBanners));
+         $advertisement = array_values(array_map(static fn (array $item) => $item['image'], $midBanners));
          $cntnotification = DB::table("notifications")->where("customer_id",$request->userid)->count('id');
-         
-         if ($slider1->count() >= 2) {
-             $twoArrays = $slider1->split(2)->values();
-             $slider = array_values($twoArrays->get(0) ? $twoArrays->get(0)->values()->toArray() : []); 
-             $advertisement = array_values($twoArrays->get(1) ? $twoArrays->get(1)->values()->toArray() : []); 
-         } elseif ($slider1->count() == 1) {
-             $slider = array_values($slider1->toArray());
-             $advertisement = [];
-         } else {
-             $slider = [];
-             $advertisement = [];
-         }
 
          $mainCatId = (int)$request->get('maincategory_id', 0);
 
@@ -366,6 +404,8 @@ class AppController extends Controller
 
         $rmn = [
             "slider" => $slider,
+            "top_banners" => $topBanners,
+            "mid_banners" => $midBanners,
             "maincategory" => $maincategory,
             "subcategories" => $mergedCategories,
             "advertisement" => $advertisement,
@@ -415,11 +455,19 @@ class AppController extends Controller
             ->leftJoin('box_packings', function($join) {
                 $join->on('box_packings.id', '=', DB::raw('CAST(product_attributes.quantity AS UNSIGNED)'));
             })
+            ->leftJoin('shade_cards', function($join) {
+                $join->on('shade_cards.id', '=', DB::raw('CAST(product_attributes.color AS UNSIGNED)'));
+            })
             ->select(
                 'product_attributes.id as attribute_id',
                 'product_attributes.product_id',
                 'product_attributes.color',
+                'product_attributes.pack_litres',
+                'product_attributes.quantity as raw_quantity',
                 'box_packings.name as pack_size',
+                'shade_cards.name as shade_name',
+                'shade_cards.hexcode as hexcode',
+                'shade_cards.image as hexcode_image',
                 DB::raw('CAST(product_attributes.price AS DECIMAL(12,2)) as numeric_price'),
                 DB::raw('CAST(product_attributes.oldprice AS DECIMAL(12,2)) as numeric_oldprice')
             )
@@ -433,11 +481,13 @@ class AppController extends Controller
             ->get();
 
         $lowestAttrsByProduct = [];
+        $attrsGroupedByProduct = [];
         foreach ($rawAttrs as $attrRow) {
             $pid = (int)$attrRow->product_id;
             if (!isset($lowestAttrsByProduct[$pid])) {
                 $lowestAttrsByProduct[$pid] = $attrRow;
             }
+            $attrsGroupedByProduct[$pid][] = $attrRow;
         }
 
         $out = [];
@@ -450,6 +500,36 @@ class AppController extends Controller
             $oldPrice = ($attr && $attr->numeric_oldprice > 0) ? (float)$attr->numeric_oldprice : ($price > 0 ? round($price * 1.25, 2) : 0.0);
             $colorId = $attr && $attr->color ? (string)$attr->color : '0';
             $packSize = $attr && $attr->pack_size ? (string)$attr->pack_size : '';
+            if ($packSize === '' && $attr && !empty($attr->pack_litres)) {
+                $packSize = rtrim(rtrim((string)$attr->pack_litres, '0'), '.') . ' Ltr';
+            }
+
+            $variants = [];
+            $seenSizes = [];
+            foreach (($attrsGroupedByProduct[$p->id] ?? []) as $row) {
+                $rowColor = $row->color ? (string)$row->color : '0';
+                if ($colorId !== '0' && $rowColor !== $colorId) {
+                    continue;
+                }
+                $label = trim((string)($row->pack_size ?? ''));
+                if ($label === '' && !empty($row->pack_litres)) {
+                    $label = rtrim(rtrim((string)$row->pack_litres, '0'), '.') . ' Ltr';
+                }
+                if ($label === '') {
+                    $label = 'Standard Pack';
+                }
+                if (isset($seenSizes[$label])) {
+                    continue;
+                }
+                $seenSizes[$label] = true;
+                $variants[] = [
+                    'attribute_id' => (int)$row->attribute_id,
+                    'pack_size' => $label,
+                    'price' => (float)$row->numeric_price,
+                    'oldprice' => (float)($row->numeric_oldprice > 0 ? $row->numeric_oldprice : round((float)$row->numeric_price * 1.25, 2)),
+                ];
+            }
+
             $comp = isset($companiesByUserId[(int)$p->user_id]) ? $companiesByUserId[(int)$p->user_id] : null;
 
             $displayImg = (!empty($p->home_image) && $p->home_image !== 'default.png') ? $p->home_image : $p->image;
@@ -471,8 +551,12 @@ class AppController extends Controller
                 'price' => $price,
                 'oldprice' => $oldPrice,
                 'color_id' => $colorId,
+                'color' => $attr && $attr->shade_name ? (string)$attr->shade_name : '',
+                'hexcode' => $attr && $attr->hexcode ? (string)$attr->hexcode : '',
+                'hexcode_image' => ($attr && empty($attr->hexcode) && !empty($attr->hexcode_image)) ? Helper::imageUrl($attr->hexcode_image) : '',
                 'pack_size' => $packSize,
                 'attribute_id' => $attr ? (int)$attr->attribute_id : 0,
+                'attributes' => $variants,
             ];
         }
         return $out;

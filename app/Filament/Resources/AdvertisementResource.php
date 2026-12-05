@@ -23,9 +23,9 @@ use Filament\Tables\Filters;
 use Carbon\Carbon;
 class AdvertisementResource extends Resource
 {
-    
     protected static ?string $model = Advertisement::class;
-    protected static ?string $navigationLabel = 'Advertisements';
+    protected static bool $shouldRegisterNavigation = false;
+    protected static ?string $navigationLabel = 'Advertisements (Legacy)';
     protected static ?string $navigationIcon = 'heroicon-o-collection';
     protected static ?string $pluralModelLabel = 'Advertisements (1080*450)';
      public static function getNavigationBadge(): ?string
