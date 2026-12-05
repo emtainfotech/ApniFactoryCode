@@ -511,25 +511,25 @@ trait WhatsappTraits
     public function sendnotification($token,$actionon,$screenid)
     {
         if($actionon=='order_transectionsuccess'){
-            $title = 'Transection Successfully!!!';
+            $title = 'Order Placed Successfully';
             $screendataid = $screenid;
             $mobilescreen = 'orderdetail';
-            $body = 'Your Order is Placed Successfully of OrderID #'.$screenid.' Please Check Your Order Details. Thank You for Shopping.';
+            $body = 'Your order #' . $screenid . ' has been placed successfully. Tap to view your order details.';
             $this->sendnotificationfcm($token,$title,$body,$mobilescreen,$screendataid);
         }
         if($actionon=='order_transectionfailed'){
-            $title = 'Transection Failed!!!';
+            $title = 'Payment Failed';
             $screendataid = '';
             $mobilescreen = '';
-            $body = 'Your Order of OrderID #'.$screenid.' is not Placed Due to Transection Status Failed !!!';
+            $body = 'Payment for order #' . $screenid . ' was not completed. Please retry payment from your cart.';
             $this->sendnotificationfcm($token,$title,$body,$mobilescreen,$screendataid);
         }
         
         if($actionon=='order_statuschanged'){
-            $title = 'Your Order Status is Updated !!!';
+            $title = 'Order Status Updated';
             $screendataid = '';
             $mobilescreen = '';
-            $body = 'Your Order of OrderID #'.$screenid.' status has Changed';
+            $body = 'The status of your order #' . $screenid . ' has been updated.';
             $this->sendnotificationfcm($token,$title,$body,$mobilescreen,$screendataid);
         }
         
