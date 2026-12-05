@@ -100,7 +100,9 @@ use Filament\Widgets\LineChartWidget;
 use App\Models\User;
 class UsersChart extends LineChartWidget
 {
-    protected static ?string $heading = 'Sellers';
+    protected static ?string $heading = 'Monthly Sellers Growth';
+    protected static ?int $sort = 5;
+    protected int | string | array $columnSpan = 'full';
 
     protected function getData(): array
     {
