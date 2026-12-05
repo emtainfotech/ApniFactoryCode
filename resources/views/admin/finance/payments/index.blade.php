@@ -232,7 +232,7 @@
                                         @endif
                                     </td>
                                     <td>
-                                        <div>{{ $txn->initiated_at ? $txn->initiated_at->format('d M Y, h:i A') : $txn->created_at->format('d M Y, h:i A') }}</div>
+                                        <div>{{ $txn->initiated_at?->format('d M Y, h:i A') ?? ($txn->created_at?->format('d M Y, h:i A') ?? '—') }}</div>
                                     </td>
                                     <td class="text-end">
                                         <div class="btn-group">

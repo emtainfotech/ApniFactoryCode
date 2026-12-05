@@ -398,5 +398,34 @@ class SellerPayoutAndReturnManagementTest extends TestCase
         $this->actingAs($this->admin)->get('/admin/returns')
             ->assertStatus(200)
             ->assertSee($rmaNo);
+
+        // 6. Filament Admin Resource pages & Finance Payments with null timestamp row
+        \App\Models\Transection::create([
+            'order_id'    => $this->order->id,
+            'order_no'    => $this->order->orderno,
+            'customer_id' => $this->customer->id,
+            'user_id'     => $this->seller->id,
+            'payment_ref' => 'PAY-NULL-DATE',
+            'amount'      => 100.00,
+            'status'      => 'success',
+            'initiated_at'=> null,
+            'created_at'  => null,
+        ]);
+
+        $this->actingAs($this->admin)->get('/admin')->assertStatus(200);
+        $this->actingAs($this->admin)->get('/admin/seller-settlements')
+            ->assertStatus(200)
+            ->assertSee($this->order->orderno);
+        $this->actingAs($this->admin)->get('/admin/return-requests')
+            ->assertStatus(200)
+            ->assertSee($rmaNo);
+        $rmaModel = ReturnRequest::where('rma_number', $rmaNo)->firstOrFail();
+        $this->actingAs($this->admin)->get("/admin/return-requests/{$rmaModel->id}")
+            ->assertStatus(200)
+            ->assertSee($rmaNo);
+        $this->actingAs($this->admin)->get('/admin/companies')
+            ->assertStatus(200);
+        $this->actingAs($this->admin)->get('/admin/finance/payments')
+            ->assertStatus(200);
     }
 }

@@ -67,37 +67,37 @@ class SellerSettlementResource extends Resource
 
                 Columns\TextColumn::make('company.name')
                     ->label('Seller / Factory')
-                    ->default(fn ($record) => $record->seller?->name ?? ('Seller #' . $record->seller_user_id))
+                    ->getStateUsing(fn ($record) => $record->company?->name ?: ($record->seller?->name ?? ('Seller #' . $record->seller_user_id)))
                     ->searchable()
                     ->limit(24),
 
                 Columns\TextColumn::make('dispatched_at')
                     ->label('Dispatch Date')
-                    ->formatStateUsing(fn ($state) => $state ? $state->format('d M Y') : 'Awaiting Dispatch')
+                    ->formatStateUsing(fn ($state) => $state ? \Carbon\Carbon::parse($state)->format('d M Y') : 'Awaiting Dispatch')
                     ->sortable(),
 
                 Columns\BadgeColumn::make('window_countdown')
                     ->label('21-Day Window')
                     ->getStateUsing(fn ($record) => $record->payout_window_metrics['status_label'])
                     ->colors([
-                        'secondary' => fn ($record) => !$record->dispatched_at && !$record->isCompleted(),
-                        'warning'   => fn ($record) => $record->has_active_return || ($record->dispatched_at && !$record->payout_window_metrics['is_matured']),
-                        'primary'   => fn ($record) => $record->payout_window_metrics['is_matured'] && !$record->isCompleted() && !$record->has_active_return,
-                        'success'   => fn ($record) => $record->isCompleted(),
+                        'secondary' => fn ($state) => str_contains((string) $state, 'Awaiting Dispatch'),
+                        'warning'   => fn ($state) => str_contains((string) $state, 'Return Hold') || (str_contains((string) $state, 'Day ') && str_contains((string) $state, 'days left')),
+                        'primary'   => fn ($state) => str_contains((string) $state, 'Ready for Payout'),
+                        'success'   => fn ($state) => str_contains((string) $state, 'Paid Out'),
                     ]),
 
                 Columns\TextColumn::make('payout_due_at')
                     ->label('Expected Payout Date')
-                    ->formatStateUsing(fn ($state) => $state ? $state->format('d M Y') : 'Starts on Dispatch')
+                    ->formatStateUsing(fn ($state) => $state ? \Carbon\Carbon::parse($state)->format('d M Y') : 'Starts on Dispatch')
                     ->sortable(),
 
                 Columns\TextColumn::make('net_seller_payable')
                     ->label('Net Order Payable')
-                    ->formatStateUsing(fn ($state) => '₹' . number_format((float) $state, 2)),
+                    ->formatStateUsing(fn ($state) => '₹' . number_format((float) ($state ?? 0), 2)),
 
                 Columns\TextColumn::make('disputed_hold_amount')
                     ->label('Return Hold / Debit')
-                    ->formatStateUsing(function ($record) {
+                    ->getStateUsing(function ($record) {
                         $held = (float) ($record->disputed_hold_amount ?? 0);
                         $deducted = (float) ($record->approved_return_deduction ?? 0);
                         if ($held <= 0 && $deducted <= 0) {
@@ -108,8 +108,7 @@ class SellerSettlementResource extends Resource
 
                 Columns\TextColumn::make('payable_after_returns')
                     ->label('Final Payable')
-                    ->getStateUsing(fn ($record) => '₹' . number_format($record->effectivePayable(), 2))
-                    ->weight('bold'),
+                    ->getStateUsing(fn ($record) => '₹' . number_format($record->effectivePayable(), 2)),
 
                 Columns\BadgeColumn::make('settlement_status')
                     ->label('Status')

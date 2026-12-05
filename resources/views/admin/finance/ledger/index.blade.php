@@ -123,7 +123,7 @@
                                         <div class="fw-bold font-monospace text-primary">{{ $entry->entry_ref }}</div>
                                     </td>
                                     <td>
-                                        <small>{{ $entry->created_at->format('d M Y, h:i A') }}</small>
+                                        <small>{{ $entry->created_at?->format('d M Y, h:i A') ?? '—' }}</small>
                                     </td>
                                     <td>
                                         <div>{{ $entry->company?->name ?? $entry->seller?->name ?? 'Seller #' . $entry->seller_user_id }}</div>

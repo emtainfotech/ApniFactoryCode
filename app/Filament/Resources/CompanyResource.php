@@ -117,7 +117,9 @@ class CompanyResource extends Resource
                 Tables\Columns\TextColumn::make('city')->searchable(),
                 Tables\Columns\TextColumn::make('created_at')->date(),
                 ToggleColumn::make('status')
-                    ->afterStateUpdated(function ($record, $state) {
+                    ->updateStateUsing(function ($record, $state) {
+                        $record->status = $state ? 1 : 0;
+                        $record->save();
                         try {
                             if (!empty($record->mobile)) {
                                 \App\Traits\WhatsappTraits::sendCompanyStatusWhatsappToSeller(
@@ -128,6 +130,7 @@ class CompanyResource extends Resource
                             }
                         } catch (\Throwable $e) {
                         }
+                        return (bool) $record->status;
                     })
             ])
             ->defaultSort('id', 'desc')

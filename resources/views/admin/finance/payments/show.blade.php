@@ -179,7 +179,7 @@
                                 <div class="flex-grow-1">
                                     <div class="d-flex justify-content-between align-items-center mb-1">
                                         <div class="fw-bold text-dark">{{ ucwords(str_replace('_', ' ', $log->action)) }}</div>
-                                        <small class="text-muted">{{ $log->created_at->format('d M Y, h:i:s A') }}</small>
+                                        <small class="text-muted">{{ $log->created_at?->format('d M Y, h:i:s A') ?? '—' }}</small>
                                     </div>
                                     <div class="small text-muted mb-2">
                                         Actor: <span class="fw-semibold">{{ $log->actor_name }}</span> ({{ $log->actor_role }}) | IP: {{ $log->ip_address ?? '127.0.0.1' }}
