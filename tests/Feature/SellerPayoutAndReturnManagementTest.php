@@ -391,7 +391,9 @@ class SellerPayoutAndReturnManagementTest extends TestCase
 
         $this->actingAs($this->admin)->get('/admin/finance/settlements')
             ->assertStatus(200)
-            ->assertSee($this->order->orderno);
+            ->assertSee($this->order->orderno)
+            ->assertSee('Admin Home (Filament)')
+            ->assertDontSee('Manage Color');
 
         $this->actingAs($this->admin)->get('/admin/returns')
             ->assertStatus(200)
