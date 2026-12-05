@@ -23,6 +23,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\TextInputColumn;
 use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Filters;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\HtmlString;
 
 class SliderResource extends Resource
@@ -37,7 +38,13 @@ class SliderResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
-        return (string) static::getModel()::whereIn('status', ['Active', 'active', '1'])->count();
+        try {
+            return (string) Cache::remember('admin_active_sliders_badge', 60, function () {
+                return static::getModel()::whereIn('status', ['Active', 'active', '1'])->count();
+            });
+        } catch (\Throwable $e) {
+            return null;
+        }
     }
 
     public static function getNavigationBadgeColor(): ?string

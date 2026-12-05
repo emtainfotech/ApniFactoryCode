@@ -58,72 +58,84 @@ HTML)
 HTML)
         );
 
-        // Self-healing schema check: ensures required product columns exist in production database
+        // Self-healing schema check: runs once per deployment (cached via sentinel file) to avoid per-request metadata queries
         try {
-            if (\Illuminate\Support\Facades\Schema::hasTable('products')) {
-                if (!\Illuminate\Support\Facades\Schema::hasColumn('products', 'home_image') ||
-                    !\Illuminate\Support\Facades\Schema::hasColumn('products', 'show_on_home')) {
-                    \Illuminate\Support\Facades\Schema::table('products', function (\Illuminate\Database\Schema\Blueprint $table) {
-                        if (!\Illuminate\Support\Facades\Schema::hasColumn('products', 'home_image')) {
-                            $table->string('home_image')->nullable()->after('multipleimages');
-                        }
-                        if (!\Illuminate\Support\Facades\Schema::hasColumn('products', 'show_on_home')) {
-                            $table->boolean('show_on_home')->default(true)->after('home_image');
-                        }
-                    });
-                }
-            }
+            $schemaFlag = storage_path('framework/schema_bootstrapped_20261205_v3.flag');
+            $shouldRunSchemaCheck = app()->runningUnitTests() || !file_exists($schemaFlag);
 
-            // Self-healing schema check: ensures required 'type' column exists in customer_addresses table
-            if (\Illuminate\Support\Facades\Schema::hasTable('customer_addresses')) {
-                if (!\Illuminate\Support\Facades\Schema::hasColumn('customer_addresses', 'type')) {
-                    \Illuminate\Support\Facades\Schema::table('customer_addresses', function (\Illuminate\Database\Schema\Blueprint $table) {
-                        $table->string('type')->default('transport')->nullable()->after('identityname');
-                    });
-                    try {
-                        \Illuminate\Support\Facades\DB::table('customer_addresses')
-                            ->whereNull('type')
-                            ->orWhere('type', '')
-                            ->update(['type' => 'transport']);
-                    } catch (\Throwable $e) {}
+            if ($shouldRunSchemaCheck) {
+                if (\Illuminate\Support\Facades\Schema::hasTable('products')) {
+                    if (!\Illuminate\Support\Facades\Schema::hasColumn('products', 'home_image') ||
+                        !\Illuminate\Support\Facades\Schema::hasColumn('products', 'show_on_home')) {
+                        \Illuminate\Support\Facades\Schema::table('products', function (\Illuminate\Database\Schema\Blueprint $table) {
+                            if (!\Illuminate\Support\Facades\Schema::hasColumn('products', 'home_image')) {
+                                $table->string('home_image')->nullable()->after('multipleimages');
+                            }
+                            if (!\Illuminate\Support\Facades\Schema::hasColumn('products', 'show_on_home')) {
+                                $table->boolean('show_on_home')->default(true)->after('home_image');
+                            }
+                        });
+                    }
                 }
-            }
 
-            // Self-healing schema check: ensures required notification columns exist
-            if (\Illuminate\Support\Facades\Schema::hasTable('notifications')) {
-                if (!\Illuminate\Support\Facades\Schema::hasColumn('notifications', 'body') ||
-                    !\Illuminate\Support\Facades\Schema::hasColumn('notifications', 'customertype')) {
-                    \Illuminate\Support\Facades\Schema::table('notifications', function (\Illuminate\Database\Schema\Blueprint $table) {
-                        if (!\Illuminate\Support\Facades\Schema::hasColumn('notifications', 'body')) {
-                            $table->text('body')->nullable()->after('msg');
-                        }
-                        if (!\Illuminate\Support\Facades\Schema::hasColumn('notifications', 'customertype')) {
-                            $table->string('customertype')->nullable()->after('type');
-                        }
-                    });
+                // Self-healing schema check: ensures required 'type' column exists in customer_addresses table
+                if (\Illuminate\Support\Facades\Schema::hasTable('customer_addresses')) {
+                    if (!\Illuminate\Support\Facades\Schema::hasColumn('customer_addresses', 'type')) {
+                        \Illuminate\Support\Facades\Schema::table('customer_addresses', function (\Illuminate\Database\Schema\Blueprint $table) {
+                            $table->string('type')->default('transport')->nullable()->after('identityname');
+                        });
+                        try {
+                            \Illuminate\Support\Facades\DB::table('customer_addresses')
+                                ->whereNull('type')
+                                ->orWhere('type', '')
+                                ->update(['type' => 'transport']);
+                        } catch (\Throwable $e) {}
+                    }
                 }
-            }
 
-            // Self-healing check for 21-day seller payout columns & Return Management System tables
-            if (\Illuminate\Support\Facades\Schema::hasTable('seller_settlements') &&
-                !\Illuminate\Support\Facades\Schema::hasColumn('seller_settlements', 'dispatched_at')) {
-                $m1 = include base_path('database/migrations/2026_12_05_100001_enhance_seller_settlements_with_dispatch_payout_window.php');
-                if (is_object($m1) && method_exists($m1, 'up')) {
-                    $m1->up();
+                // Self-healing schema check: ensures required notification columns exist
+                if (\Illuminate\Support\Facades\Schema::hasTable('notifications')) {
+                    if (!\Illuminate\Support\Facades\Schema::hasColumn('notifications', 'body') ||
+                        !\Illuminate\Support\Facades\Schema::hasColumn('notifications', 'customertype')) {
+                        \Illuminate\Support\Facades\Schema::table('notifications', function (\Illuminate\Database\Schema\Blueprint $table) {
+                            if (!\Illuminate\Support\Facades\Schema::hasColumn('notifications', 'body')) {
+                                $table->text('body')->nullable()->after('msg');
+                            }
+                            if (!\Illuminate\Support\Facades\Schema::hasColumn('notifications', 'customertype')) {
+                                $table->string('customertype')->nullable()->after('type');
+                            }
+                        });
+                    }
                 }
-            }
-            if (!\Illuminate\Support\Facades\Schema::hasTable('return_requests')) {
-                $m2 = include base_path('database/migrations/2026_12_05_100002_create_return_management_tables.php');
-                if (is_object($m2) && method_exists($m2, 'up')) {
-                    $m2->up();
+
+                // Self-healing check for 21-day seller payout columns & Return Management System tables
+                if (\Illuminate\Support\Facades\Schema::hasTable('seller_settlements') &&
+                    !\Illuminate\Support\Facades\Schema::hasColumn('seller_settlements', 'dispatched_at')) {
+                    $m1 = include base_path('database/migrations/2026_12_05_100001_enhance_seller_settlements_with_dispatch_payout_window.php');
+                    if (is_object($m1) && method_exists($m1, 'up')) {
+                        $m1->up();
+                    }
                 }
-            }
-            if (\Illuminate\Support\Facades\Schema::hasTable('sliders') &&
-                (!\Illuminate\Support\Facades\Schema::hasColumn('sliders', 'placement') ||
-                 !\Illuminate\Support\Facades\Schema::hasColumn('sliders', 'cta_link'))) {
-                $m3 = include base_path('database/migrations/2026_12_05_200001_add_unified_banner_fields_to_sliders_table.php');
-                if (is_object($m3) && method_exists($m3, 'up')) {
-                    $m3->up();
+                if (!\Illuminate\Support\Facades\Schema::hasTable('return_requests')) {
+                    $m2 = include base_path('database/migrations/2026_12_05_100002_create_return_management_tables.php');
+                    if (is_object($m2) && method_exists($m2, 'up')) {
+                        $m2->up();
+                    }
+                }
+                if (\Illuminate\Support\Facades\Schema::hasTable('sliders') &&
+                    (!\Illuminate\Support\Facades\Schema::hasColumn('sliders', 'placement') ||
+                     !\Illuminate\Support\Facades\Schema::hasColumn('sliders', 'cta_link'))) {
+                    $m3 = include base_path('database/migrations/2026_12_05_200001_add_unified_banner_fields_to_sliders_table.php');
+                    if (is_object($m3) && method_exists($m3, 'up')) {
+                        $m3->up();
+                    }
+                }
+
+                if (!app()->runningUnitTests() &&
+                    \Illuminate\Support\Facades\Schema::hasTable('sliders') &&
+                    \Illuminate\Support\Facades\Schema::hasColumn('sliders', 'placement') &&
+                    \Illuminate\Support\Facades\Schema::hasColumn('sliders', 'cta_link')) {
+                    @file_put_contents($schemaFlag, date('c'));
                 }
             }
         } catch (\Throwable $e) {

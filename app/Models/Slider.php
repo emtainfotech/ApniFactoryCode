@@ -94,6 +94,9 @@ class Slider extends Model
                 $slider->target_label = null;
             }
         });
+
+        static::saved(static fn () => \Illuminate\Support\Facades\Cache::forget('admin_active_sliders_badge'));
+        static::deleted(static fn () => \Illuminate\Support\Facades\Cache::forget('admin_active_sliders_badge'));
     }
 
     public function company()
