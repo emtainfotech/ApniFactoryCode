@@ -7,6 +7,7 @@ use App\Services\SellerPayoutService;
 use Filament\Notifications\Notification;
 use Filament\Pages\Actions;
 use Filament\Resources\Pages\ListRecords;
+use Illuminate\Contracts\View\View;
 
 class ListSellerSettlements extends ListRecords
 {
@@ -20,6 +21,20 @@ class ListSellerSettlements extends ListRecords
         } catch (\Throwable $e) {
             // Ignore during boot if schema pending
         }
+    }
+
+    protected function getHeader(): View
+    {
+        $metrics = [];
+        try {
+            $metrics = app(SellerPayoutService::class)->getAdminSummary();
+        } catch (\Throwable $e) {
+            $metrics = [];
+        }
+
+        return view('filament.widgets.seller-payout-header', [
+            'metrics' => $metrics,
+        ]);
     }
 
     protected function getActions(): array
@@ -38,16 +53,16 @@ class ListSellerSettlements extends ListRecords
                         ->send();
                 }),
 
-            Actions\Action::make('open_web_portal')
-                ->label('Open Detailed Payout Console')
-                ->icon('heroicon-o-chart-bar')
-                ->color('success')
-                ->url(fn () => route('admin.finance.settlements.index')),
-
             Actions\Action::make('export_csv')
                 ->label('Export Schedule (CSV)')
                 ->icon('heroicon-o-download')
+                ->color('success')
                 ->url(fn () => route('admin.finance.settlements.export')),
+
+            Actions\Action::make('open_web_portal')
+                ->label('Full Payout Console')
+                ->icon('heroicon-o-external-link')
+                ->url(fn () => route('admin.finance.settlements.index')),
         ];
     }
 }

@@ -10,8 +10,12 @@
     </div>
     
     <!-- Navigation Tree Links Hierarchy -->
+    @php
+        $isAdminUser = auth()->check() && auth()->user()->isAdmin();
+        $isAdminPortalRoute = request()->is('admin') || request()->is('admin/*');
+    @endphp
     <ul class="metismenu" id="menu">
-        @if(!auth()->check() || auth()->user()->isSeller() || auth()->user()->isAdmin())
+        @if(!($isAdminUser && $isAdminPortalRoute) && (!auth()->check() || auth()->user()->isSeller() || auth()->user()->isAdmin()))
         <!-- Core Dashboard Anchor -->
         <li>
             <a href="{{url('seller/dashboard')}}">
@@ -182,6 +186,61 @@
         @endif
 
         @if(auth()->check() && auth()->user()->isAdmin())
+        <li class="menu-label text-uppercase small fw-bold text-danger px-3 pt-2 pb-1">Admin Dashboard</li>
+        <li>
+            <a href="{{ url('/admin') }}">
+                <div class="parent-icon"><i class="fa-solid fa-gauge-high text-danger"></i></div>
+                <div class="menu-title">Admin Home (Filament)</div>
+            </a>
+        </li>
+        <li>
+            <a href="{{ route('admin.finance.settlements.index') }}">
+                <div class="parent-icon"><i class="fa-solid fa-money-bill-transfer text-success"></i></div>
+                <div class="menu-title">Seller Payouts (21-Day)</div>
+            </a>
+        </li>
+        <li>
+            <a href="{{ route('admin.returns.index') }}">
+                <div class="parent-icon"><i class="fa-solid fa-rotate-left text-danger"></i></div>
+                <div class="menu-title">Return &amp; Refund CRM</div>
+            </a>
+        </li>
+        <li>
+            <a href="{{ route('admin.finance.payments.index') }}">
+                <div class="parent-icon"><i class="fa-solid fa-credit-card text-primary"></i></div>
+                <div class="menu-title">Payment Reconciliation</div>
+            </a>
+        </li>
+        <li>
+            <a href="{{ route('admin.finance.ledger.index') }}">
+                <div class="parent-icon"><i class="fa-solid fa-book-open text-info"></i></div>
+                <div class="menu-title">Financial Ledger</div>
+            </a>
+        </li>
+        <li>
+            <a href="{{ route('admin.finance.tax-master.index') }}">
+                <div class="parent-icon"><i class="fa-solid fa-percent text-warning"></i></div>
+                <div class="menu-title">GST / HSN Tax Master</div>
+            </a>
+        </li>
+        <li>
+            <a href="{{ route('admin.claims.index') }}">
+                <div class="parent-icon"><i class="fa-solid fa-gavel text-warning"></i></div>
+                <div class="menu-title">Consignment Claims</div>
+            </a>
+        </li>
+        <li>
+            <a href="{{ url('/admin/orders') }}">
+                <div class="parent-icon"><i class="fa-solid fa-cart-shopping text-primary"></i></div>
+                <div class="menu-title">All Orders (CRM)</div>
+            </a>
+        </li>
+        <li>
+            <a href="{{ url('/admin/companies') }}">
+                <div class="parent-icon"><i class="fa-solid fa-industry text-dark"></i></div>
+                <div class="menu-title">Sellers / Factories</div>
+            </a>
+        </li>
         <li>
             <a href="{{ route('admin.catalogue.reviews') }}">
                 <div class="parent-icon"><i class="fa-solid fa-stamp text-danger"></i></div>
@@ -270,18 +329,6 @@
             <a href="{{ route('admin.creditnotes.index') }}">
                 <div class="parent-icon"><i class="fa-solid fa-receipt text-success"></i></div>
                 <div class="menu-title">Generate Credit Notes</div>
-            </a>
-        </li>
-        <li>
-            <a href="{{ route('admin.finance.settlements.index') }}">
-                <div class="parent-icon"><i class="fa-solid fa-money-bill-transfer text-success"></i></div>
-                <div class="menu-title">Seller Payouts (21-Day)</div>
-            </a>
-        </li>
-        <li>
-            <a href="{{ route('admin.returns.index') }}">
-                <div class="parent-icon"><i class="fa-solid fa-rotate-left text-danger"></i></div>
-                <div class="menu-title">Return &amp; Refund CRM</div>
             </a>
         </li>
         @endif

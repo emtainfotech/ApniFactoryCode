@@ -13,9 +13,14 @@
                     </ol>
                 </div>
             </div>
-            <a href="{{ route('admin.returns.export', request()->query()) }}" class="btn btn-success btn-sm">
-                <i class="bx bx-download me-1"></i> Export Returns CSV / Excel
-            </a>
+            <div class="d-flex gap-2">
+                <a href="{{ url('/admin/return-requests') }}" class="btn btn-dark btn-sm">
+                    <i class="bx bx-layout me-1"></i> Filament Admin View
+                </a>
+                <a href="{{ route('admin.returns.export', request()->query()) }}" class="btn btn-success btn-sm">
+                    <i class="bx bx-download me-1"></i> Export Returns CSV / Excel
+                </a>
+            </div>
         </div>
 
         @if(session('success'))

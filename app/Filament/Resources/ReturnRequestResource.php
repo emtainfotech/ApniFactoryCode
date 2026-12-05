@@ -126,7 +126,7 @@ class ReturnRequestResource extends Resource
                     ->label('Inspect & Adjudicate')
                     ->icon('heroicon-o-shield-check')
                     ->color('primary')
-                    ->url(fn ($record) => route('admin.returns.show', $record->id)),
+                    ->url(fn ($record) => static::getUrl('view', ['record' => $record])),
             ]);
     }
 
@@ -134,6 +134,7 @@ class ReturnRequestResource extends Resource
     {
         return [
             'index' => Pages\ListReturnRequests::route('/'),
+            'view'  => Pages\ViewReturnRequest::route('/{record}'),
         ];
     }
 }

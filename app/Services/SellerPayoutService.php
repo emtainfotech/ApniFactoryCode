@@ -151,6 +151,9 @@ class SellerPayoutService
     {
         $promoted = 0;
 
+        // Backfill settlements for any paid order missing a settlement row yet
+        $this->backfillMissingSettlements($sellerUserId);
+
         $query = SellerSettlement::whereIn('settlement_status', [
             SellerSettlement::STATUS_PENDING,
             SellerSettlement::STATUS_ON_HOLD,
@@ -197,6 +200,42 @@ class SellerPayoutService
         }
 
         return $promoted;
+    }
+
+    /**
+     * Ensure every paid order has a corresponding SellerSettlement row so legacy or app orders appear in 21-day payouts.
+     */
+    public function backfillMissingSettlements(?int $sellerUserId = null): int
+    {
+        $created = 0;
+        $ordersQuery = Order::query()->paidOrders()
+            ->where('user_id', '>', 0)
+            ->whereNotExists(function ($q) {
+                $q->select(DB::raw(1))
+                    ->from('seller_settlements')
+                    ->whereColumn('seller_settlements.order_id', 'orders.id');
+            });
+
+        if ($sellerUserId !== null) {
+            $ordersQuery->where('user_id', $sellerUserId);
+        }
+
+        foreach ($ordersQuery->limit(100)->get() as $order) {
+            // Skip parent wrapper rows if child seller orders exist
+            if (Order::where('parent_order_id', $order->id)->exists()) {
+                continue;
+            }
+            try {
+                $st = $this->createMissingSettlementForOrder($order);
+                if ($st) {
+                    $created++;
+                }
+            } catch (\Throwable $e) {
+                // Skip individual bad rows safely
+            }
+        }
+
+        return $created;
     }
 
     /**

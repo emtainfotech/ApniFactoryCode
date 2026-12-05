@@ -16,6 +16,9 @@
                 </div>
             </div>
             <div class="d-flex gap-2">
+                <a href="{{ url('/admin/seller-settlements') }}" class="btn btn-dark btn-sm">
+                    <i class="bx bx-layout me-1"></i> Filament Admin View
+                </a>
                 <form method="POST" action="{{ route('admin.finance.settlements.sync') }}">
                     @csrf
                     <button type="submit" class="btn btn-primary btn-sm">
