@@ -394,12 +394,14 @@ Route::delete('/product/filter/{id}', [ProductController::class, 'destroyFilter'
         Route::post('/admin/finance/tax-master/{id}/approve',   [\App\Http\Controllers\TaxMasterWebController::class, 'approve'])->name('admin.finance.tax-master.approve')->whereNumber('id');
         Route::post('/admin/finance/tax-master/{id}/reject',    [\App\Http\Controllers\TaxMasterWebController::class, 'reject'])->name('admin.finance.tax-master.reject')->whereNumber('id');
 
-        // --- Phase 4.4: Financial Settlements & Ledger Web Portal ---
+        // --- Phase 4.4: Financial Settlements & 21-Day Seller Payout Portal ---
         Route::get('/admin/finance/settlements',                [\App\Http\Controllers\FinancialSettlementWebController::class, 'settlementsIndex'])->name('admin.finance.settlements.index');
+        Route::post('/admin/finance/settlements/sync',          [\App\Http\Controllers\FinancialSettlementWebController::class, 'syncEligibility'])->name('admin.finance.settlements.sync');
+        Route::get('/admin/finance/settlements/export',         [\App\Http\Controllers\FinancialSettlementWebController::class, 'exportCsv'])->name('admin.finance.settlements.export');
         Route::post('/admin/finance/settlements/{id}/status',   [\App\Http\Controllers\FinancialSettlementWebController::class, 'updateSettlementStatus'])->name('admin.finance.settlements.update-status')->whereNumber('id');
         Route::get('/admin/finance/ledger',                     [\App\Http\Controllers\FinancialSettlementWebController::class, 'ledgerIndex'])->name('admin.finance.ledger.index');
 
-        // --- Phase 4.4: Seller Settlements Portal ---
+        // --- Phase 4.4: Seller 21-Day Payouts & Settlements Portal ---
         Route::get('/seller/finance/settlements',               [\App\Http\Controllers\FinancialSettlementWebController::class, 'sellerSettlements'])->name('seller.finance.settlements');
 
         // --- Phase 5.1: Multi-Seller Dispatch, Logistics & To-Pay Freight ---
@@ -419,6 +421,21 @@ Route::delete('/product/filter/{id}', [ProductController::class, 'destroyFilter'
         Route::get('/admin/claims',                             [\App\Http\Controllers\AdminClaimWebController::class, 'index'])->name('admin.claims.index');
         Route::get('/admin/claims/{id}',                        [\App\Http\Controllers\AdminClaimWebController::class, 'show'])->name('admin.claims.show')->whereNumber('id');
         Route::post('/admin/claims/{id}/status',                [\App\Http\Controllers\AdminClaimWebController::class, 'updateStatus'])->name('admin.claims.status.update')->whereNumber('id');
+
+        // --- Return Management System (RMS): Seller & Admin Portals ---
+        Route::get('/seller/returns',                           [\App\Http\Controllers\SellerReturnWebController::class, 'index'])->name('seller.returns.index');
+        Route::get('/seller/returns/{id}',                      [\App\Http\Controllers\SellerReturnWebController::class, 'show'])->name('seller.returns.show')->whereNumber('id');
+        Route::post('/seller/returns/{id}/respond',             [\App\Http\Controllers\SellerReturnWebController::class, 'respond'])->name('seller.returns.respond')->whereNumber('id');
+
+        Route::get('/admin/returns',                            [\App\Http\Controllers\AdminReturnWebController::class, 'index'])->name('admin.returns.index');
+        Route::get('/admin/returns/export',                     [\App\Http\Controllers\AdminReturnWebController::class, 'exportCsv'])->name('admin.returns.export');
+        Route::get('/admin/returns/{id}',                       [\App\Http\Controllers\AdminReturnWebController::class, 'show'])->name('admin.returns.show')->whereNumber('id');
+        Route::post('/admin/returns/{id}/review',               [\App\Http\Controllers\AdminReturnWebController::class, 'review'])->name('admin.returns.review')->whereNumber('id');
+        Route::post('/admin/returns/{id}/pickup',               [\App\Http\Controllers\AdminReturnWebController::class, 'schedulePickup'])->name('admin.returns.pickup')->whereNumber('id');
+        Route::post('/admin/returns/{id}/shipments/{shipmentId}', [\App\Http\Controllers\AdminReturnWebController::class, 'updateShipment'])->name('admin.returns.shipment.update')->whereNumber('id')->whereNumber('shipmentId');
+        Route::post('/admin/returns/{id}/inspection',           [\App\Http\Controllers\AdminReturnWebController::class, 'recordInspection'])->name('admin.returns.inspection')->whereNumber('id');
+        Route::post('/admin/returns/{id}/refund',               [\App\Http\Controllers\AdminReturnWebController::class, 'processRefund'])->name('admin.returns.refund')->whereNumber('id');
+        Route::post('/admin/returns/{id}/replacement',          [\App\Http\Controllers\AdminReturnWebController::class, 'updateReplacement'])->name('admin.returns.replacement')->whereNumber('id');
 
         // --- Phase 6.1: Admin Field Sales Agent Master & Buyer Attribution ---
         Route::get('/admin/agents',                             [\App\Http\Controllers\AdminFieldAgentWebController::class, 'index'])->name('admin.agents.index');

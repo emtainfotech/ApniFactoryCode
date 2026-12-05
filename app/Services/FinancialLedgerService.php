@@ -54,22 +54,28 @@ class FinancialLedgerService
 
                 $companyId = DB::table('companies')->where('user_id', $sellerUserId)->value('id');
                 $settlementRef = 'SETTLE-' . date('Y') . '-' . strtoupper(Str::random(8));
+                $bankSnapshot = app(SellerPayoutService::class)->resolveBankSnapshot($sellerUserId);
 
-                // 2. Create Seller Settlement Record
+                // 2. Create Seller Settlement Record (21-day timer starts once dispatched from factory/seller side)
                 $settlement = SellerSettlement::create([
-                    'settlement_ref'           => $settlementRef,
-                    'parent_order_id'          => $order->parent_order_id ?: $order->id,
-                    'order_id'                 => $sellerOrder->id,
-                    'seller_user_id'           => $sellerUserId,
-                    'company_id'               => $companyId,
-                    'gross_order_amount'       => $grossOrderAmount,
-                    'commission_amount'        => $commissionAmount,
-                    'commission_gst_amount'    => $commissionGstAmount,
-                    'total_platform_deduction' => $totalPlatformDeduction,
-                    'net_seller_payable'       => $netSellerPayable,
-                    'settlement_status'        => SellerSettlement::STATUS_ON_HOLD,
-                    'hold_until'               => now()->addDays(7), // Payout hold period (configurable)
-                    'notes'                    => "Settlement generated on payment {$txn->payment_ref} for order #{$sellerOrder->orderno}.",
+                    'settlement_ref'            => $settlementRef,
+                    'parent_order_id'           => $order->parent_order_id ?: $order->id,
+                    'order_id'                  => $sellerOrder->id,
+                    'seller_user_id'            => $sellerUserId,
+                    'company_id'                => $companyId,
+                    'gross_order_amount'        => $grossOrderAmount,
+                    'commission_amount'         => $commissionAmount,
+                    'commission_gst_amount'     => $commissionGstAmount,
+                    'total_platform_deduction'  => $totalPlatformDeduction,
+                    'net_seller_payable'        => $netSellerPayable,
+                    'disputed_hold_amount'      => 0,
+                    'approved_return_deduction' => 0,
+                    'payable_after_returns'     => $netSellerPayable,
+                    'has_active_return'         => false,
+                    'settlement_status'         => SellerSettlement::STATUS_ON_HOLD,
+                    'hold_until'                => now()->addDays(21), // Provisional hold; 21-day timer starts/re-anchors upon dispatch
+                    'bank_snapshot_json'        => $bankSnapshot,
+                    'notes'                     => "Settlement generated on payment {$txn->payment_ref} for order #{$sellerOrder->orderno}. Awaiting seller/factory dispatch to start 21-day payout window.",
                 ]);
 
                 // 3. Post Double-Entry Financial Ledger Records
@@ -231,11 +237,12 @@ class FinancialLedgerService
 
             // When settlement is completed (disbursed), post the payout debit entry to the ledger
             if ($newStatus === SellerSettlement::STATUS_COMPLETED) {
+                $disburseAmount = $settlement->effectivePayable();
                 $lastBalance = (float) FinancialLedger::where('seller_user_id', $settlement->seller_user_id)
                     ->orderBy('id', 'desc')
                     ->value('running_balance') ?? 0.00;
 
-                $newBalance = round($lastBalance - (float)$settlement->net_seller_payable, 2);
+                $newBalance = round($lastBalance - $disburseAmount, 2);
 
                 FinancialLedger::create([
                     'entry_ref'          => 'LEDGER-PAYOUT-' . strtoupper(Str::random(8)),
@@ -246,7 +253,7 @@ class FinancialLedgerService
                     'settlement_id'      => $settlement->id,
                     'entry_type'         => FinancialLedger::TYPE_PAYOUT_RELEASED,
                     'direction'          => FinancialLedger::DIRECTION_DEBIT,
-                    'amount'             => (float)$settlement->net_seller_payable,
+                    'amount'             => $disburseAmount,
                     'currency'           => 'INR',
                     'running_balance'    => $newBalance,
                     'source_process'     => 'payout_disbursement',

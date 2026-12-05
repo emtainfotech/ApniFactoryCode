@@ -119,6 +119,16 @@ Route::get('seller/paint-pricing/audit/{id}', [PaintPricingController::class, 'a
  Route::post('orderstatus', [OrderController::class, "orderstatus_app"]);
  Route::post('order/alternatives', [OrderController::class, "getAlternativeSellersForOrder"]);
  Route::get('order/{orderno}/alternatives', [OrderController::class, "getAlternativeSellersForOrder"]);
+
+ // Return Management System (RMS) Mobile Buyer APIs
+ Route::prefix('returns')->group(function () {
+     Route::get('policies',                 [\App\Http\Controllers\Api\ReturnApiController::class, 'policies']);
+     Route::get('eligibility',              [\App\Http\Controllers\Api\ReturnApiController::class, 'eligibility']);
+     Route::post('eligibility',             [\App\Http\Controllers\Api\ReturnApiController::class, 'eligibility']);
+     Route::get('/',                        [\App\Http\Controllers\Api\ReturnApiController::class, 'buyerIndex']);
+     Route::post('/',                       [\App\Http\Controllers\Api\ReturnApiController::class, 'buyerStore']);
+     Route::get('{rmaOrId}',                [\App\Http\Controllers\Api\ReturnApiController::class, 'buyerShow']);
+ });
  
  Route::post('search', [AppController::class, "search"]);
  
@@ -420,6 +430,11 @@ Route::prefix('v2/seller')->middleware('auth:sanctum')->group(function () {
     Route::get('claims',                                      [\App\Http\Controllers\Api\SellerClaimApiController::class, 'index']);
     Route::get('claims/{id}',                                 [\App\Http\Controllers\Api\SellerClaimApiController::class, 'show'])->whereNumber('id');
     Route::post('claims/{id}/respond',                        [\App\Http\Controllers\Api\SellerClaimApiController::class, 'respond'])->whereNumber('id');
+
+    // Return Management System & 21-Day Seller Payout APIs
+    Route::get('payout-schedule',                             [\App\Http\Controllers\Api\ReturnApiController::class, 'sellerPayoutSchedule']);
+    Route::get('returns',                                     [\App\Http\Controllers\Api\ReturnApiController::class, 'sellerIndex']);
+    Route::post('returns/{id}/respond',                       [\App\Http\Controllers\Api\ReturnApiController::class, 'sellerRespond'])->whereNumber('id');
 });
 
 // Phase 5.1 & Phase 5.2: Buyer Tracking, Acknowledgement & Dispute Claim APIs (v2)
@@ -442,6 +457,8 @@ Route::prefix('v2/admin')->middleware('auth:sanctum')->group(function () {
     Route::get('claims',                                      [\App\Http\Controllers\Api\AdminClaimApiController::class, 'index']);
     Route::get('claims/{id}',                                 [\App\Http\Controllers\Api\AdminClaimApiController::class, 'show'])->whereNumber('id');
     Route::post('claims/{id}/status',                         [\App\Http\Controllers\Api\AdminClaimApiController::class, 'updateStatus'])->whereNumber('id');
+    Route::get('returns',                                     [\App\Http\Controllers\Api\ReturnApiController::class, 'adminIndex']);
+    Route::post('returns/{id}/review',                        [\App\Http\Controllers\Api\ReturnApiController::class, 'adminReview'])->whereNumber('id');
 });
 
 // Phase 6.1 & 6.2: Field Sales Agent Portal APIs (v2)

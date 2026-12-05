@@ -31,27 +31,42 @@ class SellerSettlement extends Model
         'commission_gst_amount',
         'total_platform_deduction',
         'net_seller_payable',
+        'disputed_hold_amount',
+        'approved_return_deduction',
+        'payable_after_returns',
+        'has_active_return',
         'settlement_status',
         'hold_until',
+        'dispatched_at',
+        'payout_due_at',
         'payout_reference',
+        'payout_mode',
         'processed_at',
         'processed_by_user_id',
         'notes',
+        'bank_snapshot_json',
     ];
 
     protected $casts = [
-        'gross_order_amount'       => 'decimal:2',
-        'commission_amount'        => 'decimal:2',
-        'commission_gst_amount'    => 'decimal:2',
-        'total_platform_deduction' => 'decimal:2',
-        'net_seller_payable'       => 'decimal:2',
-        'hold_until'               => 'datetime',
-        'processed_at'             => 'datetime',
-        'parent_order_id'          => 'integer',
-        'order_id'                 => 'integer',
-        'seller_user_id'           => 'integer',
-        'company_id'               => 'integer',
-        'processed_by_user_id'     => 'integer',
+        'gross_order_amount'        => 'decimal:2',
+        'commission_amount'         => 'decimal:2',
+        'commission_gst_amount'     => 'decimal:2',
+        'total_platform_deduction'  => 'decimal:2',
+        'net_seller_payable'        => 'decimal:2',
+        'disputed_hold_amount'      => 'decimal:2',
+        'approved_return_deduction' => 'decimal:2',
+        'payable_after_returns'     => 'decimal:2',
+        'has_active_return'         => 'boolean',
+        'hold_until'                => 'datetime',
+        'dispatched_at'             => 'datetime',
+        'payout_due_at'             => 'datetime',
+        'processed_at'              => 'datetime',
+        'bank_snapshot_json'        => 'array',
+        'parent_order_id'           => 'integer',
+        'order_id'                  => 'integer',
+        'seller_user_id'            => 'integer',
+        'company_id'                => 'integer',
+        'processed_by_user_id'      => 'integer',
     ];
 
     public function seller(): BelongsTo
@@ -79,6 +94,16 @@ class SellerSettlement extends Model
         return $this->hasMany(FinancialLedger::class, 'settlement_id');
     }
 
+    public function returnRequests(): HasMany
+    {
+        return $this->hasMany(ReturnRequest::class, 'order_id', 'order_id')->orderBy('id', 'desc');
+    }
+
+    public function bankDetails(): HasMany
+    {
+        return $this->hasMany(BankDetails::class, 'user_id', 'seller_user_id');
+    }
+
     public function isCompleted(): bool
     {
         return $this->settlement_status === self::STATUS_COMPLETED;
@@ -92,6 +117,81 @@ class SellerSettlement extends Model
     public function isOnHold(): bool
     {
         return $this->settlement_status === self::STATUS_ON_HOLD;
+    }
+
+    public function effectivePayable(): float
+    {
+        if ($this->payable_after_returns !== null) {
+            return max(0.0, round((float) $this->payable_after_returns, 2));
+        }
+
+        $net = (float) $this->net_seller_payable;
+        $deducted = (float) ($this->approved_return_deduction ?? 0);
+        $held = (float) ($this->disputed_hold_amount ?? 0);
+
+        return max(0.0, round($net - $deducted - $held, 2));
+    }
+
+    /**
+     * Computes live 21-day payout countdown starting from seller/factory dispatch date.
+     */
+    public function getPayoutWindowMetricsAttribute(): array
+    {
+        $windowDays = (int) config('returns.seller_payout_window_days', 21);
+        $dispatchedAt = $this->dispatched_at;
+        $payoutDueAt = $this->payout_due_at ?? ($dispatchedAt ? $dispatchedAt->copy()->addDays($windowDays) : null);
+
+        if ($this->isCompleted()) {
+            return [
+                'window_days'      => $windowDays,
+                'is_dispatched'    => (bool) $dispatchedAt,
+                'dispatched_at'    => $dispatchedAt?->toDateTimeString(),
+                'payout_due_at'    => $payoutDueAt?->toDateTimeString(),
+                'days_elapsed'     => $windowDays,
+                'days_remaining'   => 0,
+                'progress_percent' => 100,
+                'is_matured'       => true,
+                'status_label'     => 'Paid Out',
+            ];
+        }
+
+        if (!$dispatchedAt) {
+            return [
+                'window_days'      => $windowDays,
+                'is_dispatched'    => false,
+                'dispatched_at'    => null,
+                'payout_due_at'    => null,
+                'days_elapsed'     => 0,
+                'days_remaining'   => $windowDays,
+                'progress_percent' => 0,
+                'is_matured'       => false,
+                'status_label'     => 'Awaiting Dispatch (21-day timer starts on dispatch)',
+            ];
+        }
+
+        $now = now();
+        $daysElapsed = min($windowDays, max(0, (int) $dispatchedAt->diffInDays($now, false)));
+        $daysRemaining = max(0, $windowDays - $daysElapsed);
+        $isMatured = $payoutDueAt ? $now->greaterThanOrEqualTo($payoutDueAt) : ($daysElapsed >= $windowDays);
+        $progressPercent = (int) min(100, max(0, round(($daysElapsed / max(1, $windowDays)) * 100)));
+
+        $label = $this->has_active_return
+            ? "Return Hold (Day {$daysElapsed}/{$windowDays})"
+            : ($isMatured
+                ? 'Matured — Ready for Payout'
+                : "Day {$daysElapsed} of {$windowDays} ({$daysRemaining} days left)");
+
+        return [
+            'window_days'      => $windowDays,
+            'is_dispatched'    => true,
+            'dispatched_at'    => $dispatchedAt->toDateTimeString(),
+            'payout_due_at'    => $payoutDueAt?->toDateTimeString(),
+            'days_elapsed'     => $daysElapsed,
+            'days_remaining'   => $daysRemaining,
+            'progress_percent' => $progressPercent,
+            'is_matured'       => $isMatured,
+            'status_label'     => $label,
+        ];
     }
 }
 

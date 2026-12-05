@@ -69,6 +69,12 @@ class ViewOrder extends ViewRecord
                         );
                     }
 
+                    if (in_array(strtolower(trim((string) $data['status'])), ['in transit', 'dispatched'], true)) {
+                        try {
+                            app(\App\Services\SellerPayoutService::class)->anchorDispatchWindow($order, now());
+                        } catch (\Throwable $e) {}
+                    }
+
                     Notification::make()
                         ->title($waSent
                             ? "Status updated to {$data['status']} & WhatsApp sent"

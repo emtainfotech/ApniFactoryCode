@@ -97,6 +97,11 @@ class Order extends Model
         return $this->hasMany(FinancialLedger::class, 'order_id');
     }
 
+    public function returnRequests()
+    {
+        return $this->hasMany(ReturnRequest::class, 'order_id')->orderBy('id', 'desc');
+    }
+
     public function agentEligibleOrder()
     {
         return $this->hasOne(AgentEligibleOrder::class, 'parent_order_id');

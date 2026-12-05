@@ -353,6 +353,15 @@ class SellerFulfilmentService
         // Dispatch in-app notification to buyer
         $this->notifyBuyerOfDispatch($fulfilment);
 
+        // Anchor 21-day seller payout countdown from dispatch timestamp
+        try {
+            if ($fulfilment->order) {
+                app(SellerPayoutService::class)->anchorDispatchWindow($fulfilment->order, $dispatchedAt);
+            }
+        } catch (\Throwable $e) {
+            // Non-blocking
+        }
+
         $this->triggerEligibilitySync($fulfilment, 'fulfilment_dispatched');
 
         return $fulfilment->fresh();

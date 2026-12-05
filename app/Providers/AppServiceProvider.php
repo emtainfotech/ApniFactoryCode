@@ -103,6 +103,21 @@ HTML)
                     });
                 }
             }
+
+            // Self-healing check for 21-day seller payout columns & Return Management System tables
+            if (\Illuminate\Support\Facades\Schema::hasTable('seller_settlements') &&
+                !\Illuminate\Support\Facades\Schema::hasColumn('seller_settlements', 'dispatched_at')) {
+                $m1 = include base_path('database/migrations/2026_12_05_100001_enhance_seller_settlements_with_dispatch_payout_window.php');
+                if (is_object($m1) && method_exists($m1, 'up')) {
+                    $m1->up();
+                }
+            }
+            if (!\Illuminate\Support\Facades\Schema::hasTable('return_requests')) {
+                $m2 = include base_path('database/migrations/2026_12_05_100002_create_return_management_tables.php');
+                if (is_object($m2) && method_exists($m2, 'up')) {
+                    $m2->up();
+                }
+            }
         } catch (\Throwable $e) {
             // Silently suppress if DB is unreachable during early artisan or composer lifecycle
         }

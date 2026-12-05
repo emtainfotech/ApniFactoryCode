@@ -87,6 +87,7 @@
                 <li><a href="{{route('order.list', ['status' => 'Delivered'])}}"><i class="fa-solid fa-circle-check me-2" style="color: #198754;"></i>Delivered</a></li>
                 <li><a href="{{route('order.list', ['status' => 'Pending'])}}"><i class="fa-solid fa-clock-rotate-left me-2" style="color: #6c757d;"></i>Pending</a></li>
                 <li><a href="{{route('order.list', ['status' => 'Returned'])}}"><i class="fa-solid fa-arrow-rotate-left me-2" style="color: #dc3545;"></i>Returned</a></li>
+                <li><a href="{{route('seller.returns.index')}}"><i class="fa-solid fa-box-archive me-2 text-danger"></i>Return Management</a></li>
             </ul>
         </li>
         
@@ -127,6 +128,12 @@
             <a href="{{url('seller/transection')}}">
                 <div class="parent-icon i-payment"><i class="fa-solid fa-credit-card"></i></div>
                 <div class="menu-title">Payment</div>
+            </a>
+        </li>
+        <li>
+            <a href="{{route('seller.finance.settlements')}}">
+                <div class="parent-icon i-payment"><i class="fa-solid fa-calendar-check text-success"></i></div>
+                <div class="menu-title">Payouts (21-Day)</div>
             </a>
         </li>
         
@@ -263,6 +270,18 @@
             <a href="{{ route('admin.creditnotes.index') }}">
                 <div class="parent-icon"><i class="fa-solid fa-receipt text-success"></i></div>
                 <div class="menu-title">Generate Credit Notes</div>
+            </a>
+        </li>
+        <li>
+            <a href="{{ route('admin.finance.settlements.index') }}">
+                <div class="parent-icon"><i class="fa-solid fa-money-bill-transfer text-success"></i></div>
+                <div class="menu-title">Seller Payouts (21-Day)</div>
+            </a>
+        </li>
+        <li>
+            <a href="{{ route('admin.returns.index') }}">
+                <div class="parent-icon"><i class="fa-solid fa-rotate-left text-danger"></i></div>
+                <div class="menu-title">Return &amp; Refund CRM</div>
             </a>
         </li>
         @endif

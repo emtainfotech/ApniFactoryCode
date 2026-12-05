@@ -26,6 +26,9 @@ class Kernel extends ConsoleKernel
 
         // Process scheduled commission rules every minute
         $schedule->command('commissions:process-scheduled')->everyMinute();
+
+        // Sync 21-day post-dispatch seller payout windows & return holds hourly
+        $schedule->command('payouts:sync-eligibility')->hourly();
     }
 
     /**

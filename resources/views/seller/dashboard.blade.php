@@ -80,7 +80,69 @@
     </div>
 
     <div class="container py-5">
-        
+
+        @php
+            $sellerPayoutStats = null;
+            $openSellerReturns = 0;
+            try {
+                if (Auth::check() && \Illuminate\Support\Facades\Schema::hasTable('seller_settlements')) {
+                    $payoutSvc = app(\App\Services\SellerPayoutService::class);
+                    $payoutSvc->syncOverdueSettlements((int) Auth::id());
+                    $sellerPayoutStats = $payoutSvc->getSellerSummary((int) Auth::id());
+                }
+                if (Auth::check() && \Illuminate\Support\Facades\Schema::hasTable('return_requests')) {
+                    $openSellerReturns = \App\Models\ReturnRequest::where('seller_user_id', (int) Auth::id())
+                        ->whereIn('status', [\App\Models\ReturnRequest::STATUS_REQUESTED, \App\Models\ReturnRequest::STATUS_SELLER_RESPONSE_PENDING])
+                        ->count();
+                }
+            } catch (\Throwable $e) {}
+        @endphp
+
+        @if($sellerPayoutStats)
+        <div class="card border-0 shadow-sm mb-4" style="border-left: 5px solid #198754 !important;">
+            <div class="card-body">
+                <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                    <div>
+                        <h5 class="mb-0 fw-bold text-dark"><i class="fa-solid fa-money-bill-trend-up text-success me-2"></i>21-Day Payout &amp; Return Overview</h5>
+                        <small class="text-muted">Payouts mature 21 days from your factory/seller dispatch date.</small>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <a href="{{ route('seller.finance.settlements') }}" class="btn btn-success btn-sm">View Payout Schedule</a>
+                        <a href="{{ route('seller.returns.index') }}" class="btn btn-outline-danger btn-sm">
+                            Return Requests @if($openSellerReturns > 0)<span class="badge bg-danger ms-1">{{ $openSellerReturns }}</span>@endif
+                        </a>
+                    </div>
+                </div>
+                <div class="row g-3 text-center">
+                    <div class="col-6 col-md-3">
+                        <div class="p-2 rounded bg-light">
+                            <small class="text-muted d-block">In 21-Day Window</small>
+                            <strong class="fs-5 text-warning">₹{{ number_format($sellerPayoutStats['in_21_day_window'] ?? 0, 2) }}</strong>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="p-2 rounded bg-light">
+                            <small class="text-muted d-block">Ready for Payout</small>
+                            <strong class="fs-5 text-info">₹{{ number_format($sellerPayoutStats['ready_for_payout'] ?? 0, 2) }}</strong>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="p-2 rounded bg-light">
+                            <small class="text-muted d-block">Total Paid Out</small>
+                            <strong class="fs-5 text-success">₹{{ number_format($sellerPayoutStats['total_disbursed'] ?? 0, 2) }}</strong>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="p-2 rounded bg-light">
+                            <small class="text-muted d-block">Next Payout Date</small>
+                            <strong class="fs-6 text-dark">{{ $sellerPayoutStats['next_payout_date'] ?? 'Dispatch to start' }}</strong>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        @endif
+
         <!-- Thought of the Day -->
         <div class="row mb-5">
             <div class="col-12">

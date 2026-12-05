@@ -417,6 +417,7 @@ class OrderController extends Controller
                 foreach($cartattribut as $crtatrbt){
                     $attributedetail = ProductAttributes::where("id",$crtatrbt->product_attributes_id)->first();
                     $fndpcs = $attributedetail ? BoxPacking::where("id",$attributedetail->quantity)->first() : null;
+                    $attr["product_attributes_id"] = $crtatrbt->product_attributes_id;
                     $attr["boxpacking"] = $fndpcs ? $fndpcs->name : ($attributedetail->quantity ?? '1 Unit');
                     $fndclr = $attributedetail ? ShadeCard::where("id",$attributedetail->color)->first() : null;
                     $attr["color"] = $fndclr ? $fndclr->name : ($attributedetail->color ?? 'Standard');
@@ -638,12 +639,12 @@ class OrderController extends Controller
         }
         $data = $order;
         $cartattribut = DB::table("orderdetail")
-            ->select('product_id','productname','hsn','brdcmpcat','attribute','coupondetail','productimage')
+            ->select('id','product_id','productname','hsn','brdcmpcat','attribute','coupondetail','productimage')
             ->where("order_id", $order->id)
             ->get();
         if ($cartattribut->isEmpty()) {
             $cartattribut = DB::table("orderdetail")
-                ->select('product_id','productname','hsn','brdcmpcat','attribute','coupondetail','productimage')
+                ->select('id','product_id','productname','hsn','brdcmpcat','attribute','coupondetail','productimage')
                 ->where("orderno", $orderno)
                 ->get();
         }
@@ -668,6 +669,7 @@ class OrderController extends Controller
                 $pcs = ($pcsRaw !== null && trim((string)$pcsRaw) !== '' && strtolower((string)$pcsRaw) !== 'null') ? (int)$pcsRaw : null;
 
                 $normalizedAttrs[] = [
+                    'product_attributes_id' => isset($row['product_attributes_id']) ? (int)$row['product_attributes_id'] : null,
                     'boxpacking'    => $pack !== '' ? $pack : 'Standard Pack',
                     'color'         => trim((string)($row['color'] ?? $row['shade'] ?? 'Standard')) ?: 'Standard',
                     'qty'           => $qtyVal,
@@ -682,6 +684,8 @@ class OrderController extends Controller
                 ];
             }
 
+            $or['id'] = $orderdetail->id ?? null;
+            $or['product_id'] = $orderdetail->product_id ?? null;
             $or['productname'] = $orderdetail->productname;
             $or['productimage'] = $orderdetail->productimage;
             $or['hsn'] = $orderdetail->hsn;
@@ -1468,9 +1472,10 @@ class OrderController extends Controller
                 }
                 \Illuminate\Support\Facades\Cache::forget("seller_pending_orders_{$order->user_id}");
                 \App\Helper\Helper::$orderStatusCache = [];
+                app(\App\Services\SellerPayoutService::class)->anchorDispatchWindow($order, now());
             } catch (\Throwable $e) {}
 
-            return back()->withSuccess(["Order #{$orderno} successfully dispatched with tracking details! Status changed to In Transit."]);
+            return back()->withSuccess(["Order #{$orderno} successfully dispatched with tracking details! Status changed to In Transit. Your 21-day payout countdown has started."]);
         }
 
         // 3. UPDATE TRACKING DETAILS (when already dispatched, seller editing LR/info)
