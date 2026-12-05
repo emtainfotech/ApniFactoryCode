@@ -12,6 +12,30 @@
     background: #ffffff !important; 
     box-shadow: 2px 0 15px rgba(0, 0, 0, 0.04) !important;
     border-right: 1px solid #eef0f4 !important;
+    position: fixed !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    height: 100vh !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    overscroll-behavior: contain;
+}
+.sidebar-wrapper .metismenu {
+    padding-bottom: 36px !important;
+}
+.sidebar-wrapper::-webkit-scrollbar {
+    width: 6px;
+}
+.sidebar-wrapper::-webkit-scrollbar-track {
+    background: transparent;
+}
+.sidebar-wrapper::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 999px;
+}
+.sidebar-wrapper::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
 }
 
 /* Header background matching the top bar */

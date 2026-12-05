@@ -143,7 +143,7 @@
         <div class="card">
             <div class="card-body">
                 <div class="table-responsive">
-                    <table class="table align-middle mb-0 table-hover">
+                    <table class="table table-sm align-middle mb-0 table-hover">
                         <thead class="table-light">
                             <tr>
                                 <th>Settlement / Order</th>

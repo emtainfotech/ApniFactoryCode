@@ -1,5 +1,5 @@
 <!--sidebar wrapper -->
-	<div class="sidebar-wrapper" data-simplebar="true">
+	<div class="sidebar-wrapper">
     <div class="sidebar-header">
         <div>
             <img src="{{ asset('public/img/Apni-Factory-3.png')}}" class="logo-icon" alt="logo icon">
@@ -186,7 +186,12 @@
         @endif
 
         @if(auth()->check() && auth()->user()->isAdmin())
-        <li class="menu-label text-uppercase small fw-bold text-danger px-3 pt-2 pb-1">Admin Dashboard</li>
+        <li class="px-3 pt-2 pb-1">
+            <div class="d-flex align-items-center justify-content-between rounded px-2 py-1" style="background: #fef2f2; border: 1px solid #fecaca;">
+                <span class="small fw-bold text-danger text-uppercase" style="font-size: 10.5px; letter-spacing: .04em;">Finance Management</span>
+                <span class="badge bg-danger" style="font-size: 9.5px;">Admin</span>
+            </div>
+        </li>
         <li>
             <a href="{{ url('/admin') }}">
                 <div class="parent-icon"><i class="fa-solid fa-gauge-high text-danger"></i></div>
@@ -223,6 +228,7 @@
                 <div class="menu-title">GST / HSN Tax Master</div>
             </a>
         </li>
+        <li class="menu-label text-uppercase small fw-bold text-secondary px-3 pt-2 pb-1" style="font-size: 10px;">Operations &amp; CRM</li>
         <li>
             <a href="{{ route('admin.claims.index') }}">
                 <div class="parent-icon"><i class="fa-solid fa-gavel text-warning"></i></div>
@@ -341,6 +347,14 @@
 				<nav class="navbar navbar-expand gap-3">
 					<div class="mobile-toggle-menu"><i class="fa-solid fa-bars"></i>
 					</div>
+					@if($isAdminUser && $isAdminPortalRoute)
+					<div class="d-flex align-items-center gap-2 flex-grow-1">
+						<span class="badge bg-danger px-2 py-1" style="font-size: 11px;">
+							<i class="fa-solid fa-coins me-1"></i> Finance Management Portal
+						</span>
+						<span class="text-muted small d-none d-md-inline">Admin Control &amp; 21-Day Payout Suite</span>
+					</div>
+					@else
 					<div class="search-bar flex-grow-1">
 						<div class="position-relative search-bar-box">
 							<form action="{{ url('seller/product') }}" method="GET">
@@ -349,6 +363,7 @@
 						    </form>
 						</div>
 					</div>
+					@endif
 					<div class="top-menu ms-auto">
 						<ul class="navbar-nav align-items-center gap-1">
 							<li class="nav-item mobile-search-icon">
