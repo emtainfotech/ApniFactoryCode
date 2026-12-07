@@ -22,6 +22,8 @@ class Customer extends Model
         'type',
         'status',
         'deviceid',
+        'firebaseid',
+        'fcm_token',
         'location',
         'followers',
         'followings',

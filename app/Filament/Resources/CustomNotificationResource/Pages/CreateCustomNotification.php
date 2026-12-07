@@ -31,7 +31,8 @@ class CreateCustomNotification extends CreateRecord
                 $record->screen,
                 $record->screenid,
                 $targetAudience,
-                $record->customer_id
+                $record->customer_id,
+                true
             );
 
             $deviceCount = $result['sent_count'] ?? ($result['tokens_found'] ?? 0);

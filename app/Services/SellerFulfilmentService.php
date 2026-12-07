@@ -627,16 +627,16 @@ class SellerFulfilmentService
     protected function notifyBuyerOfDispatch(SellerFulfilment $fulfilment): void
     {
         try {
-            DB::table('notifications')->insert([
-                'customer_id' => $fulfilment->customer_id,
-                'title'       => 'Order Dispatched: #' . ($fulfilment->order?->orderno ?? $fulfilment->order_id),
-                'message'     => "Your order has been dispatched via {$fulfilment->transporter_name}. LR/Bilty #{$fulfilment->lr_number}. Freight is To-Pay (Buyer-Paid).",
-                'type'        => 'order_dispatched',
-                'order_id'    => $fulfilment->order_id,
-                'read_status' => 0,
-                'created_at'  => now(),
-                'updated_at'  => now(),
-            ]);
+            $orderNo = (string) ($fulfilment->order?->orderno ?? $fulfilment->order_id);
+            $title = 'Order Dispatched: #' . $orderNo;
+            $message = "Your order has been dispatched via {$fulfilment->transporter_name}. LR/Bilty #{$fulfilment->lr_number}. Freight is To-Pay (Buyer-Paid).";
+
+            if ((int) $fulfilment->customer_id > 0) {
+                app(NotificationService::class)->send('customer', (int) $fulfilment->customer_id, $title, $message, [
+                    'screen'   => $orderNo !== '' ? 'track_order' : 'orders',
+                    'screenid' => $orderNo,
+                ]);
+            }
         } catch (\Throwable $e) {
             // Notification failure must not roll back a valid dispatch record
         }

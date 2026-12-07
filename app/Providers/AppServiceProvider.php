@@ -60,7 +60,7 @@ HTML)
 
         // Self-healing schema check: runs once per deployment (cached via sentinel file) to avoid per-request metadata queries
         try {
-            $schemaFlag = storage_path('framework/schema_bootstrapped_20261205_v4.flag');
+            $schemaFlag = storage_path('framework/schema_bootstrapped_20261207_v5.flag');
             $shouldRunSchemaCheck = app()->runningUnitTests() || !file_exists($schemaFlag);
 
             if ($shouldRunSchemaCheck) {
@@ -131,13 +131,24 @@ HTML)
                     }
                 }
 
+                if (\Illuminate\Support\Facades\Schema::hasTable('customers') &&
+                    (!\Illuminate\Support\Facades\Schema::hasColumn('customers', 'firebaseid') ||
+                     !\Illuminate\Support\Facades\Schema::hasColumn('customers', 'fcm_token'))) {
+                    $m4 = include base_path('database/migrations/2026_12_07_100001_ensure_fcm_token_columns_on_customers_table.php');
+                    if (is_object($m4) && method_exists($m4, 'up')) {
+                        $m4->up();
+                    }
+                }
+
                 if (!app()->runningUnitTests() &&
                     \Illuminate\Support\Facades\Schema::hasTable('sliders') &&
                     \Illuminate\Support\Facades\Schema::hasColumn('sliders', 'placement') &&
                     \Illuminate\Support\Facades\Schema::hasColumn('sliders', 'cta_link') &&
                     \Illuminate\Support\Facades\Schema::hasTable('notifications') &&
                     \Illuminate\Support\Facades\Schema::hasColumn('notifications', 'image') &&
-                    \Illuminate\Support\Facades\Schema::hasColumn('notifications', 'screen')) {
+                    \Illuminate\Support\Facades\Schema::hasColumn('notifications', 'screen') &&
+                    \Illuminate\Support\Facades\Schema::hasTable('customers') &&
+                    \Illuminate\Support\Facades\Schema::hasColumn('customers', 'fcm_token')) {
                     @file_put_contents($schemaFlag, date('c'));
                 }
             }

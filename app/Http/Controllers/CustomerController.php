@@ -430,8 +430,15 @@ $data = [
         if ($passwordMatches) {
             Customer::where('id', $rmn->id)->update([
                 "lastlogin" => date('Y-m-d H:i:s'),
-                "deviceid"  => $deviceid
             ]);
+            if (trim($deviceid) !== '') {
+                try {
+                    app(\App\Services\NotificationService::class)->updateDeviceToken('customer', (int)$rmn->id, $deviceid);
+                } catch (\Throwable $e) {
+                    Customer::where('id', $rmn->id)->update(["deviceid" => $deviceid]);
+                }
+            }
+            $rmn = Customer::find($rmn->id);
             $add = CustomerAddress::where('customer_id', $rmn->id)->first();
             $rmn['address'] = !empty($add) ? $add : (object)[];
             return response()->json(["status" => true, "code" => 100, "msg" => "Signed in successfully.", "data" => $rmn]);
@@ -465,8 +472,14 @@ $data = [
 
         Customer::where('id', $rmn->id)->update([
             "lastlogin" => date('Y-m-d H:i:s'),
-            "deviceid"  => $deviceid,
         ]);
+        if (trim($deviceid) !== '') {
+            try {
+                app(\App\Services\NotificationService::class)->updateDeviceToken('customer', (int)$rmn->id, $deviceid);
+            } catch (\Throwable $e) {
+                Customer::where('id', $rmn->id)->update(["deviceid" => $deviceid]);
+            }
+        }
         DB::table('tbl_otp')->where('otpon', $target)->delete();
         $rmn = Customer::find($rmn->id);
         $add = CustomerAddress::where('customer_id', $rmn->id)->first();
@@ -584,6 +597,12 @@ $data = [
                 $data["whatsappno"] = $whatsapp;
             }
             $customerId = Customer::insertGetId($data);
+            $regDeviceId = trim((string) ($request->input('deviceid') ?? $request->input('fcm_token') ?? ''));
+            if ($regDeviceId !== '') {
+                try {
+                    app(\App\Services\NotificationService::class)->updateDeviceToken('customer', (int)$customerId, $regDeviceId);
+                } catch (\Throwable $e) {}
+            }
             $newCustomer = Customer::find($customerId);
             try {
                 static::sendWelcomeRegistrationWhatsapp($mobile, $name);

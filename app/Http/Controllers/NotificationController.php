@@ -202,7 +202,7 @@ class NotificationController extends Controller
             })
             ->where(function ($sub) {
                 $sub->whereNull('type')
-                    ->orWhereIn('type', ['customer', 'broadcast', 'promo', 'order', 'system']);
+                    ->orWhereNotIn('type', ['seller', 'admin', 'agent', 'claim_lodged']);
             })
             ->orderBy('id', 'desc')
             ->limit(50)

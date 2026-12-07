@@ -169,7 +169,7 @@ class OrderController extends Controller
                     } catch (\Throwable $e) {}
                 }
             $token = Customer::where("id",$customerid)->first();
-            $tokenid = $token ? ($token->firebaseid ?? '') : '';
+            $tokenid = app(\App\Services\NotificationService::class)->resolveCustomerToken($token) ?? '';
             if ($tokenid !== '') {
                 try { $this->sendnotification($tokenid,'order_transectionsuccess',$orderNo); } catch (\Throwable $e) {}
             }
@@ -279,7 +279,7 @@ class OrderController extends Controller
         $customer = !empty($order_id) ? DB::table("transections")->where("order_no", $order_id)->first() : null;
         if ($customer) {
             $token = Customer::where("id", $customer->customer_id)->first();
-            $tokenid = $token ? ($token->firebaseid ?? '') : '';
+            $tokenid = app(\App\Services\NotificationService::class)->resolveCustomerToken($token) ?? '';
             if ($tokenid !== '') {
                 try { $this->sendnotification($tokenid, 'order_transectionfailed', $order_id); } catch (\Throwable $e) {}
             }
@@ -1308,13 +1308,16 @@ class OrderController extends Controller
          try {
              $token = Customer::where("mobile", $request->buyermobile)->first();
              if ($token) {
-                 $tokenid = $token->firebaseid;
+                 $tokenid = app(\App\Services\NotificationService::class)->resolveCustomerToken($token) ?? '';
                  $title = 'Your Order Status is Updated !!!';
-                 $screendataid = '';
-                 $mobilescreen = '';
+                 $screendataid = (string)$request->orderno;
+                 $mobilescreen = 'track_order';
                  $body = 'Your Order of OrderID #' . $request->orderno . ' status has Changed to ' . $request->status . ' Please Check Your Order Details';
-                 if (!empty($tokenid)) {
-                     $this->sendnotificationfcm($tokenid, $title, $body, $mobilescreen, $screendataid);
+                 if ($tokenid !== '') {
+                     app(\App\Services\NotificationService::class)->sendFcmPush($tokenid, $title, $body, [
+                         'screen' => $mobilescreen,
+                         'screenid' => $screendataid,
+                     ]);
                  }
                  $savenotification = [
                      "customer_id" => $token->id,

@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Http;
 use App\Models\User;
 use App\Models\Customer;
+use Google\Client as GoogleClient;
+use Illuminate\Support\Facades\Schema;
 
 class NotificationService
 {
@@ -65,7 +67,7 @@ class NotificationService
                 $recipientName = $customer->name;
                 $recipientEmail = $customer->email;
                 $recipientMobile = $customer->mobile;
-                $fcmToken = $customer->deviceid ?? $customer->fcm_token ?? $customer->device_token ?? null;
+                $fcmToken = $this->resolveCustomerToken($customer);
             }
         } elseif (in_array($recipientType, ['seller', 'admin'])) {
             $user = User::find($recipientId);
@@ -77,11 +79,11 @@ class NotificationService
             }
         }
 
-        // 2. Firebase Cloud Messaging (FCM Mobile Push)
-        if ($fcmToken || !empty($extraData['force_push'])) {
+        // 2. Firebase Cloud Messaging (FCM Mobile Push via HTTP v1)
+        if ($this->isValidDeviceToken($fcmToken) || !empty($extraData['force_push'])) {
             $results['push'] = $this->sendFcmPush($fcmToken, $title, $message, $extraData);
         } else {
-            Log::info("FCM Push skipped (No device token registered for {$recipientType} #{$recipientId}) - Payload: {$title}");
+            Log::info("FCM Push skipped (No valid device token registered for {$recipientType} #{$recipientId}) - Payload: {$title}");
             $results['push'] = 'skipped_no_token';
         }
 
@@ -98,18 +100,183 @@ class NotificationService
         return $results;
     }
 
+    public function resolveCustomerToken(?Customer $customer): ?string
+    {
+        if (!$customer) {
+            return null;
+        }
+        foreach ([$customer->fcm_token ?? null, $customer->firebaseid ?? null, $customer->deviceid ?? null, $customer->device_token ?? null] as $candidate) {
+            $clean = trim((string) ($candidate ?? ''));
+            if ($this->isValidDeviceToken($clean)) {
+                return $clean;
+            }
+        }
+        return null;
+    }
+
+    public function isValidDeviceToken(?string $token): bool
+    {
+        $clean = trim((string) ($token ?? ''));
+        if ($clean === '' || in_array(strtolower($clean), ['none', 'null', 'na', 'n/a', 'undefined'], true)) {
+            return false;
+        }
+        if (app()->runningUnitTests()) {
+            return true;
+        }
+        return strlen($clean) >= 20;
+    }
+
+    protected function getFcmServiceAccountPath(): string
+    {
+        return storage_path('app/keysfirebase.json');
+    }
+
+    protected function getFcmProjectId(): string
+    {
+        $path = $this->getFcmServiceAccountPath();
+        if (file_exists($path)) {
+            $decoded = json_decode((string) file_get_contents($path), true);
+            if (!empty($decoded['project_id'])) {
+                return (string) $decoded['project_id'];
+            }
+        }
+        return (string) (env('FIREBASE_PROJECT_ID') ?: 'apni-factory');
+    }
+
+    protected function getFcmAccessToken(): ?string
+    {
+        $testToken = config('services.fcm.test_access_token') ?: env('FCM_TEST_ACCESS_TOKEN');
+        if (!empty($testToken)) {
+            return (string) $testToken;
+        }
+
+        $serviceAccountPath = $this->getFcmServiceAccountPath();
+        if (!file_exists($serviceAccountPath)) {
+            return null;
+        }
+
+        return Cache::remember('fcm_v1_oauth_access_token', now()->addMinutes(45), function () use ($serviceAccountPath) {
+            $client = new GoogleClient();
+            $client->setAuthConfig($serviceAccountPath);
+            $client->addScope('https://www.googleapis.com/auth/firebase.messaging');
+            $tokenData = $client->fetchAccessTokenWithAssertion();
+            return !empty($tokenData['access_token']) ? (string) $tokenData['access_token'] : null;
+        });
+    }
+
+    protected function buildFcmV1Payload(string $deviceToken, string $title, string $message, array $data = [], ?string $imageUrl = null): array
+    {
+        $notification = [
+            'title' => $title,
+            'body'  => $message,
+        ];
+        $androidNotification = [
+            'channel_id'              => 'high_importance_channel',
+            'icon'                    => 'ic_launcher',
+            'sound'                   => 'default',
+            'click_action'            => 'FLUTTER_NOTIFICATION_CLICK',
+            'notification_priority'   => 'PRIORITY_MAX',
+            'visibility'              => 'PUBLIC',
+            'default_sound'           => true,
+            'default_vibrate_timings' => true,
+        ];
+
+        if (!empty($imageUrl)) {
+            $notification['image'] = $imageUrl;
+            $androidNotification['image'] = $imageUrl;
+        }
+
+        $stringData = [
+            'click_action' => 'FLUTTER_NOTIFICATION_CLICK',
+            'title'        => $title,
+            'body'         => $message,
+            'msg'          => $message,
+            'timestamp'    => (string) time(),
+        ];
+        if (!empty($imageUrl)) {
+            $stringData['image'] = $imageUrl;
+            $stringData['banner'] = $imageUrl;
+        }
+        foreach ($data as $k => $v) {
+            if (is_scalar($v)) {
+                $stringData[(string) $k] = (string) $v;
+            } elseif (is_array($v)) {
+                $stringData[(string) $k] = (string) json_encode($v);
+            }
+        }
+
+        return [
+            'message' => [
+                'token'        => $deviceToken,
+                'notification' => $notification,
+                'android'      => [
+                    'priority'     => 'HIGH',
+                    'notification' => $androidNotification,
+                ],
+                'apns' => [
+                    'payload' => [
+                        'aps' => [
+                            'sound'           => 'default',
+                            'badge'           => 1,
+                            'mutable-content' => 1,
+                        ],
+                    ],
+                ],
+                'data' => $stringData,
+            ],
+        ];
+    }
+
+    protected function dispatchFcmV1Message(string $deviceToken, string $title, string $message, array $data = [], ?string $imageUrl = null): bool
+    {
+        if (!$this->isValidDeviceToken($deviceToken)) {
+            return false;
+        }
+
+        $accessToken = $this->getFcmAccessToken();
+        if (empty($accessToken)) {
+            Log::info("[MOCK FCM PUSH] No Firebase service account token available. Target token '{$deviceToken}': [{$title}] {$message}", $data);
+            return app()->runningUnitTests();
+        }
+
+        $projectId = $this->getFcmProjectId();
+        $url = "https://fcm.googleapis.com/v1/projects/{$projectId}/messages:send";
+        $payload = $this->buildFcmV1Payload($deviceToken, $title, $message, $data, $imageUrl);
+
+        $response = Http::withToken($accessToken)
+            ->acceptJson()
+            ->timeout(8)
+            ->post($url, $payload);
+
+        if ($response->successful()) {
+            return true;
+        }
+
+        if ($response->status() === 401 && empty(config('services.fcm.test_access_token'))) {
+            Cache::forget('fcm_v1_oauth_access_token');
+            $freshToken = $this->getFcmAccessToken();
+            if (!empty($freshToken)) {
+                $retry = Http::withToken($freshToken)->acceptJson()->timeout(8)->post($url, $payload);
+                if ($retry->successful()) {
+                    return true;
+                }
+                $response = $retry;
+            }
+        }
+
+        Log::warning("FCM v1 push failed (HTTP {$response->status()}) for token prefix " . substr($deviceToken, 0, 14) . ": " . $response->body());
+        return false;
+    }
+
     /**
-     * Send FCM Push Notification via HTTP v1 or Legacy API with safe local simulation fallback.
+     * Send FCM Push Notification via Firebase HTTP v1 API.
      */
     public function sendFcmPush($token, string $title, string $message, array $data = []): bool
     {
-        $serverKey = env('FCM_SERVER_KEY');
-        $img = !empty($data['image']) ? $data['image'] : (!empty($data['banner']) ? $data['banner'] : null);
-
-        if (!$serverKey) {
-            // Local simulation / Mock mode
-            Log::info("[MOCK FCM PUSH] Sent to token '{$token}': [{$title}] {$message}", $data);
-            return true;
+        $rawImg = !empty($data['image']) ? (string) $data['image'] : (!empty($data['banner']) ? (string) $data['banner'] : null);
+        $img = null;
+        if (!empty($rawImg)) {
+            $img = str_starts_with($rawImg, 'http') ? $rawImg : url('storage/' . ltrim($rawImg, '/'));
         }
 
         if (empty($token)) {
@@ -117,47 +284,15 @@ class NotificationService
         }
 
         try {
-            $payload = [
-                'to' => $token,
-                'notification' => [
-                    'title' => $title,
-                    'body'  => $message,
-                    'sound' => 'default',
-                    'badge' => '1',
-                    'image' => $img,
-                    'android_channel_id' => 'high_importance_channel',
-                ],
-                'android' => [
-                    'priority' => 'high',
-                    'notification' => [
-                        'channel_id' => 'high_importance_channel',
-                        'image' => $img,
-                        'sound' => 'default',
-                        'default_vibrate_timings' => true,
-                        'default_sound' => true,
-                    ],
-                ],
-                'data' => array_merge($data, [
-                    'click_action' => 'FLUTTER_NOTIFICATION_CLICK',
-                    'timestamp'    => time(),
-                ]),
-                'priority' => 'high',
-            ];
-
-            $response = Http::withHeaders([
-                'Authorization' => 'key=' . $serverKey,
-                'Content-Type'  => 'application/json',
-            ])->timeout(5)->post('https://fcm.googleapis.com/fcm/send', $payload);
-
-            return $response->successful();
-        } catch (\Exception $e) {
+            return $this->dispatchFcmV1Message((string) $token, $title, $message, $data, $img);
+        } catch (\Throwable $e) {
             Log::error("FCM Push delivery error: " . $e->getMessage());
             return false;
         }
     }
 
     /**
-     * Broadcast Custom Notification with Banner & Deep Link to customers from Admin Dashboard.
+     * Broadcast Custom Notification with Banner & Deep Link to customers via FCM HTTP v1 API.
      */
     public function broadcastCustomPush(
         string $title,
@@ -166,12 +301,12 @@ class NotificationService
         ?string $screen = null,
         ?string $screenId = null,
         string $targetAudience = 'all_customers',
-        ?int $customerId = null
+        ?int $customerId = null,
+        bool $skipDbInsert = false
     ): array {
-        $serverKey = env('FCM_SERVER_KEY');
         $fullImageUrl = null;
         if (!empty($imageUrl)) {
-            $fullImageUrl = str_starts_with($imageUrl, 'http') ? $imageUrl : url('storage/' . $imageUrl);
+            $fullImageUrl = str_starts_with($imageUrl, 'http') ? $imageUrl : url('storage/' . ltrim($imageUrl, '/'));
         }
 
         $deepData = [
@@ -185,105 +320,80 @@ class NotificationService
             'deep_link' => ($screen && $screenId) ? "{$screen}/{$screenId}" : '',
         ];
 
-        // 1. Save to database
+        $selectCols = ['id', 'deviceid'];
+        if (Schema::hasColumn('customers', 'firebaseid')) {
+            $selectCols[] = 'firebaseid';
+        }
+        if (Schema::hasColumn('customers', 'fcm_token')) {
+            $selectCols[] = 'fcm_token';
+        }
+
+        // 1. Save to database (unless caller already created the record, e.g. Filament CreateCustomNotification)
+        $tokens = [];
         if ($targetAudience === 'specific_customer' && $customerId) {
-            DB::table('notifications')->insert([
-                'customer_id' => $customerId,
-                'title'       => $title,
-                'msg'         => $message,
-                'type'        => 'promo',
-                'image'       => $imageUrl,
-                'deep_link'   => $deepData['deep_link'],
-                'screen'      => $screen,
-                'screenid'    => $screenId,
-                'msgread'     => 0,
-                'created_at'  => now(),
-                'updated_at'  => now(),
-            ]);
-            $tokens = Customer::where('id', $customerId)
-                ->where(function($q) {
-                    $q->whereNotNull('deviceid')->orWhereNotNull('fcm_token');
-                })
-                ->pluck('deviceid')
-                ->filter()
-                ->unique()
-                ->toArray();
-        } else {
-            // Broadcast to all customers
-            DB::table('notifications')->insert([
-                'customer_id' => null, // null = broadcast to all customers
-                'title'       => $title,
-                'msg'         => $message,
-                'type'        => 'broadcast',
-                'image'       => $imageUrl,
-                'deep_link'   => $deepData['deep_link'],
-                'screen'      => $screen,
-                'screenid'    => $screenId,
-                'msgread'     => 0,
-                'created_at'  => now(),
-                'updated_at'  => now(),
-            ]);
-            $tokens = Customer::whereNotNull('deviceid')
-                ->pluck('deviceid')
-                ->filter()
-                ->unique()
-                ->toArray();
-        }
-
-        $sentCount = 0;
-        if (empty($serverKey)) {
-            Log::info("[MOCK BROADCAST PUSH] To " . count($tokens) . " devices: [{$title}] {$message}", $deepData);
-            return [
-                'success' => true,
-                'sent_count' => count($tokens),
-                'mock' => true,
-            ];
-        }
-
-        $chunks = array_chunk($tokens, 500);
-        foreach ($chunks as $chunk) {
-            if (empty($chunk)) continue;
-            try {
-                $payload = [
-                    'registration_ids' => array_values($chunk),
-                    'notification' => [
-                        'title' => $title,
-                        'body'  => $message,
-                        'image' => $fullImageUrl,
-                        'sound' => 'default',
-                        'android_channel_id' => 'high_importance_channel',
-                    ],
-                    'android' => [
-                        'priority' => 'high',
-                        'notification' => [
-                            'channel_id' => 'high_importance_channel',
-                            'image' => $fullImageUrl,
-                            'sound' => 'default',
-                        ],
-                    ],
-                    'data' => array_merge($deepData, [
-                        'click_action' => 'FLUTTER_NOTIFICATION_CLICK',
-                        'timestamp'    => time(),
-                    ]),
-                    'priority' => 'high',
-                ];
-
-                $response = Http::withHeaders([
-                    'Authorization' => 'key=' . $serverKey,
-                    'Content-Type'  => 'application/json',
-                ])->timeout(10)->post('https://fcm.googleapis.com/fcm/send', $payload);
-
-                if ($response->successful()) {
-                    $sentCount += count($chunk);
+            if (!$skipDbInsert) {
+                DB::table('notifications')->insert([
+                    'customer_id' => $customerId,
+                    'title'       => $title,
+                    'msg'         => $message,
+                    'type'        => 'promo',
+                    'image'       => $imageUrl,
+                    'deep_link'   => $deepData['deep_link'],
+                    'screen'      => $screen,
+                    'screenid'    => $screenId,
+                    'msgread'     => 0,
+                    'created_at'  => now(),
+                    'updated_at'  => now(),
+                ]);
+            }
+            $cust = Customer::select($selectCols)->find($customerId);
+            if ($cust) {
+                $resolved = $this->resolveCustomerToken($cust);
+                if ($resolved !== null) {
+                    $tokens[] = $resolved;
                 }
-            } catch (\Exception $e) {
-                Log::error("Broadcast push chunk error: " . $e->getMessage());
+            }
+        } else {
+            if (!$skipDbInsert) {
+                DB::table('notifications')->insert([
+                    'customer_id' => null,
+                    'title'       => $title,
+                    'msg'         => $message,
+                    'type'        => 'broadcast',
+                    'image'       => $imageUrl,
+                    'deep_link'   => $deepData['deep_link'],
+                    'screen'      => $screen,
+                    'screenid'    => $screenId,
+                    'msgread'     => 0,
+                    'created_at'  => now(),
+                    'updated_at'  => now(),
+                ]);
+            }
+            $customers = Customer::select($selectCols)->get();
+            foreach ($customers as $cust) {
+                $resolved = $this->resolveCustomerToken($cust);
+                if ($resolved !== null) {
+                    $tokens[] = $resolved;
+                }
+            }
+        }
+
+        $tokens = array_values(array_unique($tokens));
+        $sentCount = 0;
+
+        foreach ($tokens as $tok) {
+            try {
+                if ($this->dispatchFcmV1Message($tok, $title, $message, $deepData, $fullImageUrl)) {
+                    $sentCount++;
+                }
+            } catch (\Throwable $e) {
+                Log::error("Broadcast push error: " . $e->getMessage());
             }
         }
 
         return [
-            'success' => true,
-            'sent_count' => $sentCount,
+            'success'      => true,
+            'sent_count'   => $sentCount,
             'tokens_found' => count($tokens),
         ];
     }
@@ -345,10 +455,22 @@ class NotificationService
      */
     public function updateDeviceToken(string $type, int $id, string $token): bool
     {
+        $cleanToken = trim($token);
+        if ($cleanToken === '') {
+            return false;
+        }
+
         if ($type === 'customer') {
-            return (bool) Customer::where('id', $id)->update(['fcm_token' => $token]);
+            $updateData = ['deviceid' => $cleanToken];
+            if (Schema::hasColumn('customers', 'firebaseid')) {
+                $updateData['firebaseid'] = $cleanToken;
+            }
+            if (Schema::hasColumn('customers', 'fcm_token')) {
+                $updateData['fcm_token'] = $cleanToken;
+            }
+            return (bool) Customer::where('id', $id)->update($updateData);
         } elseif ($type === 'seller' || $type === 'user') {
-            return (bool) User::where('id', $id)->update(['fcm_token' => $token]);
+            return (bool) User::where('id', $id)->update(['fcm_token' => $cleanToken]);
         }
         return false;
     }

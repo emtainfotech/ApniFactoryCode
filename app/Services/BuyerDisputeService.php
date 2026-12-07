@@ -551,17 +551,14 @@ class BuyerDisputeService
                 'updated_at'  => now(),
             ]);
 
-            // Notify Buyer confirmation
-            DB::table('notifications')->insert([
-                'user_id'     => 0,
-                'customer_id' => $claim->customer_id,
-                'title'       => "Claim Confirmation: #{$claim->claim_ref}",
-                'msg'         => "Your {$claim->claim_type} report has been recorded under reference #{$claim->claim_ref}. Operations and the seller have been notified.",
-                'msgread'     => 0,
-                'type'        => 'claim_confirmation',
-                'created_at'  => now(),
-                'updated_at'  => now(),
-            ]);
+            // Notify Buyer confirmation (DB + Push Notification Center)
+            \App\Helper\Helper::addnotificationindb(
+                (int) $claim->customer_id,
+                'customer',
+                "Claim Confirmation: #{$claim->claim_ref}",
+                "Your {$claim->claim_type} report has been recorded under reference #{$claim->claim_ref}. Operations and the seller have been notified.",
+                ['screen' => 'orders']
+            );
         } catch (\Throwable $e) {
             // Notification failures must not abort claim creation
         }
@@ -570,16 +567,13 @@ class BuyerDisputeService
     protected function notifyStakeholdersOnSellerResponse(FulfilmentClaim $claim): void
     {
         try {
-            DB::table('notifications')->insert([
-                'user_id'     => 0,
-                'customer_id' => $claim->customer_id,
-                'title'       => "Seller Responded: #{$claim->claim_ref}",
-                'msg'         => "The manufacturer/seller has responded to your claim #{$claim->claim_ref}.",
-                'msgread'     => 0,
-                'type'        => 'seller_responded_claim',
-                'created_at'  => now(),
-                'updated_at'  => now(),
-            ]);
+            \App\Helper\Helper::addnotificationindb(
+                (int) $claim->customer_id,
+                'customer',
+                "Seller Responded: #{$claim->claim_ref}",
+                "The manufacturer/seller has responded to your claim #{$claim->claim_ref}.",
+                ['screen' => 'orders']
+            );
         } catch (\Throwable $e) {
         }
     }

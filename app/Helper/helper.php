@@ -240,7 +240,7 @@ class Helper {
      return self::$orderStatusCache[$id];
  }
  
- public static function addnotificationindb($userid,$usertype,$title,$msg){
+ public static function addnotificationindb($userid,$usertype,$title,$msg, array $extraData = []){
      try {
          $arymsg = array(
              "customer_id" => ($usertype === 'customer' ? $userid : null),
@@ -248,11 +248,33 @@ class Helper {
              "title"       => $title,
              "msg"         => $msg,
              "type"        => $usertype,
+             "screen"      => $extraData['screen'] ?? null,
+             "screenid"    => isset($extraData['screenid']) ? (string)$extraData['screenid'] : null,
              "msgread"     => 0,
              "created_at"  => now(),
              "updated_at"  => now()
          );
-         return DB::table("notifications")->insert($arymsg);
+         $inserted = DB::table("notifications")->insert($arymsg);
+
+         if ($usertype === 'customer' && (int)$userid > 0) {
+             try {
+                 $customer = \App\Models\Customer::find((int)$userid);
+                 $notifService = app(\App\Services\NotificationService::class);
+                 $fcmToken = $notifService->resolveCustomerToken($customer);
+                 if ($fcmToken !== null) {
+                     $pushData = array_merge([
+                         'screen' => (str_contains(strtolower($title), 'return') || str_contains(strtolower($title), 'order'))
+                             ? 'orders'
+                             : 'none',
+                     ], $extraData);
+                     $notifService->sendFcmPush($fcmToken, (string)$title, (string)$msg, $pushData);
+                 }
+             } catch (\Throwable $pushEx) {
+                 // Non-blocking push dispatch
+             }
+         }
+
+         return $inserted;
      } catch (\Throwable $e) {
          return false;
      }
