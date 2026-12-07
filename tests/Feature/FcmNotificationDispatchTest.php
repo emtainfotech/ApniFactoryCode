@@ -192,6 +192,12 @@ class FcmNotificationDispatchTest extends TestCase
         // 2 FCM pushes fired: Helper::addnotificationindb + notifyBuyerOfDispatch
         Http::assertSentCount(2);
 
+        $health = $this->getJson('/api/push/health');
+        $health->assertStatus(200)
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('data.oauth_ready', true)
+            ->assertJsonPath('data.registered_tokens_count', 1);
+
         $feed = $this->getJson('/api/notification?customer_id=' . $this->customer->id);
         $feed->assertStatus(200)
             ->assertJsonPath('status', true);

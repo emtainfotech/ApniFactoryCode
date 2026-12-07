@@ -150,12 +150,16 @@ Route::get('seller/paint-pricing/audit/{id}', [PaintPricingController::class, 'a
       return response()->json($refundService->handleWebhook($request->all(), $request->header('X-Razorpay-Signature')));
   });
 
-  // Mobile Device FCM Token Registration
+  // Mobile Device FCM Token Registration & Health Diagnostics
   Route::post('customer/update-fcm-token', function (Request $request) {
       $request->validate(['customer_id' => 'required', 'token' => 'required']);
       $notificationService = app()->make(\App\Services\NotificationService::class);
       $updated = $notificationService->updateDeviceToken('customer', (int)$request->customer_id, (string)$request->token);
       return response()->json(['status' => $updated, 'message' => $updated ? 'FCM token updated' : 'Customer not found']);
+  });
+  Route::get('push/health', function () {
+      $notificationService = app()->make(\App\Services\NotificationService::class);
+      return response()->json(['status' => true, 'data' => $notificationService->healthStatus()]);
   });
 
   // Alternative Sellers Direct REST Endpoint

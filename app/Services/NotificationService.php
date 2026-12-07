@@ -131,14 +131,37 @@ class NotificationService
         return storage_path('app/keysfirebase.json');
     }
 
-    protected function getFcmProjectId(): string
+    protected function getFcmServiceAccountConfig(): ?array
     {
         $path = $this->getFcmServiceAccountPath();
         if (file_exists($path)) {
             $decoded = json_decode((string) file_get_contents($path), true);
-            if (!empty($decoded['project_id'])) {
-                return (string) $decoded['project_id'];
+            if (is_array($decoded) && !empty($decoded['private_key'])) {
+                return $decoded;
             }
+        }
+        $envJson = env('FIREBASE_CREDENTIALS_JSON');
+        if (!empty($envJson)) {
+            $decoded = json_decode((string) $envJson, true);
+            if (is_array($decoded) && !empty($decoded['private_key'])) {
+                return $decoded;
+            }
+        }
+        $envB64 = env('FIREBASE_CREDENTIALS_BASE64');
+        if (!empty($envB64)) {
+            $decoded = json_decode((string) base64_decode((string) $envB64), true);
+            if (is_array($decoded) && !empty($decoded['private_key'])) {
+                return $decoded;
+            }
+        }
+        return null;
+    }
+
+    protected function getFcmProjectId(): string
+    {
+        $cfg = $this->getFcmServiceAccountConfig();
+        if (!empty($cfg['project_id'])) {
+            return (string) $cfg['project_id'];
         }
         return (string) (env('FIREBASE_PROJECT_ID') ?: 'apni-factory');
     }
@@ -150,18 +173,55 @@ class NotificationService
             return (string) $testToken;
         }
 
-        $serviceAccountPath = $this->getFcmServiceAccountPath();
-        if (!file_exists($serviceAccountPath)) {
+        $cfg = $this->getFcmServiceAccountConfig();
+        if (empty($cfg)) {
             return null;
         }
 
-        return Cache::remember('fcm_v1_oauth_access_token', now()->addMinutes(45), function () use ($serviceAccountPath) {
+        return Cache::remember('fcm_v1_oauth_access_token', now()->addMinutes(45), function () use ($cfg) {
             $client = new GoogleClient();
-            $client->setAuthConfig($serviceAccountPath);
+            $client->setAuthConfig($cfg);
             $client->addScope('https://www.googleapis.com/auth/firebase.messaging');
             $tokenData = $client->fetchAccessTokenWithAssertion();
             return !empty($tokenData['access_token']) ? (string) $tokenData['access_token'] : null;
         });
+    }
+
+    public function healthStatus(): array
+    {
+        $cfg = $this->getFcmServiceAccountConfig();
+        $oauthReady = false;
+        $oauthError = null;
+        if (!empty($cfg)) {
+            try {
+                $oauthReady = !empty($this->getFcmAccessToken());
+            } catch (\Throwable $e) {
+                $oauthError = $e->getMessage();
+            }
+        }
+
+        $selectCols = ['id', 'deviceid'];
+        if (Schema::hasColumn('customers', 'firebaseid')) {
+            $selectCols[] = 'firebaseid';
+        }
+        if (Schema::hasColumn('customers', 'fcm_token')) {
+            $selectCols[] = 'fcm_token';
+        }
+        $tokens = [];
+        foreach (Customer::select($selectCols)->get() as $cust) {
+            $tok = $this->resolveCustomerToken($cust);
+            if ($tok !== null) {
+                $tokens[] = $tok;
+            }
+        }
+
+        return [
+            'project_id'               => $this->getFcmProjectId(),
+            'service_account_present'  => !empty($cfg),
+            'oauth_ready'              => $oauthReady,
+            'oauth_error'              => $oauthError,
+            'registered_tokens_count'  => count(array_unique($tokens)),
+        ];
     }
 
     protected function buildFcmV1Payload(string $deviceToken, string $title, string $message, array $data = [], ?string $imageUrl = null): array
@@ -170,9 +230,9 @@ class NotificationService
             'title' => $title,
             'body'  => $message,
         ];
+        // Omit explicit 'icon' string so Android resolves default_notification_icon (@mipmap/ic_launcher) from AndroidManifest.xml
         $androidNotification = [
             'channel_id'              => 'high_importance_channel',
-            'icon'                    => 'ic_launcher',
             'sound'                   => 'default',
             'click_action'            => 'FLUTTER_NOTIFICATION_CLICK',
             'notification_priority'   => 'PRIORITY_MAX',

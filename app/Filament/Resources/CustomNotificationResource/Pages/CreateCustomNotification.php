@@ -35,7 +35,8 @@ class CreateCustomNotification extends CreateRecord
                 true
             );
 
-            $deviceCount = $result['sent_count'] ?? ($result['tokens_found'] ?? 0);
+            $sentCount = (int) ($result['sent_count'] ?? 0);
+            $tokensFound = (int) ($result['tokens_found'] ?? 0);
             $waNotice = '';
 
             if (!empty($this->data['send_whatsapp']) && $record->type === 'promo' && $record->customer_id) {
@@ -53,9 +54,9 @@ class CreateCustomNotification extends CreateRecord
             }
 
             FilamentNotify::make()
-                ->title('Notification Dispatched Successfully!')
-                ->body("Targeted to {$deviceCount} registered devices. Saved to user notification feed.{$waNotice}")
-                ->success()
+                ->title($sentCount > 0 ? 'Notification Dispatched Successfully!' : 'Notification Saved (0 Devices Delivered)')
+                ->body("Delivered push to {$sentCount} of {$tokensFound} registered device(s). Saved to user notification feed.{$waNotice}")
+                ->status($sentCount > 0 ? 'success' : 'warning')
                 ->send();
         } catch (\Exception $e) {
             FilamentNotify::make()
