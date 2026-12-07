@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\CustomNotificationResource\Pages\ListCustomNotifications;
 use App\Helper\Helper;
 use App\Models\Company;
 use App\Models\Customer;
@@ -15,6 +16,7 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class FcmNotificationDispatchTest extends TestCase
@@ -207,5 +209,37 @@ class FcmNotificationDispatchTest extends TestCase
         $this->assertContains('Claim Confirmation: #CLM-101', $titles);
         $this->assertContains('Order Dispatched: #AF-TEST-NOTIF-1', $titles);
         $this->assertNotContains('Seller Internal Only', $titles);
+    }
+
+    public function test_admin_push_test_notification_action_dispatches_live_broadcast(): void
+    {
+        $admin = User::create([
+            'name' => 'Admin Notif Tester',
+            'email' => 'admin.notif@test.local',
+            'password' => bcrypt('secret123'),
+            'role' => 'admin',
+        ]);
+
+        app(NotificationService::class)->updateDeviceToken(
+            'customer',
+            $this->customer->id,
+            'customer_active_fcm_token_admin_test_123'
+        );
+
+        Http::fake([
+            'https://fcm.googleapis.com/v1/projects/*/messages:send' => Http::response(['name' => 'projects/apni-factory/messages/3'], 200),
+        ]);
+
+        $this->actingAs($admin, 'web');
+
+        Livewire::test(ListCustomNotifications::class)
+            ->callPageAction('send_test_push');
+
+        Http::assertSentCount(1);
+
+        $feed = $this->getJson('/api/notification?customer_id=' . $this->customer->id);
+        $feed->assertStatus(200);
+        $titles = collect($feed->json('data'))->pluck('title')->implode(' | ');
+        $this->assertStringContainsString('Apni Factory Test Alert', $titles);
     }
 }
