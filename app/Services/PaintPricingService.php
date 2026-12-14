@@ -59,8 +59,8 @@ class PaintPricingService
     }
 
     /**
-     * Get effective commission rate for a seller / product / category / subcategory (default 25%).
-     * Follows hierarchical precedence: SubCategory -> Category -> MainCategory -> Seller/Company -> Default 25%.
+     * Get effective commission rate for a seller / product / category / subcategory (default 33.33%).
+     * Follows hierarchical precedence: SubCategory -> Category -> MainCategory -> Seller/Company -> Default 33.33%.
      */
     public function getEffectiveCommissionRate($sellerId = null, $productId = null, $categoryId = null, $subcategoryId = null, $maincategoryId = null): float
     {
@@ -113,7 +113,7 @@ class PaintPricingService
             }
         }
 
-        return 25.00; // Standard default 25%
+        return 33.33; // Standard default 33.33%
     }
 
     /**

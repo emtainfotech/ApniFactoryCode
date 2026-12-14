@@ -171,7 +171,7 @@
                                         @if($mainRate !== null)
                                             <span class="badge bg-success-subtle text-success border border-success px-2 py-1">Set: {{ number_format($mainRate, 2) }}%</span>
                                         @else
-                                            <span class="badge bg-secondary-subtle text-secondary border px-2 py-1">Default (25.00%)</span>
+                                            <span class="badge bg-secondary-subtle text-secondary border px-2 py-1">Default (33.33%)</span>
                                         @endif
                                     </td>
                                     <td>
@@ -180,7 +180,7 @@
                                                 <input type="number" step="0.01" min="0" max="100" 
                                                     class="form-control fw-bold commission-input" 
                                                     value="{{ $mainRate !== null ? number_format($mainRate, 2, '.', '') : '' }}" 
-                                                    placeholder="25.00">
+                                                    placeholder="33.33">
                                                 <span class="input-group-text">%</span>
                                             </div>
                                             <div class="form-check form-check-inline mb-0 small">
@@ -202,7 +202,7 @@
                                     @php
                                         $catRate = $cat->commission_rate;
                                         $nestedSubcats = $cat->nested_subcategories ?? collect();
-                                        $effectiveParentRate = $mainRate !== null ? $mainRate : 25.00;
+                                        $effectiveParentRate = $mainRate !== null ? $mainRate : 33.33;
                                     @endphp
                                     <tr class="tree-cat-row child-of-main-{{ $mainCat->id }} d-none" 
                                         data-main-id="{{ $mainCat->id }}" 

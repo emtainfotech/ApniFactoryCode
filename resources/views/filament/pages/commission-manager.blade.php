@@ -91,7 +91,7 @@
                                         </span>
                                     @else
                                         <span class="px-2.5 py-1 text-xs font-semibold rounded-full bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300">
-                                            Default 25%
+                                            Default 33.33%
                                         </span>
                                     @endif
                                 </td>
@@ -101,7 +101,7 @@
                                             <input type="number" step="0.01" min="0" max="100" 
                                                 class="f-comm-input block w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 pr-7 text-sm font-bold focus:border-primary-500 focus:ring-primary-500" 
                                                 value="{{ $mainRate !== null ? number_format($mainRate, 2, '.', '') : '' }}" 
-                                                placeholder="25.00">
+                                                placeholder="33.33">
                                             <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
                                                 <span class="text-gray-400 text-xs font-semibold">%</span>
                                             </div>
@@ -123,7 +123,7 @@
                                 @php
                                     $catRate = $cat->commission_rate;
                                     $nestedSubcats = $cat->nested_subcategories ?? collect();
-                                    $parentRate = $mainRate !== null ? $mainRate : 25.00;
+                                    $parentRate = $mainRate !== null ? $mainRate : 33.33;
                                 @endphp
                                 <tr class="f-cat-row f-child-of-main-{{ $mainCat->id }} hidden bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-750" 
                                     data-main-id="{{ $mainCat->id }}" data-cat-id="{{ $cat->id }}">

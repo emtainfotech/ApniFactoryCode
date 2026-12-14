@@ -83,10 +83,10 @@
                                 <div>
                                     <span class="badge bg-primary px-3 py-1 text-uppercase">Two-Price Engine</span>
                                     <h6 class="mt-1 mb-0 fw-bold">Factory Price vs Customer Price</h6>
-                                    <small class="text-muted">Seller enters Factory Price. Platform adds {{ $company->comission ?? 25 }}% markup.</small>
+                                    <small class="text-muted">Seller enters Factory Price. Platform adds {{ $company->comission ?? 33.33 }}% markup.</small>
                                 </div>
                                 <div class="text-end">
-                                    <span class="fs-4 fw-bold text-success">{{ $company->comission ?? 25 }}%</span>
+                                    <span class="fs-4 fw-bold text-success">{{ $company->comission ?? 33.33 }}%</span>
                                     <div class="text-muted small">Markup Rate</div>
                                 </div>
                             </div>
@@ -302,7 +302,7 @@
                                             @php
                                                 $shd = $shades->firstWhere('id', $sku->color);
                                                 $pck = $packings->firstWhere('id', $sku->quantity);
-                                                $commRate = $company->comission ?? 25;
+                                                $commRate = $company->comission ?? 33.33;
                                                 $factoryPrice = $sku->seller_price ?: ($sku->price ? round($sku->price / (1 + ($commRate/100)), 2) : 0);
                                                 $custPrice = $sku->price ?: round($factoryPrice * (1 + ($commRate/100)), 2);
                                             @endphp

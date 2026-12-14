@@ -50,7 +50,7 @@ class SellerCategoryPricingController extends Controller
 
         $selectedCategory = $selectedCategoryId ? Category::find($selectedCategoryId) : null;
         $products = collect();
-        $effectiveCommissionRate = 25.00;
+        $effectiveCommissionRate = 33.33;
 
         if ($selectedCategoryId) {
             $effectiveCommissionRate = $this->pricingService->getEffectiveCommissionRate(

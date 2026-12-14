@@ -2,7 +2,7 @@
 @section('title', $title)
 @section('content')
 @php
-    $effectiveCommission = isset($commissionRate) ? (float)$commissionRate : 25.00;
+    $effectiveCommission = isset($commissionRate) ? (float)$commissionRate : 33.33;
     $catName = isset($category) && $category ? $category->name : 'General Category';
     $mainCatName = isset($mainCategory) && $mainCategory ? $mainCategory->name : '';
     $defaultTax = isset($formdata['tax']) ? (float)$formdata['tax'] : 18.00;
@@ -217,7 +217,7 @@
 const allShades = @json(array_values($selectedShadeMap));
 const allPacks = @json($selectedPackMap); // { pack_id: "Pack Name" }
 const packIds = Object.keys(allPacks);
-const commissionRate = parseFloat("{{ $effectiveCommission }}") || 25.00;
+const commissionRate = parseFloat("{{ $effectiveCommission }}") || 33.33;
 const defaultTaxRate = parseFloat("{{ $defaultTax }}") || 18.00;
 
 // Groups incoming from Step 1 checkmarked groups

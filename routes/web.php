@@ -186,9 +186,9 @@ Route::group(['middleware' => ['auth']], function () {
         Route::post('/seller/update-image', [CompanyController::class, 'updateImage'])->name('profile.update.image');
         Route::get('/seller/brand', [BrandController::class,"index"]);
         Route::post('/seller/brand', [BrandController::class,"store"]);
-        Route::post('/seller/brand/{id}', [BrandController::class,"update"])->name('brand.update');
+        Route::match(['put', 'post'], '/seller/brand/update-image', [BrandController::class, 'updateImage'])->name('seller.brand.update-image');
+        Route::post('/seller/brand/{id}', [BrandController::class,"update"])->whereNumber('id')->name('brand.update');
         Route::delete('/seller/brand/{brand}', [BrandController::class,"destroy"])->name('brand.delete');
-        Route::put('seller/brand/update-image', [BrandController::class, 'updateImage'])->name('seller.brand.update-image');
         
         Route::post('/seller/getmaincatandcatbybrand', [Helper::class,"getmaincatandcatbybrand"]);
         Route::get('/seller/product', [ProductController::class,"list"])->name('product.list');

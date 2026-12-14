@@ -227,7 +227,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const table = document.getElementById('categoryPricingTable');
     if (!table) return;
 
-    const commissionRate = parseFloat(table.getAttribute('data-commission')) || 25.00;
+    const commissionRate = parseFloat(table.getAttribute('data-commission')) || 33.33;
 
     // Real-time Display Price calculation as seller edits Factory Price
     table.addEventListener('input', function (e) {

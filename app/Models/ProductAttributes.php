@@ -54,7 +54,7 @@ class ProductAttributes extends Model
     public function calculateCustomerPrice($sellerPrice = null, $commission = null)
     {
         $base = $sellerPrice !== null ? (float)$sellerPrice : (float)($this->seller_price ?: $this->price);
-        $rate = $commission !== null ? (float)$commission : (float)($this->commission_rate ?: 25.00);
+        $rate = $commission !== null ? (float)$commission : (float)($this->commission_rate ?: 33.33);
         return round($base * (1 + ($rate / 100)), 2);
     }
 }
