@@ -992,6 +992,10 @@ class ProductController extends Controller
         }
     }
 
+    $fnlimgs = in_array($detail->image, $finalImages, true)
+        ? $detail->image
+        : (!empty($finalImages) ? reset($finalImages) : ($detail->home_image ?: 'default.png'));
+
     // 3. Process and upload NEW images if any were added
     if ($request->hasFile('new_images')) {
         $targetDir = storage_path('app/public/product');
@@ -1009,8 +1013,6 @@ class ProductController extends Controller
                 $fnlimgs = 'product/'.$filename;
             }
         }
-    }else{
-        $fnlimgs = $detail->image;
     }
 
     // 4. Save back to the database as a JSON string

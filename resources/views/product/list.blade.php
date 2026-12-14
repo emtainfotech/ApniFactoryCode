@@ -95,9 +95,14 @@
                                          <tr>
                                              <td>{{$key+1}}</td>
                                              <td>
-                                                 <img src="{{ !empty($lt->image) && file_exists(public_path('upload/'.$lt->image)) ? asset('public/upload/'.$lt->image) : asset('public/img/Apni-Factory-3.png') }}" 
-                                                      alt="{{ $lt->name }}" 
-                                                      class="rounded border" 
+                                                 @php
+                                                     $primaryImg = (!empty($lt->image) && !in_array($lt->image, ['default.png', 'product/default.jpg'], true)) ? $lt->image : null;
+                                                     $thumbPath = $primaryImg ?? ($lt->multipleimages[0] ?? ($lt->home_image ?? null));
+                                                 @endphp
+                                                 <img src="{{ Helper::imageUrl($thumbPath) }}"
+                                                      onerror="this.onerror=null;this.src='{{ asset('img/Apni-Factory-3.png') }}';"
+                                                      alt="{{ $lt->name }}"
+                                                      class="rounded border"
                                                       style="width: 50px; height: 50px; object-fit: contain; background: #fafafa;" />
                                              </td>
                                              <td class="font-weight-bold">{{Helper::getbrandname($lt->brand_id)}}</td>
