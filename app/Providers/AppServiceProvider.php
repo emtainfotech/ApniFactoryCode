@@ -25,6 +25,13 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot()
     {
+        if (!app()->runningInConsole() && !app()->environment(['local', 'testing'])) {
+            $forwardedProto = strtolower((string) request()->header('X-Forwarded-Proto', ''));
+            if (request()->isSecure() || $forwardedProto === 'https' || str_starts_with((string) config('app.url'), 'https://')) {
+                \Illuminate\Support\Facades\URL::forceScheme('https');
+            }
+        }
+
         // Shield Livewire UMD bundle against conflicting browser extensions or AMD loaders (RequireJS)
         Filament::registerRenderHook(
             'scripts.start',

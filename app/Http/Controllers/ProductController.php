@@ -974,11 +974,13 @@ class ProductController extends Controller
     $detail = Product::findOrFail($id);
 
     // 2. Initialize array with existing images that the user DID NOT delete
-    $finalImages = $request->input('current_images', []);
+    $finalImages = (array) $request->input('current_images', []);
 
     // Optional: If you want to delete removed files completely from your server disk storage:
     if (!empty($detail->multipleimages)) {
-        $oldImages = json_decode($detail->multipleimages, true) ?: [];
+        $oldImages = is_array($detail->multipleimages)
+            ? $detail->multipleimages
+            : (json_decode((string) $detail->multipleimages, true) ?: []);
         // Find which images were deleted by comparing arrays
         $deletedImages = array_diff($oldImages, $finalImages);
         

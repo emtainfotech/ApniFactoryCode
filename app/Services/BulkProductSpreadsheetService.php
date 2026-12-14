@@ -595,7 +595,10 @@ class BulkProductSpreadsheetService
                     $importedProductsCount++;
                 } else {
                     // Update metadata and append new images if provided
-                    $existingImages = json_decode($product->multipleimages, true) ?: [$product->image];
+                    $decodedExisting = is_array($product->multipleimages)
+                        ? $product->multipleimages
+                        : (json_decode((string) $product->multipleimages, true) ?: []);
+                    $existingImages = !empty($decodedExisting) ? $decodedExisting : [$product->image];
                     $mergedImages = array_unique(array_filter(array_merge($existingImages, $productImages)));
                     $product->update([
                         'brand_id'        => $brandId,

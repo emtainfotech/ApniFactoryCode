@@ -2,18 +2,18 @@
 
 @section('content')
 <div class="container">
-	<link href="{{ $_ENV['APP_URL']}}/public/css/imageuploadify.min.css" rel="stylesheet" />
-	<link href="{{ $_ENV['APP_URL']}}/public/css/simplebar.css" rel="stylesheet" />
-	<link href="{{ $_ENV['APP_URL']}}/public/css/perfect-scrollbar.css" rel="stylesheet" />
-	<link href="{{ $_ENV['APP_URL']}}/public/css/metisMenu.min.css" rel="stylesheet" />
-    <link href="{{ $_ENV['APP_URL']}}/public/css/dataTables.bootstrap5.min.css" rel="stylesheet">
+	<link href="{{ asset('css/imageuploadify.min.css') }}" rel="stylesheet" />
+	<link href="{{ asset('css/simplebar.css') }}" rel="stylesheet" />
+	<link href="{{ asset('css/perfect-scrollbar.css') }}" rel="stylesheet" />
+	<link href="{{ asset('css/metisMenu.min.css') }}" rel="stylesheet" />
+    <link href="{{ asset('css/dataTables.bootstrap5.min.css') }}" rel="stylesheet">
 	<!-- loader-->
 	<!-- Bootstrap CSS -->
-	<link href="{{ $_ENV['APP_URL']}}/public/css/bootstrap.min.css" rel="stylesheet">
+	<link href="{{ asset('css/bootstrap.min.css') }}" rel="stylesheet">
 
-	<link href="{{ $_ENV['APP_URL']}}/public/css/bootstrap-extended.css" rel="stylesheet">
+	<link href="{{ asset('css/bootstrap-extended.css') }}" rel="stylesheet">
 	<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&display=swap" rel="stylesheet">
-	<link href="{{ $_ENV['APP_URL']}}/public/css/app.css" rel="stylesheet">
+	<link href="{{ asset('css/app.css') }}" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" />
      <title>Registration - Apni Factory</title>
      <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -25,7 +25,7 @@
             <div class="card">
                 <div class="card-header">{{ __('Register') }}</div>
                     	<div class="text-center ">
-									    <img src="{{ $_ENV['APP_URL']}}/public/img/Apni-Factory-3.png" class="logo-login" alt="logo icon">
+									    <img src="{{ asset('img/Apni-Factory-3.png') }}" class="logo-login" alt="logo icon">
 										<!--<h3 class="mt-4">Sign in</h3>-->
 										
 										</p>
@@ -601,16 +601,16 @@ $("#registerForm").on("submit", function (e) {
 @endsection
 
 <!-- Bootstrap JS -->
-	<script src="{{ $_ENV['APP_URL']}}/public/js/bootstrap.bundle.min.js"></script>
+	<script src="{{ asset('js/bootstrap.bundle.min.js') }}"></script>
 	<!--plugins-->
-	<script src="{{ $_ENV['APP_URL']}}/public/js/jquery.min.js"></script>
-	<script src="{{ $_ENV['APP_URL']}}/public/js/simplebar.min.js"></script>
-	<script src="{{ $_ENV['APP_URL']}}/public/js/metisMenu.min.js"></script>
-	<script src="{{ $_ENV['APP_URL']}}/public/js/perfect-scrollbar.js"></script>
-	<script src="{{ $_ENV['APP_URL']}}/public/js/imageuploadify.min.js"></script>
+	<script src="{{ asset('js/jquery.min.js') }}"></script>
+	<script src="{{ asset('js/simplebar.min.js') }}"></script>
+	<script src="{{ asset('js/metisMenu.min.js') }}"></script>
+	<script src="{{ asset('js/perfect-scrollbar.js') }}"></script>
+	<script src="{{ asset('js/imageuploadify.min.js') }}"></script>
     <script src='https://cdn.tiny.cloud/1/vdqx2klew412up5bcbpwivg1th6nrh3murc6maz8bukgos4v/tinymce/5/tinymce.min.js' ></script>
-    <script src="{{ $_ENV['APP_URL']}}/public/js/dataTables.bootstrap5.min.js"></script>
-    <script src="{{ $_ENV['APP_URL']}}/public/js/jquery.dataTables.min.js"></script>
+    <script src="{{ asset('js/dataTables.bootstrap5.min.js') }}"></script>
+    <script src="{{ asset('js/jquery.dataTables.min.js') }}"></script>
     <script>
         $(document).ready(function() {
 			$('#example').DataTable();
@@ -618,4 +618,4 @@ $("#registerForm").on("submit", function (e) {
 
     </script>
 	<!--app JS-->
-	<script src="{{ $_ENV['APP_URL']}}/public/js/app.js"></script>
+	<script src="{{ asset('js/app.js') }}"></script>
