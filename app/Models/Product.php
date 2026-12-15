@@ -177,6 +177,15 @@ class Product extends Model
         return $value;
     }
 
+    protected static function booted()
+    {
+        static::saved(function (self $product) {
+            if (class_exists(\App\Services\ProductImageService::class)) {
+                \App\Services\ProductImageService::standardizeProductModelImages($product);
+            }
+        });
+    }
+
     public function getTaxAttribute($value)
     {
         if (request() && request()->is('api/*')) {

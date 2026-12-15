@@ -360,14 +360,10 @@ class BulkProductSpreadsheetService
             foreach ($uploadedImageFiles as $imgFile) {
                 if ($imgFile && $imgFile->isValid()) {
                     $origName = strtolower(trim($imgFile->getClientOriginalName()));
-                    $ext = $imgFile->getClientOriginalExtension() ?: 'jpg';
-                    $newFileName = 'product/bulk_' . time() . '_' . uniqid() . '.' . $ext;
-                    $destinationPath = public_path('storage/product');
-                    if (!File::isDirectory($destinationPath)) {
-                        File::makeDirectory($destinationPath, 0755, true, true);
+                    $saved = ProductImageService::saveUploadedProductImage($imgFile, 'bulk_');
+                    if ($saved) {
+                        $companionImages[$origName] = $saved;
                     }
-                    $imgFile->move($destinationPath, basename($newFileName));
-                    $companionImages[$origName] = $newFileName;
                 }
             }
         }
@@ -376,10 +372,6 @@ class BulkProductSpreadsheetService
         if ($uploadedZip && $uploadedZip->isValid()) {
             $zip = new ZipArchive();
             if ($zip->open($uploadedZip->getRealPath()) === true) {
-                $destinationPath = public_path('storage/product');
-                if (!File::isDirectory($destinationPath)) {
-                    File::makeDirectory($destinationPath, 0755, true, true);
-                }
                 for ($i = 0; $i < $zip->numFiles; $i++) {
                     $filename = $zip->getNameIndex($i);
                     $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
@@ -387,10 +379,12 @@ class BulkProductSpreadsheetService
                         $stream = $zip->getStream($filename);
                         if ($stream) {
                             $baseOrigName = strtolower(basename($filename));
-                            $newFileName = 'product/bulk_' . time() . '_' . uniqid() . '.' . $ext;
-                            file_put_contents($destinationPath . '/' . basename($newFileName), stream_get_contents($stream));
+                            $bytes = stream_get_contents($stream);
                             fclose($stream);
-                            $companionImages[$baseOrigName] = $newFileName;
+                            $saved = is_string($bytes) ? ProductImageService::saveRawProductImage($bytes, $ext, 'bulk_') : null;
+                            if ($saved) {
+                                $companionImages[$baseOrigName] = $saved;
+                            }
                         }
                     }
                 }
@@ -714,14 +708,7 @@ class BulkProductSpreadsheetService
                 if (str_contains($lowerUrl, '.webp')) $ext = 'webp';
                 if (str_contains($lowerUrl, '.jpeg')) $ext = 'jpeg';
 
-                $destinationPath = public_path('storage/product');
-                if (!File::isDirectory($destinationPath)) {
-                    File::makeDirectory($destinationPath, 0755, true, true);
-                }
-
-                $fileName = 'bulk_' . time() . '_' . uniqid() . '.' . $ext;
-                file_put_contents($destinationPath . '/' . $fileName, $data);
-                return 'product/' . $fileName;
+                return ProductImageService::saveRawProductImage($data, $ext, 'bulk_');
             }
         } catch (\Exception $e) {
             Log::warning("Could not download remote image: {$url} - " . $e->getMessage());
@@ -804,10 +791,12 @@ class BulkProductSpreadsheetService
                                 $mediaStream = $zip->getStream($mediaZipPath);
                                 if ($mediaStream) {
                                     $ext = pathinfo($mediaZipPath, PATHINFO_EXTENSION) ?: 'jpg';
-                                    $savedFileName = 'bulk_' . time() . '_' . uniqid() . '.' . $ext;
-                                    file_put_contents($destinationPath . '/' . $savedFileName, stream_get_contents($mediaStream));
+                                    $bytes = stream_get_contents($mediaStream);
                                     fclose($mediaStream);
-                                    $embeddedImagesByRow[$rowNumber] = 'product/' . $savedFileName;
+                                    $savedRel = is_string($bytes) ? ProductImageService::saveRawProductImage($bytes, $ext, 'bulk_') : null;
+                                    if ($savedRel) {
+                                        $embeddedImagesByRow[$rowNumber] = $savedRel;
+                                    }
                                 }
                             }
                         }

@@ -33,36 +33,6 @@
 									</div>
 							
 									<div class="form-body">
-                    <!-- Quick Demo Credentials Box (Prominent at top) -->
-                    <div class="mb-4 p-3 rounded" style="background: #eef9f2; border: 1.5px solid #28a745;">
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <strong class="text-success"><i class="fa fa-key me-1"></i> Quick 1-Click Login:</strong>
-                        </div>
-                        <div class="d-flex flex-wrap gap-2">
-                            <button type="button" class="btn btn-sm btn-danger text-white fw-bold" onclick="fillCredentials('asianpaints@apnifactory.com', 'AsianPaints@123')">
-                                <i class="fa fa-paint-roller me-1"></i> Asian Paints Seller Demo
-                            </button>
-                            <button type="button" class="btn btn-sm btn-success text-white fw-bold" onclick="fillCredentials('seller@apnifactory.local', 'password123')">
-                                <i class="fa fa-store me-1"></i> Demo Seller (14 Products)
-                            </button>
-                            <button type="button" class="btn btn-sm btn-primary text-white fw-bold" onclick="fillCredentials('admin@apnifactory.local', 'password123')">
-                                <i class="fa fa-user-shield me-1"></i> Super Admin
-                            </button>
-                        </div>
-                        <div class="mt-2 text-dark small">
-                            <strong>Asian Paints Seller:</strong> <code>asianpaints@apnifactory.com</code> | <strong>Password:</strong> <code>AsianPaints@123</code>
-                        </div>
-                    </div>
-
-                    <script>
-                        function fillCredentials(email, pass) {
-                            var emailInput = document.getElementById('email');
-                            var passInput = document.getElementById('password');
-                            if (emailInput) emailInput.value = email;
-                            if (passInput) passInput.value = pass;
-                        }
-                    </script>
-
 									      <form method="POST" action="{{ route('login') }}">
                         @csrf
 

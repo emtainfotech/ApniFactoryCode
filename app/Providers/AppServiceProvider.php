@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use Filament\Facades\Filament;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\ServiceProvider;
 
@@ -25,6 +26,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot()
     {
+        Paginator::useBootstrap();
+
         if (!app()->runningInConsole() && !app()->environment(['local', 'testing'])) {
             $forwardedProto = strtolower((string) request()->header('X-Forwarded-Proto', ''));
             if (request()->isSecure() || $forwardedProto === 'https' || str_starts_with((string) config('app.url'), 'https://')) {

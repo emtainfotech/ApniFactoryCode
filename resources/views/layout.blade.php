@@ -76,13 +76,21 @@
 	<script src="{{ asset('public/js/imageuploadify.min.js')}}"></script>
     	<script>
 $(document).ready(function() {
-   new DataTable('#example2', {
-    layout: {
-        topStart: {
-            buttons: ['excel', 'pdf', 'colvis']
+   var dtEl = document.getElementById('example2');
+   if (dtEl) {
+       var serverPaged = dtEl.getAttribute('data-server-paged') === '1';
+       new DataTable('#example2', {
+        paging: !serverPaged,
+        info: !serverPaged,
+        searching: !serverPaged,
+        ordering: !serverPaged,
+        layout: {
+            topStart: {
+                buttons: ['excel', 'pdf', 'colvis']
+            }
         }
-    }
-});
+       });
+   }
 } );
 </script>
 

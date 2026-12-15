@@ -16,6 +16,7 @@ use App\Models\BoxPacking;
 use App\Models\ShadeCard;
 use App\Helper\helper;
 use App\Services\BulkProductSpreadsheetService;
+use App\Services\ProductImageService;
 class ProductController extends Controller
 {
  //  list / store destroy
@@ -33,19 +34,17 @@ class ProductController extends Controller
       $slug = $slug.'-'.rand(1000,999999);
       $images = [];
       $img = 'product/default.jpg';
-      if($files=$request->file('images')){
-        $targetDir = storage_path('app/public/product');
-        if (!file_exists($targetDir)) {
-            @mkdir($targetDir, 0775, true);
-        }
-        foreach($files as $key=>$file){
-            $ext = $file->getClientOriginalExtension() ?: 'jpg';
-            $fname = time() . '_' . uniqid() . '.' . $ext;
-            $file->move($targetDir, $fname);
-            $images[]='product/'.$fname;
-            if($key==0){$img = 'product/'.$fname;}
+      if ($files = $request->file('images')) {
+        foreach ($files as $key => $file) {
+            $savedPath = ProductImageService::saveUploadedProductImage($file);
+            if ($savedPath) {
+                $images[] = $savedPath;
+                if ($key == 0) {
+                    $img = $savedPath;
+                }
             }
         }
+      }
         $proid = Product::orderBy('id','desc')->first();
         $prid = empty($proid) ? 1 : $proid->id + 1;
 
@@ -92,16 +91,7 @@ class ProductController extends Controller
 
         $homeImage = null;
         if ($request->hasFile('home_image')) {
-            $hfile = $request->file('home_image');
-            if ($hfile->isValid()) {
-                $targetDir = storage_path('app/public/product');
-                if (!file_exists($targetDir)) {
-                    @mkdir($targetDir, 0775, true);
-                }
-                $hname = time() . '_home_' . uniqid() . '.' . ($hfile->getClientOriginalExtension() ?: 'jpg');
-                $hfile->move($targetDir, $hname);
-                $homeImage = 'product/' . $hname;
-            }
+            $homeImage = ProductImageService::saveUploadedProductImage($request->file('home_image'), 'home_');
         } elseif ($request->filled('home_image')) {
             $homeImage = $request->input('home_image');
         }
@@ -998,19 +988,11 @@ class ProductController extends Controller
 
     // 3. Process and upload NEW images if any were added
     if ($request->hasFile('new_images')) {
-        $targetDir = storage_path('app/public/product');
-        if (!file_exists($targetDir)) {
-            @mkdir($targetDir, 0775, true);
-        }
         foreach ($request->file('new_images') as $file) {
-            if ($file->isValid()) {
-                // Save image to universal storage path
-                $filename = time() . '_' . uniqid() . '.' . ($file->getClientOriginalExtension() ?: 'jpg');
-                $file->move($targetDir, $filename);
-                
-                // Add new filename to our final tracking array
-                $finalImages[] = 'product/'.$filename;
-                $fnlimgs = 'product/'.$filename;
+            $savedPath = ProductImageService::saveUploadedProductImage($file);
+            if ($savedPath) {
+                $finalImages[] = $savedPath;
+                $fnlimgs = $savedPath;
             }
         }
     }
@@ -1021,15 +1003,9 @@ class ProductController extends Controller
 
     if (\Illuminate\Support\Facades\Schema::hasColumn('products', 'home_image')) {
         if ($request->hasFile('home_image')) {
-            $targetDir = storage_path('app/public/product');
-            if (!file_exists($targetDir)) {
-                @mkdir($targetDir, 0775, true);
-            }
-            $hfile = $request->file('home_image');
-            if ($hfile->isValid()) {
-                $hname = time() . '_home_' . uniqid() . '.' . ($hfile->getClientOriginalExtension() ?: 'jpg');
-                $hfile->move($targetDir, $hname);
-                $detail->home_image = 'product/' . $hname;
+            $savedHome = ProductImageService::saveUploadedProductImage($request->file('home_image'), 'home_');
+            if ($savedHome) {
+                $detail->home_image = $savedHome;
             }
         } elseif ($request->filled('home_image_choice')) {
             $detail->home_image = $request->input('home_image_choice');

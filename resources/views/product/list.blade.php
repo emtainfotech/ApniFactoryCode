@@ -27,32 +27,32 @@
  <div class="card">
 				  <div class="card-body p-4"> <h5 class="card-title"> {{$title}} Filter</h5>
 					  <hr/>
-                   <form method="GET" class="row" >
-        @csrf
+                   <form method="GET" action="{{ route('product.list') }}" class="row g-3 align-items-end">
         <div class="form-group col-md-3">
             <label for="order_no">{{$title}} Name:</label>
             <input type="text" class="form-control" id="order_no" name="product" value="{{ request('product') }}" placeholder="Enter {{$title}} Name">
         </div>
         <div class="form-group col-md-3">
-            <label for="status">Category:</label>
+            <label for="category">Category:</label>
             <select class="form-control" id="category" name="srchcategory">
                 <option value="">Select category</option>
                   @foreach($categorylist as $ctid)
-                                    <option value="{{$ctid->id}}">{{$ctid->name}}</option>
+                                    <option value="{{$ctid->id}}" {{ (string) request('srchcategory') === (string) $ctid->id ? 'selected' : '' }}>{{$ctid->name}}</option>
                                     @endforeach
             </select>
         </div>
         <div class="form-group col-md-3">
-            <label for="status">Brand:</label>
+            <label for="Brand">Brand:</label>
             <select class="form-control" id="Brand" name="Brand">
                 <option value="">Select Brand</option>
                   @foreach($Brandlist as $brid)
-                                    <option value="{{$brid->id}}">{{$brid->name}}</option>
+                                    <option value="{{$brid->id}}" {{ (string) request('Brand') === (string) $brid->id ? 'selected' : '' }}>{{$brid->name}}</option>
                                     @endforeach
             </select>
         </div>
-        <div class="form-group col-md-2">
-        <button type="submit" class="btn btn-warning" style="margin-top: 20px;">Search</button>
+        <div class="form-group col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-warning"><i class="fa fa-search me-1"></i> Search</button>
+            <a href="{{ route('product.list') }}" class="btn btn-outline-secondary">Reset</a>
         </div>
     </form>
     </div>
@@ -77,23 +77,23 @@
 						             <div class="alert alert-danger">{{ $error ?? ''  }}</div>
                                 @endforeach
                                 <div class="table-responsive">
-                                    <table id="example2" class="table table-striped table-bordered" style="width:100%">
+                                    <table id="example2" data-server-paged="1" class="table table-striped table-bordered align-middle" style="width:100%">
                                         <thead>
                                         <tr>
-                                            <th></th>
+                                            <th>#</th>
                                             <th>Product Image</th>
                                             <th>Brand</th>
                                             <th>Product name</th>
                                             <th>Category</th>
                                             <th>Status</th>
-                                            <th>date </th>
-                                            <th>Action </th>
+                                            <th>Date</th>
+                                            <th>Action</th>
                                         </tr>
                                         </thead>
                                         <tbody>
                                          @foreach($list as $key=>$lt)
                                          <tr>
-                                             <td>{{$key+1}}</td>
+                                             <td>{{ ($list->firstItem() ?? 0) + $key }}</td>
                                              <td>
                                                  @php
                                                      $primaryImg = (!empty($lt->image) && !in_array($lt->image, ['default.png', 'product/default.jpg'], true)) ? $lt->image : null;
@@ -103,7 +103,7 @@
                                                       onerror="this.onerror=null;this.src='{{ asset('img/Apni-Factory-3.png') }}';"
                                                       alt="{{ $lt->name }}"
                                                       class="rounded border"
-                                                      style="width: 50px; height: 50px; object-fit: contain; background: #fafafa;" />
+                                                      style="width: 50px; height: 50px; object-fit: contain; background: #ffffff;" />
                                              </td>
                                              <td class="font-weight-bold">{{Helper::getbrandname($lt->brand_id)}}</td>
                                              <td>
@@ -120,34 +120,41 @@
                                              </td>
                                              <td>{{date("d-M-Y",strtotime($lt->created_at))}}</td>
                                              <td>
+                                                 <div class="d-flex gap-1 align-items-center">
                                                    <a class="btn btn-sm btn-primary" href="{{ route('product.edit', $lt->id) }}" title="Edit Product">
                                                         <i class="fa-solid fa-pen-to-square"></i>
                                                    </a>
                                                    <a class="btn btn-sm btn-info text-white" href="{{ route('seller.paint-pricing.index', ['product_id' => $lt->id]) }}" title="Smart Paint Pricing">
                                                         <i class="fa-solid fa-paint-roller"></i>
                                                    </a>
-                                                 <form action="{{ route('product.delete', $lt->id) }}" method="POST"  onSubmit="return confirm('Are you sure to delete this record?')" style="display: inline-block;">
-                                                      @csrf
-                                                      @method("DELETE")
-                                                      <button type="submit" class="btn btn-danger"> <svg class="icon" data-bs-toggle="tooltip" data-bs-title="Delete" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                                          <path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
-                                                          <path d="M4 7l16 0"></path>
-                                                          <path d="M10 11l0 6"></path>
-                                                          <path d="M14 11l0 6"></path>
-                                                          <path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12"></path>
-                                                          <path d="M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3"></path>
-                                                        </svg>            
-                                                            <span class="sr-only">Delete</span></button>
-                                                    </form>
-                                                    </td>
+                                                   <form action="{{ route('product.delete', $lt->id) }}" method="POST" onSubmit="return confirm('Are you sure to delete this record?')" class="m-0 d-inline-block">
+                                                       @csrf
+                                                       @method("DELETE")
+                                                       <button type="submit" class="btn btn-sm btn-danger" title="Delete Product">
+                                                           <i class="fa-solid fa-trash"></i>
+                                                       </button>
+                                                   </form>
+                                                 </div>
+                                             </td>
                                          </tr>
                                         @endforeach
                                              </tbody>
                                         </table>
                                         </div>
-                                        <div class="mt-3 d-flex justify-content-end">
-                                            {{ $list->links() }}
+                                        @if($list->hasPages() || $list->total() > 0)
+                                        <div class="mt-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                            <div class="text-muted small">
+                                                @if($list->total() > 0)
+                                                    Showing {{ $list->firstItem() }} to {{ $list->lastItem() }} of {{ $list->total() }} products
+                                                @else
+                                                    Showing 0 products
+                                                @endif
+                                            </div>
+                                            <div>
+                                                {{ $list->links('pagination::bootstrap-4') }}
+                                            </div>
                                         </div>
+                                        @endif
 
 
 
