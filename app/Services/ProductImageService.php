@@ -12,7 +12,7 @@ use Symfony\Component\Process\Process;
 class ProductImageService
 {
     public const CANVAS_SIZE = 800;
-    public const PADDING_RATIO = 0.05; // 5% clean margin around subject inside 800x800 square
+    public const PADDING_RATIO = 0.075; // 7.5% clean margin -> uniform 85% (680px) centered subject inside 800x800 square
 
     /**
      * In-memory guard so a single save cycle does not re-process already standardized paths repeatedly.
@@ -31,7 +31,7 @@ class ProductImageService
     }
 
     /**
-     * Saves an uploaded product image into storage/app/public/product and standardizes it to 800x800 on #FFFFFF.
+     * Saves an uploaded product image into storage/app/public/product as a transparent 800x800 centered PNG.
      */
     public static function saveUploadedProductImage(UploadedFile $file, string $prefix = ''): ?string
     {
@@ -45,19 +45,31 @@ class ProductImageService
             $ext = 'jpg';
         }
 
-        $filename = $prefix . time() . '_' . uniqid() . '.' . $ext;
-        $file->move($targetDir, $filename);
-        $fullPath = $targetDir . DIRECTORY_SEPARATOR . $filename;
+        $baseName = $prefix . time() . '_' . uniqid();
+        $rawFilename = $baseName . '.' . $ext;
+        $file->move($targetDir, $rawFilename);
+        $rawPath = $targetDir . DIRECTORY_SEPARATOR . $rawFilename;
 
-        self::standardizeFileInPlace($fullPath);
+        $pngFilename = $baseName . '.png';
+        $pngPath = $targetDir . DIRECTORY_SEPARATOR . $pngFilename;
 
-        $relative = 'product/' . $filename;
+        if (self::standardizeFileInPlace($rawPath, $pngPath) && is_file($pngPath)) {
+            if ($rawPath !== $pngPath) {
+                @unlink($rawPath);
+            }
+            $finalFilename = $pngFilename;
+        } else {
+            // Fallback to raw filename if image processor could not convert
+            $finalFilename = $rawFilename;
+        }
+
+        $relative = 'product/' . $finalFilename;
         self::$processedInRequest[$relative] = true;
         return $relative;
     }
 
     /**
-     * Persists raw image bytes (ZIP, XLSX drawing, remote URL) into storage/app/public/product and standardizes them.
+     * Persists raw image bytes (ZIP, XLSX drawing, remote URL) into storage/app/public/product as centered transparent PNG.
      */
     public static function saveRawProductImage(string $binaryData, string $extHint = 'jpg', string $prefix = 'bulk_'): ?string
     {
@@ -71,31 +83,42 @@ class ProductImageService
         }
 
         $targetDir = self::storageProductDir();
-        $filename = $prefix . time() . '_' . uniqid() . '.' . $ext;
-        $fullPath = $targetDir . DIRECTORY_SEPARATOR . $filename;
+        $baseName = $prefix . time() . '_' . uniqid();
+        $rawFilename = $baseName . '.' . $ext;
+        $rawPath = $targetDir . DIRECTORY_SEPARATOR . $rawFilename;
 
-        if (@file_put_contents($fullPath, $binaryData) === false) {
+        if (@file_put_contents($rawPath, $binaryData) === false) {
             return null;
         }
 
-        self::standardizeFileInPlace($fullPath);
+        $pngFilename = $baseName . '.png';
+        $pngPath = $targetDir . DIRECTORY_SEPARATOR . $pngFilename;
 
-        $relative = 'product/' . $filename;
+        if (self::standardizeFileInPlace($rawPath, $pngPath) && is_file($pngPath)) {
+            if ($rawPath !== $pngPath) {
+                @unlink($rawPath);
+            }
+            $finalFilename = $pngFilename;
+        } else {
+            $finalFilename = $rawFilename;
+        }
+
+        $relative = 'product/' . $finalFilename;
         self::$processedInRequest[$relative] = true;
         return $relative;
     }
 
     /**
-     * Standardizes any relative storage path (e.g. "product/abc.png" or "abc.png") if it lives in product storage.
+     * Standardizes any relative storage path (e.g. "product/abc.jpg") into an 800x800 transparent PNG and returns the final relative path.
      */
-    public static function standardizeRelativePath(?string $rawPath): void
+    public static function standardizeRelativePath(?string $rawPath): ?string
     {
         if (empty($rawPath)) {
-            return;
+            return null;
         }
         $clean = ltrim(trim($rawPath), '/');
         if ($clean === '' || in_array($clean, ['default.png', 'null', 'NA', 'product/default.jpg'], true)) {
-            return;
+            return null;
         }
         if (str_starts_with($clean, 'storage/app/public/')) {
             $clean = substr($clean, strlen('storage/app/public/'));
@@ -103,7 +126,7 @@ class ProductImageService
             $clean = substr($clean, strlen('storage/'));
         }
         if (isset(self::$processedInRequest[$clean])) {
-            return;
+            return $clean;
         }
 
         $candidatePaths = [
@@ -113,31 +136,75 @@ class ProductImageService
 
         foreach ($candidatePaths as $fullPath) {
             if (is_file($fullPath) && !is_link($fullPath)) {
-                self::standardizeFileInPlace($fullPath);
-                self::$processedInRequest[$clean] = true;
+                if (self::isAlreadyStandardizedPng($fullPath)) {
+                    self::$processedInRequest[$clean] = true;
+                    return $clean;
+                }
+
+                $pngPath = self::convertFileToPng($fullPath);
+                if ($pngPath !== null) {
+                    $dir = pathinfo($clean, PATHINFO_DIRNAME);
+                    $newClean = ($dir && $dir !== '.') ? ($dir . '/' . basename($pngPath)) : basename($pngPath);
+                    self::$processedInRequest[$clean] = true;
+                    self::$processedInRequest[$newClean] = true;
+                    return $newClean;
+                }
                 break;
             }
         }
+
+        return null;
     }
 
     /**
-     * Ensures primary, home, and gallery images attached to a Product model are standardized.
+     * Ensures primary, home, and gallery images attached to a Product model are centered transparent 800x800 PNGs.
      */
     public static function standardizeProductModelImages(Product $product): void
     {
         try {
-            self::standardizeRelativePath($product->image);
-            if (Schema::hasColumn('products', 'home_image')) {
-                self::standardizeRelativePath($product->home_image);
+            $dirty = false;
+
+            if ($newImg = self::standardizeRelativePath($product->image)) {
+                if ($newImg !== $product->image) {
+                    $product->image = $newImg;
+                    $dirty = true;
+                }
             }
+
+            if (Schema::hasColumn('products', 'home_image') && !empty($product->home_image)) {
+                if ($newHome = self::standardizeRelativePath($product->home_image)) {
+                    if ($newHome !== $product->home_image) {
+                        $product->home_image = $newHome;
+                        $dirty = true;
+                    }
+                }
+            }
+
             $gallery = $product->multipleimages;
             if (is_string($gallery)) {
                 $gallery = json_decode($gallery, true) ?: [];
             }
-            if (is_array($gallery)) {
+            if (is_array($gallery) && !empty($gallery)) {
+                $updatedGallery = [];
+                $galleryDirty = false;
                 foreach ($gallery as $imgPath) {
-                    self::standardizeRelativePath(is_string($imgPath) ? $imgPath : null);
+                    if (is_string($imgPath) && ($newItem = self::standardizeRelativePath($imgPath))) {
+                        $updatedGallery[] = $newItem;
+                        if ($newItem !== $imgPath) {
+                            $galleryDirty = true;
+                        }
+                    } else {
+                        $updatedGallery[] = $imgPath;
+                    }
                 }
+                if ($galleryDirty) {
+                    $product->multipleimages = $updatedGallery;
+                    $dirty = true;
+                }
+            }
+
+            if ($dirty && $product->exists) {
+                $product->saveQuietly();
             }
         } catch (\Throwable $e) {
             Log::warning('ProductImageService model standardization warning: ' . $e->getMessage());
@@ -145,45 +212,109 @@ class ProductImageService
     }
 
     /**
-     * Processes a single image file in-place into an exact CANVAS_SIZE x CANVAS_SIZE square with #FFFFFF background.
-     * Supports GD (standard on Hostinger PHP) and Imagick. Safe no-op if extension or image is unreadable.
+     * Processes a single image file into an exact CANVAS_SIZE x CANVAS_SIZE square with transparent RGBA PNG output.
+     * Supports Python rembg (neural cutout), remove.bg API, GD, and Imagick.
      */
-    public static function standardizeFileInPlace(string $filePath): bool
+    public static function standardizeFileInPlace(string $filePath, ?string $outputPath = null): bool
     {
         if (!is_file($filePath) || filesize($filePath) < 256) {
             return false;
         }
 
+        $destPath = $outputPath ?: $filePath;
+
         // 1. Prefer neural background removal (rembg via Python CLI when available)
-        if (self::tryStandardizeWithPythonRembg($filePath)) {
+        if (self::tryStandardizeWithPythonRembg($filePath, $destPath)) {
             return true;
         }
 
         // 2. Optional remove.bg API when REMOVE_BG_API_KEY is configured on shared hosting
-        self::tryRemoveBackgroundViaApi($filePath);
+        $workingInput = self::tryRemoveBackgroundViaApi($filePath, $destPath) ?? $filePath;
 
-        // 3. Built-in GD / Imagick background border strip + 800x800 pure #FFFFFF canvas centering
+        // 3. Built-in GD / Imagick background border strip + 800x800 centered transparent PNG / white fallback
         if (extension_loaded('gd')) {
-            return self::standardizeWithGd($filePath);
+            $ok = self::standardizeWithGd($workingInput, $destPath);
+            if ($workingInput !== $filePath && $workingInput !== $destPath) {
+                @unlink($workingInput);
+            }
+            return $ok;
         }
 
         if (class_exists(\Imagick::class)) {
-            return self::standardizeWithImagick($filePath);
+            $ok = self::standardizeWithImagick($workingInput, $destPath);
+            if ($workingInput !== $filePath && $workingInput !== $destPath) {
+                @unlink($workingInput);
+            }
+            return $ok;
         }
 
         return false;
     }
 
-    protected static function tryStandardizeWithPythonRembg(string $filePath): bool
+    /**
+     * Converts any product image file into a centered transparent 800x800 PNG (same basename + .png), deleting the old non-PNG file on success.
+     */
+    public static function convertFileToPng(string $filePath): ?string
+    {
+        if (!is_file($filePath) || filesize($filePath) < 256) {
+            return null;
+        }
+
+        $info = pathinfo($filePath);
+        $ext = strtolower($info['extension'] ?? '');
+        $pngPath = ($ext === 'png')
+            ? $filePath
+            : ($info['dirname'] . DIRECTORY_SEPARATOR . $info['filename'] . '.png');
+
+        if (!self::standardizeFileInPlace($filePath, $pngPath) || !is_file($pngPath)) {
+            return null;
+        }
+
+        if ($pngPath !== $filePath && is_file($filePath)) {
+            @unlink($filePath);
+        }
+
+        return $pngPath;
+    }
+
+    /**
+     * Checks if an image is already an 800x800 RGBA PNG (color type 6 in PNG IHDR).
+     */
+    public static function isAlreadyStandardizedPng(string $filePath): bool
+    {
+        if (!is_file($filePath) || strtolower(pathinfo($filePath, PATHINFO_EXTENSION)) !== 'png') {
+            return false;
+        }
+        $fp = @fopen($filePath, 'rb');
+        if (!$fp) {
+            return false;
+        }
+        $header = @fread($fp, 29);
+        @fclose($fp);
+        if (strlen($header) < 29 || substr($header, 0, 8) !== "\x89PNG\r\n\x1a\n") {
+            return false;
+        }
+        $w = unpack('N', substr($header, 16, 4))[1] ?? 0;
+        $h = unpack('N', substr($header, 20, 4))[1] ?? 0;
+        $colorType = ord($header[25]);
+        return ((int) $w === self::CANVAS_SIZE && (int) $h === self::CANVAS_SIZE && $colorType === 6);
+    }
+
+    protected static function tryStandardizeWithPythonRembg(string $filePath, ?string $outputPath = null): bool
     {
         $script = base_path('scripts' . DIRECTORY_SEPARATOR . 'process_product_image.py');
         if (!is_file($script) || !class_exists(Process::class)) {
             return false;
         }
 
+        $args = [$script, $filePath];
+        if ($outputPath && $outputPath !== $filePath) {
+            $args[] = $outputPath;
+        }
+
         foreach (['python', 'python3'] as $bin) {
             try {
-                $process = new Process([$bin, $script, $filePath]);
+                $process = new Process(array_merge([$bin], $args));
                 $process->setTimeout(60);
                 $process->run();
                 if ($process->isSuccessful() && str_contains($process->getOutput(), 'STATUS=processed')) {
@@ -197,11 +328,11 @@ class ProductImageService
         return false;
     }
 
-    protected static function tryRemoveBackgroundViaApi(string $filePath): void
+    protected static function tryRemoveBackgroundViaApi(string $filePath, string $destPath): ?string
     {
         $apiKey = (string) env('REMOVE_BG_API_KEY', '');
         if ($apiKey === '') {
-            return;
+            return null;
         }
 
         try {
@@ -209,16 +340,21 @@ class ProductImageService
                 ->timeout(25)
                 ->attach('image_file', file_get_contents($filePath), basename($filePath))
                 ->post('https://api.remove.bg/v1.0/removebg', [
-                    'size'     => 'auto',
-                    'bg_color' => 'ffffff',
+                    'size'   => 'auto',
+                    'format' => 'png',
                 ]);
 
             if ($response->successful() && strlen($response->body()) > 512) {
-                @file_put_contents($filePath, $response->body());
+                $tmpPng = $destPath . '.rmbg_' . uniqid() . '.png';
+                if (@file_put_contents($tmpPng, $response->body()) !== false) {
+                    return $tmpPng;
+                }
             }
         } catch (\Throwable $e) {
             Log::warning('remove.bg API skipped: ' . $e->getMessage());
         }
+
+        return null;
     }
 
     /**
@@ -233,13 +369,15 @@ class ProductImageService
         return ((int) $info[0] === self::CANVAS_SIZE && (int) $info[1] === self::CANVAS_SIZE);
     }
 
-    protected static function standardizeWithGd(string $filePath): bool
+    protected static function standardizeWithGd(string $filePath, ?string $outputPath = null): bool
     {
         $info = @getimagesize($filePath);
         if (!$info || empty($info[0]) || empty($info[1])) {
             return false;
         }
 
+        $destPath = $outputPath ?: $filePath;
+        $destExt = strtolower(pathinfo($destPath, PATHINFO_EXTENSION) ?: '');
         $imageType = (int) $info[2];
         $src = match ($imageType) {
             IMAGETYPE_JPEG => @imagecreatefromjpeg($filePath),
@@ -290,25 +428,39 @@ class ProductImageService
         $destX = (int) floor(($canvasSize - $destW) / 2);
         $destY = (int) floor(($canvasSize - $destH) / 2);
 
+        $saveAsPng = ($destExt === 'png' || $imageType === IMAGETYPE_PNG);
         $canvas = imagecreatetruecolor($canvasSize, $canvasSize);
-        $white = imagecolorallocate($canvas, 255, 255, 255);
-        imagefill($canvas, 0, 0, $white);
-        imagealphablending($canvas, true);
-        imagesavealpha($canvas, false);
+
+        if ($saveAsPng) {
+            imagealphablending($canvas, false);
+            imagesavealpha($canvas, true);
+            $canvasBg = imagecolorallocatealpha($canvas, 0, 0, 0, 127);
+            imagefill($canvas, 0, 0, $canvasBg);
+            imagealphablending($canvas, true);
+        } else {
+            $white = imagecolorallocate($canvas, 255, 255, 255);
+            imagefill($canvas, 0, 0, $white);
+            imagealphablending($canvas, true);
+            imagesavealpha($canvas, false);
+        }
 
         imagecopyresampled($canvas, $rgba, $destX, $destY, $cropX, $cropY, $destW, $destH, $cropW, $cropH);
         imagedestroy($rgba);
 
-        $tmpPath = $filePath . '.tmp_' . uniqid();
-        $saved = match ($imageType) {
-            IMAGETYPE_PNG  => imagepng($canvas, $tmpPath, 6),
-            IMAGETYPE_WEBP => function_exists('imagewebp') ? imagewebp($canvas, $tmpPath, 90) : imagejpeg($canvas, $tmpPath, 90),
-            default        => imagejpeg($canvas, $tmpPath, 90),
+        if ($saveAsPng) {
+            imagesavealpha($canvas, true);
+        }
+
+        $tmpPath = $destPath . '.tmp_' . uniqid();
+        $saved = match (true) {
+            $saveAsPng => imagepng($canvas, $tmpPath, 6),
+            $destExt === 'webp' && function_exists('imagewebp') => imagewebp($canvas, $tmpPath, 90),
+            default => imagejpeg($canvas, $tmpPath, 90),
         };
         imagedestroy($canvas);
 
         if ($saved && is_file($tmpPath) && filesize($tmpPath) > 0) {
-            @rename($tmpPath, $filePath);
+            @rename($tmpPath, $destPath);
             return true;
         }
 
@@ -471,28 +623,39 @@ class ProductImageService
         };
     }
 
-    protected static function standardizeWithImagick(string $filePath): bool
+    protected static function standardizeWithImagick(string $filePath, ?string $outputPath = null): bool
     {
         try {
+            $destPath = $outputPath ?: $filePath;
+            $destExt = strtolower(pathinfo($destPath, PATHINFO_EXTENSION) ?: '');
+
             $im = new \Imagick($filePath);
             if (method_exists($im, 'autoOrient')) {
                 $im->autoOrient();
             }
+            $im->trimImage(0.08 * \Imagick::getQuantum());
+            $im->setImagePage(0, 0, 0, 0);
+
             $canvasSize = self::CANVAS_SIZE;
             $margin = (int) round($canvasSize * self::PADDING_RATIO);
             $maxSubject = $canvasSize - (2 * $margin);
 
             $im->thumbnailImage($maxSubject, $maxSubject, true, true);
 
+            $saveAsPng = ($destExt === 'png' || strtolower($im->getImageFormat() ?: '') === 'png');
             $canvas = new \Imagick();
-            $canvas->newImage($canvasSize, $canvasSize, new \ImagickPixel('#ffffff'));
-            $canvas->setImageFormat($im->getImageFormat() ?: 'jpeg');
+            $canvas->newImage(
+                $canvasSize,
+                $canvasSize,
+                new \ImagickPixel($saveAsPng ? 'transparent' : '#ffffff')
+            );
+            $canvas->setImageFormat($saveAsPng ? 'png' : ($im->getImageFormat() ?: 'jpeg'));
 
             $offsetX = (int) floor(($canvasSize - $im->getImageWidth()) / 2);
             $offsetY = (int) floor(($canvasSize - $im->getImageHeight()) / 2);
             $canvas->compositeImage($im, \Imagick::COMPOSITE_OVER, $offsetX, $offsetY);
             $canvas->setImageCompressionQuality(90);
-            $canvas->writeImage($filePath);
+            $canvas->writeImage($destPath);
 
             $im->destroy();
             $canvas->destroy();
