@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Models\Product;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
+use Symfony\Component\Process\Process;
 
 class ProductImageService
 {
@@ -152,6 +154,15 @@ class ProductImageService
             return false;
         }
 
+        // 1. Prefer neural background removal (rembg via Python CLI when available)
+        if (self::tryStandardizeWithPythonRembg($filePath)) {
+            return true;
+        }
+
+        // 2. Optional remove.bg API when REMOVE_BG_API_KEY is configured on shared hosting
+        self::tryRemoveBackgroundViaApi($filePath);
+
+        // 3. Built-in GD / Imagick background border strip + 800x800 pure #FFFFFF canvas centering
         if (extension_loaded('gd')) {
             return self::standardizeWithGd($filePath);
         }
@@ -161,6 +172,53 @@ class ProductImageService
         }
 
         return false;
+    }
+
+    protected static function tryStandardizeWithPythonRembg(string $filePath): bool
+    {
+        $script = base_path('scripts' . DIRECTORY_SEPARATOR . 'process_product_image.py');
+        if (!is_file($script) || !class_exists(Process::class)) {
+            return false;
+        }
+
+        foreach (['python', 'python3'] as $bin) {
+            try {
+                $process = new Process([$bin, $script, $filePath]);
+                $process->setTimeout(60);
+                $process->run();
+                if ($process->isSuccessful() && str_contains($process->getOutput(), 'STATUS=processed')) {
+                    return true;
+                }
+            } catch (\Throwable $e) {
+                // Python binary or rembg not available on this host; fall through cleanly
+            }
+        }
+
+        return false;
+    }
+
+    protected static function tryRemoveBackgroundViaApi(string $filePath): void
+    {
+        $apiKey = (string) env('REMOVE_BG_API_KEY', '');
+        if ($apiKey === '') {
+            return;
+        }
+
+        try {
+            $response = Http::withHeaders(['X-Api-Key' => $apiKey])
+                ->timeout(25)
+                ->attach('image_file', file_get_contents($filePath), basename($filePath))
+                ->post('https://api.remove.bg/v1.0/removebg', [
+                    'size'     => 'auto',
+                    'bg_color' => 'ffffff',
+                ]);
+
+            if ($response->successful() && strlen($response->body()) > 512) {
+                @file_put_contents($filePath, $response->body());
+            }
+        } catch (\Throwable $e) {
+            Log::warning('remove.bg API skipped: ' . $e->getMessage());
+        }
     }
 
     /**
@@ -217,6 +275,8 @@ class ProductImageService
         imagefill($rgba, 0, 0, $transparent);
         imagecopy($rgba, $src, 0, 0, 0, 0, $origW, $origH);
         imagedestroy($src);
+
+        self::stripOpaqueBorderWithGd($rgba, $origW, $origH);
 
         [$cropX, $cropY, $cropW, $cropH] = self::detectNonTransparentBounds($rgba, $origW, $origH);
 
@@ -284,6 +344,121 @@ class ProductImageService
         }
 
         return [$minX, $minY, ($maxX - $minX) + 1, ($maxY - $minY) + 1];
+    }
+
+    /**
+     * Pure-PHP edge-seeded BFS background stripper for opaque studio/grey/checkerboard backdrops on shared hosts.
+     */
+    protected static function stripOpaqueBorderWithGd($img, int $w, int $h): void
+    {
+        if ($w < 16 || $h < 16) {
+            return;
+        }
+
+        // Collect 2-dominant perimeter colors (handles both solid studio backdrops and 2-tone fake checkerboards)
+        $cornerSamples = [
+            imagecolorat($img, 1, 1),
+            imagecolorat($img, $w - 2, 1),
+            imagecolorat($img, 1, $h - 2),
+            imagecolorat($img, $w - 2, $h - 2),
+        ];
+
+        $bgPalette = [];
+        foreach ($cornerSamples as $px) {
+            $a = ($px >> 24) & 0x7F;
+            if ($a >= 100) {
+                // Already transparent corners -> skip opaque flood fill
+                return;
+            }
+            $r = ($px >> 16) & 0xFF;
+            $g = ($px >> 8) & 0xFF;
+            $b = $px & 0xFF;
+            $bgPalette[] = [$r, $g, $b];
+        }
+
+        // Sample intermediate border points to detect checkerboard secondary grey tile
+        foreach ([intdiv($w, 4), intdiv($w, 2), intdiv($w * 3, 4)] as $bx) {
+            foreach ([2, $h - 3] as $by) {
+                $px = imagecolorat($img, $bx, $by);
+                $bgPalette[] = [($px >> 16) & 0xFF, ($px >> 8) & 0xFF, $px & 0xFF];
+            }
+        }
+
+        // Deduplicate palette within color distance 18; abort if border has too many distinct hues (>4)
+        $clusters = [];
+        foreach ($bgPalette as [$r, $g, $b]) {
+            $matched = false;
+            foreach ($clusters as [$cr, $cg, $cb]) {
+                if (abs($r - $cr) + abs($g - $cg) + abs($b - $cb) <= 36) {
+                    $matched = true;
+                    break;
+                }
+            }
+            if (!$matched) {
+                $clusters[] = [$r, $g, $b];
+                if (count($clusters) > 4) {
+                    return;
+                }
+            }
+        }
+
+        $totalPixels = $w * $h;
+        $visited = array_fill(0, $totalPixels, false);
+        $queue = new \SplQueue();
+        $transparent = imagecolorallocatealpha($img, 255, 255, 255, 127);
+
+        $matchesPalette = static function (int $r, int $g, int $b) use ($clusters): bool {
+            foreach ($clusters as [$cr, $cg, $cb]) {
+                if (abs($r - $cr) + abs($g - $cg) + abs($b - $cb) <= 52) {
+                    return true;
+                }
+            }
+            return false;
+        };
+
+        for ($x = 0; $x < $w; $x++) {
+            $queue->enqueue([$x, 0]);
+            $queue->enqueue([$x, $h - 1]);
+        }
+        for ($y = 1; $y < $h - 1; $y++) {
+            $queue->enqueue([0, $y]);
+            $queue->enqueue([$w - 1, $y]);
+        }
+
+        $toRemove = [];
+        while (!$queue->isEmpty()) {
+            [$cx, $cy] = $queue->dequeue();
+            $idx = $cy * $w + $cx;
+            if ($visited[$idx]) {
+                continue;
+            }
+            $visited[$idx] = true;
+
+            $px = imagecolorat($img, $cx, $cy);
+            $r = ($px >> 16) & 0xFF;
+            $g = ($px >> 8) & 0xFF;
+            $b = $px & 0xFF;
+
+            if (!$matchesPalette($r, $g, $b)) {
+                continue;
+            }
+
+            $toRemove[] = [$cx, $cy];
+
+            if ($cx + 1 < $w && !$visited[$idx + 1]) $queue->enqueue([$cx + 1, $cy]);
+            if ($cx - 1 >= 0 && !$visited[$idx - 1]) $queue->enqueue([$cx - 1, $cy]);
+            if ($cy + 1 < $h && !$visited[$idx + $w]) $queue->enqueue([$cx, $cy + 1]);
+            if ($cy - 1 >= 0 && !$visited[$idx - $w]) $queue->enqueue([$cx, $cy - 1]);
+        }
+
+        // Guard against stripping an all-white graphic/chart entirely
+        if (count($toRemove) > ($totalPixels * 0.95)) {
+            return;
+        }
+
+        foreach ($toRemove as [$rx, $ry]) {
+            imagesetpixel($img, $rx, $ry, $transparent);
+        }
     }
 
     protected static function applyGdExifOrientation($img, int $orientation)
