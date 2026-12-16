@@ -1,148 +1,95 @@
-@extends('layouts.app')
+@extends('layouts.auth')
+
+@section('title', 'Seller Login — Apni Factory')
+@section('card_max_width', '480px')
+@section('hero_title', 'Welcome back to your Factory Dashboard.')
+@section('hero_subtitle', 'Sign in to manage brands, catalogue pricing, shade variants, incoming retailer orders, and payouts.')
 
 @section('content')
-<div class="container">
-	<link href="{{ asset('css/imageuploadify.min.css') }}" rel="stylesheet" />
-	<link href="{{ asset('css/simplebar.css') }}" rel="stylesheet" />
-	<link href="{{ asset('css/perfect-scrollbar.css') }}" rel="stylesheet" />
-	<link href="{{ asset('css/metisMenu.min.css') }}" rel="stylesheet" />
-    <link href="{{ asset('css/dataTables.bootstrap5.min.css') }}" rel="stylesheet">
-	<!-- loader-->
-	<!-- Bootstrap CSS -->
-	<link href="{{ asset('css/bootstrap.min.css') }}" rel="stylesheet">
+    <h2 class="af-heading">Seller Sign In</h2>
+    <p class="af-subheading">Access your factory catalogue, orders, and 21-day payouts.</p>
 
-	<link href="{{ asset('css/bootstrap-extended.css') }}" rel="stylesheet">
-	<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&display=swap" rel="stylesheet">
-	<link href="{{ asset('css/app.css') }}" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" />
-     <title>Login - Apni Factory</title>
+    @if (session('status'))
+        <div class="alert alert-success py-2 px-3 small rounded-3 mb-3" role="alert">
+            {{ session('status') }}
+        </div>
+    @endif
 
- 	<div class="page-wrapper ms-0">
- 	    <div class="container">
- 	           <div class="row">
-			<div class="page-content offset-lg-3 col-lg-6 offset-lg-3">
-			    <div class="card">
-			        <div class="card-body">
-			         
-								<div class=" p-4 rounded">
-									<div class="text-center ">
-									    <img src="{{ asset('img/Apni-Factory-3.png') }}" class="logo-login" alt="logo icon">
-										<!--<h3 class="mt-4">Sign in</h3>-->
-										
-										</p>
-									</div>
-							
-									<div class="form-body">
-									      <form method="POST" action="{{ route('login') }}">
-                        @csrf
+    @if ($errors->any())
+        <div class="alert alert-danger py-2 px-3 small rounded-3 mb-3" role="alert">
+            {{ $errors->first() }}
+        </div>
+    @endif
 
-                        <div class="row mb-3">
-                            <label for="email" class="col-md-4 col-form-label text-md-end">{{ __('Email Address') }}</label>
+    <form method="POST" action="{{ route('login') }}" novalidate>
+        @csrf
 
-                            <div class="col-md-6">
-                                <input id="email" type="email" class="form-control @error('email') is-invalid @enderror" name="email" value="{{ old('email') }}" required autocomplete="email" autofocus>
+        <div class="mb-3">
+            <label for="email" class="af-label">Email Address</label>
+            <input id="email"
+                   type="email"
+                   class="form-control af-input @error('email') is-invalid @enderror"
+                   name="email"
+                   value="{{ old('email') }}"
+                   placeholder="factory@company.com"
+                   required
+                   autocomplete="email"
+                   autofocus>
+            @error('email')
+                <div class="text-danger small mt-1 fw-semibold">{{ $message }}</div>
+            @enderror
+        </div>
 
-                                @error('email')
-                                    <span class="invalid-feedback" role="alert">
-                                        <strong>{{ $message }}</strong>
-                                    </span>
-                                @enderror
-                            </div>
-                        </div>
+        <div class="mb-3">
+            <label for="password" class="af-label">Password</label>
+            <div class="af-input-group @error('password') is-invalid @enderror">
+                <input id="password"
+                       type="password"
+                       class="form-control"
+                       name="password"
+                       placeholder="Enter your password"
+                       required
+                       autocomplete="current-password">
+                <button type="button"
+                        class="af-eye-btn"
+                        data-password-toggle="#password"
+                        aria-label="Show password"
+                        aria-pressed="false"
+                        title="Show / Hide Password">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                </button>
+            </div>
+            @error('password')
+                <div class="text-danger small mt-1 fw-semibold">{{ $message }}</div>
+            @enderror
+        </div>
 
-                        <div class="row mb-3">
-                            <label for="password" class="col-md-4 col-form-label text-md-end">{{ __('Password') }}</label>
+        <div class="d-flex align-items-center justify-content-between mb-4">
+            <div class="form-check form-switch m-0">
+                <input class="form-check-input"
+                       type="checkbox"
+                       name="remember"
+                       id="remember"
+                       {{ old('remember', true) ? 'checked' : '' }}>
+                <label class="form-check-label small text-secondary fw-medium" for="remember">
+                    Remember me
+                </label>
+            </div>
 
-                            <div class="col-md-6">
-                                <input id="password" type="password" class="form-control @error('password') is-invalid @enderror" name="password" required autocomplete="current-password">
+            @if (Route::has('password.request'))
+                <a class="af-link small" href="{{ route('password.request') }}">
+                    Forgot Password?
+                </a>
+            @endif
+        </div>
 
-                                @error('password')
-                                    <span class="invalid-feedback" role="alert">
-                                        <strong>{{ $message }}</strong>
-                                    </span>
-                                @enderror
-                            </div>
-                        </div>
+        <button type="submit" class="af-btn-primary">
+            Sign In to Seller Dashboard
+        </button>
 
-                        <div class="row mb-3">
-                            <div class="col-md-6 offset-md-4">
-                                <div class="form-check">
-                                    <input class="form-check-input" type="checkbox" name="remember" id="remember" {{ old('remember') ? 'checked' : '' }}>
-
-                                    <label class="form-check-label" for="remember">
-                                        {{ __('Remember Me') }}
-                                    </label>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="row mb-0">
-                            <div class="col-md-8 offset-md-4">
-                                <button type="submit" class="btn btn-primary">
-                                    {{ __('Login') }}
-                                </button>
-
-                                @if (Route::has('password.request'))
-                                    <a class="btn btn-link" href="{{ route('password.request') }}">
-                                        {{ __('Forgot Your Password?') }}
-                                    </a>
-                                @endif
-                            </div>
-                        </div>
-                    </form>
-								
-											<div class="text-center pt-4">
-										
-										<p>Don't have an account yet? <a href="{{url('register')}}">Sign up here</a>
-										</p>
-									</div>
-									</div>
-								</div>
-							</div>
-							</div>
-</div>
-</div>
-</div>
-</div>
-<!-- Bootstrap JS -->
-	<script src="{{ asset('js/bootstrap.bundle.min.js') }}"></script>
-	<!--plugins-->
-	<script src="{{ asset('js/jquery.min.js') }}"></script>
-	<script src="{{ asset('js/simplebar.min.js') }}"></script>
-	<script src="{{ asset('js/metisMenu.min.js') }}"></script>
-	<script src="{{ asset('js/perfect-scrollbar.js') }}"></script>
-	<script src="{{ asset('js/imageuploadify.min.js') }}"></script>
-    <script src='https://cdn.tiny.cloud/1/vdqx2klew412up5bcbpwivg1th6nrh3murc6maz8bukgos4v/tinymce/5/tinymce.min.js' ></script>
-    <script src="{{ asset('js/dataTables.bootstrap5.min.js') }}"></script>
-    <script src="{{ asset('js/jquery.dataTables.min.js') }}"></script>
-    <script>
-        $(document).ready(function() {
-			$('#example').DataTable();
-		  } );
-
-    </script>
-	<script>
-		$(document).ready(function () {
-			$('#image-uploadify').imageuploadify();
-		})
-        tinymce.init({
-		  selector: '#mytextarea'
-		});
-       
-		
-		// $(document).ready(function() {
-		// 	var table = $('#example2').DataTable( {
-		// 		lengthChange: false,
-		// 		buttons: [ 'copy', 'excel', 'pdf', 'print']
-		// 	} );
-		 
-		// 	table.buttons().container()
-		// 		.appendTo( '#example2_wrapper .col-md-6:eq(0)' );
-		// } );
-	</script>
-	<!--app JS-->
-	<script src="{{ asset('js/app.js') }}"></script>
-
-
-</div>
+        <div class="text-center mt-4 pt-3 border-top">
+            <span class="small text-secondary">New manufacturer or factory partner?</span>
+            <a href="{{ route('register') }}" class="af-link small ms-1">Register your factory &rarr;</a>
+        </div>
+    </form>
 @endsection

@@ -42,17 +42,25 @@ protected function redirectTo()
         $this->middleware('guest');
     }
     
-      public function showRegistrationForm()
+    public function showRegistrationForm()
     {
-        // Fetch main categories from database
-        $mainCategories = MainCategory::where('status', '1')->orderBy('name')->get();
-        
+        // Fetch active main categories (supports both 'Active' and legacy '1' statuses)
+        $mainCategories = MainCategory::whereIn('status', ['Active', 'active', '1', 1])
+            ->orderBy('sequence')
+            ->orderBy('name')
+            ->get();
+
+        if ($mainCategories->isEmpty()) {
+            $mainCategories = MainCategory::orderBy('sequence')->orderBy('name')->get();
+        }
+
         return view('auth.register', compact('mainCategories'));
     }
 
     protected function validator(array $data)
     {
         return Validator::make($data, [
+            'category_id' => ['required', 'integer', 'exists:main_categories,id'],
             'name' => ['required', 'string', 'max:255', 'unique:users'],
             'cmpname' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users'],
@@ -81,7 +89,10 @@ protected function redirectTo()
         ]);
         
         // 2. Create the Company associated with the user
-        if($data['crnno']==''){$crn='NA';}else{$crn=$data['crnno'];}
+        $crn = trim((string) ($data['crnno'] ?? ''));
+        if ($crn === '') {
+            $crn = 'NA';
+        }
         $cmpary = array(
             'name' => $data['cmpname'],
             'email' => $data['email'],
