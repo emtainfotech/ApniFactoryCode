@@ -477,6 +477,7 @@ class AppController extends Controller
                 'product_attributes.pack_litres',
                 'product_attributes.quantity as raw_quantity',
                 'box_packings.name as pack_size',
+                'box_packings.pcs as pack_pcs',
                 'shade_cards.name as shade_name',
                 'shade_cards.hexcode as hexcode',
                 'shade_cards.image as hexcode_image',
@@ -515,6 +516,7 @@ class AppController extends Controller
             if ($packSize === '' && $attr && !empty($attr->pack_litres)) {
                 $packSize = rtrim(rtrim((string)$attr->pack_litres, '0'), '.') . ' Ltr';
             }
+            $packPcs = ($attr && isset($attr->pack_pcs) && (int)$attr->pack_pcs > 0) ? (int)$attr->pack_pcs : 0;
 
             $variants = [];
             $seenSizes = [];
@@ -530,13 +532,16 @@ class AppController extends Controller
                 if ($label === '') {
                     $label = 'Standard Pack';
                 }
-                if (isset($seenSizes[$label])) {
+                $rowPcs = (isset($row->pack_pcs) && (int)$row->pack_pcs > 0) ? (int)$row->pack_pcs : 0;
+                $sizeKey = $label . '|' . $rowPcs;
+                if (isset($seenSizes[$sizeKey])) {
                     continue;
                 }
-                $seenSizes[$label] = true;
+                $seenSizes[$sizeKey] = true;
                 $variants[] = [
                     'attribute_id' => (int)$row->attribute_id,
                     'pack_size' => $label,
+                    'pack_pcs' => $rowPcs,
                     'price' => (float)$row->numeric_price,
                     'oldprice' => (float)($row->numeric_oldprice > 0 ? $row->numeric_oldprice : round((float)$row->numeric_price * 1.25, 2)),
                 ];
@@ -544,13 +549,26 @@ class AppController extends Controller
 
             $comp = isset($companiesByUserId[(int)$p->user_id]) ? $companiesByUserId[(int)$p->user_id] : null;
 
-            $displayImg = (!empty($p->home_image) && $p->home_image !== 'default.png') ? $p->home_image : $p->image;
+            $isValidImg = static fn ($val): bool => !empty($val) && !in_array(strtolower(trim((string)$val)), ['default.png', 'product/default.png', 'default.jpg', 'product/default.jpg', 'null'], true);
+            $displayImg = $isValidImg($p->home_image) ? $p->home_image : ($isValidImg($p->image) ? $p->image : null);
+            if (!$displayImg && !empty($p->multipleimages)) {
+                $decodedImgs = is_string($p->multipleimages) ? json_decode($p->multipleimages, true) : $p->multipleimages;
+                if (is_array($decodedImgs)) {
+                    foreach ($decodedImgs as $gi) {
+                        if ($isValidImg($gi)) {
+                            $displayImg = $gi;
+                            break;
+                        }
+                    }
+                }
+            }
+            $displayImg = $displayImg ?: $p->image;
 
             $out[] = [
                 'id' => $p->id,
                 'name' => $p->name,
                 'image' => Helper::imageUrl($displayImg),
-                'home_image' => Helper::imageUrl($p->home_image ?: $p->image),
+                'home_image' => Helper::imageUrl($displayImg),
                 'category_id' => $p->category_id ?: 0,
                 'category_name' => Helper::getcatname($p->category_id),
                 'brand_id' => $p->brand_id ?: 0,
@@ -567,6 +585,7 @@ class AppController extends Controller
                 'hexcode' => $attr && $attr->hexcode ? (string)$attr->hexcode : '',
                 'hexcode_image' => ($attr && empty($attr->hexcode) && !empty($attr->hexcode_image)) ? Helper::imageUrl($attr->hexcode_image) : '',
                 'pack_size' => $packSize,
+                'pack_pcs' => $packPcs,
                 'attribute_id' => $attr ? (int)$attr->attribute_id : 0,
                 'attributes' => $variants,
             ];
@@ -785,19 +804,27 @@ class AppController extends Controller
 
           $colorIds = $rawAttrs->pluck('color')->unique()->filter()->values()->toArray();
           $shadeCards = ShadeCard::whereIn('id', $colorIds)->get()->keyBy('id');
-          $boxPackMap = BoxPacking::pluck('name', 'id')->toArray();
+          $boxPackRows = BoxPacking::get(['id', 'name', 'pcs'])->keyBy(static fn ($bp) => (string)$bp->id);
           $attrsByProduct = $rawAttrs->groupBy('product_id');
 
-          $resolveSizeLabel = static function ($pat) use ($boxPackMap): string {
+          $resolveSizeLabel = static function ($pat) use ($boxPackRows): string {
               $qtyVal = trim((string)($pat->quantity ?? ''));
-              if ($qtyVal !== '' && isset($boxPackMap[$qtyVal])) {
-                  return trim((string)$boxPackMap[$qtyVal]);
+              if ($qtyVal !== '' && $boxPackRows->has($qtyVal)) {
+                  return trim((string)$boxPackRows->get($qtyVal)->name);
               }
               if (!empty($pat->pack_litres)) {
                   $litres = trim((string)$pat->pack_litres);
                   return is_numeric($litres) ? (rtrim(rtrim($litres, '0'), '.') . ' Ltr') : $litres;
               }
               return $qtyVal;
+          };
+
+          $resolveSizePcs = static function ($pat) use ($boxPackRows): int {
+              $qtyVal = trim((string)($pat->quantity ?? ''));
+              if ($qtyVal !== '' && $boxPackRows->has($qtyVal)) {
+                  return max(0, (int)($boxPackRows->get($qtyVal)->pcs ?? 0));
+              }
+              return 0;
           };
 
           $items = [];
@@ -818,6 +845,7 @@ class AppController extends Controller
                       'colorid' => '0',
                       'attribute_id' => 0,
                       'pack_size' => '',
+                      'pack_pcs' => 0,
                       'attributes' => [],
                   ];
               } else {
@@ -832,6 +860,7 @@ class AppController extends Controller
                           $sizes[] = [
                               'attribute_id' => (int)$pat->id,
                               'pack_size' => $resolveSizeLabel($pat),
+                              'pack_pcs' => $resolveSizePcs($pat),
                               'price' => (float)$pat->price,
                               'oldprice' => (float)($pat->oldprice ?? 0),
                           ];
@@ -849,6 +878,7 @@ class AppController extends Controller
                           'colorid' => $primaryAttr->color ?: '0',
                           'attribute_id' => (int)$primaryAttr->id,
                           'pack_size' => $sizes[0]['pack_size'] ?? '',
+                          'pack_pcs' => $sizes[0]['pack_pcs'] ?? 0,
                           'attributes' => $sizes,
                       ];
                   }

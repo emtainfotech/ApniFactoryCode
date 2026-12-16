@@ -385,6 +385,7 @@ class CartController extends Controller
                             'product_attributes.product_id',
                             'product_attributes.color',
                             'box_packings.name as pack_size',
+                            'box_packings.pcs as pack_pcs',
                             'product_attributes.price'
                         )
                         ->where('product_attributes.product_id', $pnme->id)
@@ -403,6 +404,7 @@ class CartController extends Controller
                             'id' => (int)$orow->id,
                             'product_id' => (int)$orow->product_id,
                             'pack_size' => (string)($orow->pack_size ?: '1 Unit'),
+                            'pack_pcs' => (int)($orow->pack_pcs ?? 0),
                             'price' => round((float)$orow->price, 2),
                             'color' => (string)($fndclr ? $fndclr->name : ($orow->color ?: '')),
                         ];
@@ -536,7 +538,7 @@ class CartController extends Controller
         $cnt = 0;
         $wishlist = [];
         $wishlistdetail = DB::table("wishlist")->where("userid", $userid)->get();
-        $boxPackMap = BoxPacking::pluck('name', 'id')->toArray();
+        $boxPackRows = BoxPacking::get(['id', 'name', 'pcs'])->keyBy(static fn ($bp) => (string)$bp->id);
         $shadeMap = ShadeCard::pluck('name', 'id')->toArray();
 
         foreach ($wishlistdetail as $crtdt) {
@@ -544,11 +546,13 @@ class CartController extends Controller
             if (!$prod) {
                 continue;
             }
-            $proarrti = ProductAttributes::where("product_id", $prod->id)->orderBy('id', 'asc')->get()->map(function ($attr) use ($boxPackMap, $shadeMap) {
+            $proarrti = ProductAttributes::where("product_id", $prod->id)->orderBy('id', 'asc')->get()->map(function ($attr) use ($boxPackRows, $shadeMap) {
                 $arr = $attr->toArray();
                 $qtyId = (string)($attr->quantity ?? '');
                 $clrId = (string)($attr->color ?? '');
-                $arr['pack_size'] = $boxPackMap[$qtyId] ?? ($qtyId !== '' && !is_numeric($qtyId) ? $qtyId : '');
+                $bp = $boxPackRows->get($qtyId);
+                $arr['pack_size'] = $bp ? (string)$bp->name : ($qtyId !== '' && !is_numeric($qtyId) ? $qtyId : '');
+                $arr['pack_pcs'] = $bp ? max(0, (int)($bp->pcs ?? 0)) : 0;
                 $arr['color_name'] = $shadeMap[$clrId] ?? ($clrId !== '' && !is_numeric($clrId) ? $clrId : '');
                 return $arr;
             })->values();
