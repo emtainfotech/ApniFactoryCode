@@ -825,7 +825,7 @@ class AppController extends Controller
                           ];
                       }
                       $items[] = [
-                          'name' => $colorName ? $prod->name . ' (' . $colorName . ')' : $prod->name,
+                          'name' => $prod->name,
                           'image' => $prod->image,
                           'price' => (float)$primaryAttr->price,
                           'cid' => $prod->category_id,
