@@ -15,7 +15,7 @@ return [
     |
     */
 
-    'paths' => ['api/*', 'livewire/*', 'sanctum/csrf-cookie'],
+    'paths' => ['api/*', 'livewire/*', 'sanctum/csrf-cookie', 'storage/*', 'public/storage/*', 'img/*'],
 
     'allowed_methods' => ['*'],
 

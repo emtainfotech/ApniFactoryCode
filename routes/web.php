@@ -72,6 +72,8 @@ $serveStorageFile = function ($path) {
         if (!empty($filePath) && file_exists($filePath) && is_file($filePath)) {
             return response()->file($filePath, [
                 'Cache-Control' => 'public, max-age=86400',
+                'Access-Control-Allow-Origin' => '*',
+                'Access-Control-Allow-Methods' => 'GET, OPTIONS',
             ]);
         }
     }
@@ -87,6 +89,8 @@ $serveStorageFile = function ($path) {
             return response()->file($fallback, [
                 'Content-Type' => 'image/png',
                 'Cache-Control' => 'public, max-age=3600',
+                'Access-Control-Allow-Origin' => '*',
+                'Access-Control-Allow-Methods' => 'GET, OPTIONS',
             ]);
         }
     }

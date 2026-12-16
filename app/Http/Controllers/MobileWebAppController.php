@@ -105,22 +105,39 @@ JS;
     }
 
     /**
+     * Resolve a safe return target URL (defaults to /app, supports trusted *.apnifactory.co.in & localhost).
+     */
+    private function resolveReturnTarget(Request $request): string
+    {
+        $raw = trim((string) ($request->query('return_to') ?? $request->input('return_to') ?? ''));
+        if ($raw !== '' && (
+            preg_match('#^https?://([a-z0-9-]+\.)?apnifactory\.co\.in(/|$)#i', $raw) ||
+            preg_match('#^http://(localhost|127\.0\.0\.1)(:\d+)?(/|$)#i', $raw)
+        )) {
+            return rtrim($raw, '/');
+        }
+        return url('/app');
+    }
+
+    /**
      * Handle PayU Hosted Web Checkout success callback & redirect cleanly back to the iOS Web App.
      */
     public function payuSuccess(Request $request)
     {
         $orderNo = (string) ($request->input('txnid') ?? '');
+        $target = $this->resolveReturnTarget($request);
+        $sep = str_contains($target, '?') ? '&' : '?';
         try {
             $resp = app(OrderController::class)->transectionsucess_app($request);
             $data = method_exists($resp, 'getData') ? $resp->getData(true) : [];
             if (!empty($data['status'])) {
                 $finalOrder = (string) ($data['orderno'] ?? $orderNo);
-                return redirect()->to(url('/app') . '?pay_status=success&orderno=' . urlencode($finalOrder));
+                return redirect()->to($target . $sep . 'pay_status=success&orderno=' . urlencode($finalOrder));
             }
             $msg = (string) ($data['message'] ?? 'Payment verification could not be confirmed.');
-            return redirect()->to(url('/app') . '?pay_status=failed&orderno=' . urlencode($orderNo) . '&msg=' . urlencode($msg));
+            return redirect()->to($target . $sep . 'pay_status=failed&orderno=' . urlencode($orderNo) . '&msg=' . urlencode($msg));
         } catch (\Throwable $e) {
-            return redirect()->to(url('/app') . '?pay_status=failed&orderno=' . urlencode($orderNo) . '&msg=' . urlencode('Unable to confirm payment right now.'));
+            return redirect()->to($target . $sep . 'pay_status=failed&orderno=' . urlencode($orderNo) . '&msg=' . urlencode('Unable to confirm payment right now.'));
         }
     }
 
@@ -130,6 +147,8 @@ JS;
     public function payuFailure(Request $request)
     {
         $orderNo = (string) ($request->input('txnid') ?? '');
+        $target = $this->resolveReturnTarget($request);
+        $sep = str_contains($target, '?') ? '&' : '?';
         $msg = (string) ($request->input('error_Message') ?? $request->input('errorMsg') ?? 'Payment failed or cancelled.');
         try {
             $resp = app(OrderController::class)->transectionfailed_app($request);
@@ -140,6 +159,6 @@ JS;
         } catch (\Throwable $e) {
         }
 
-        return redirect()->to(url('/app') . '?pay_status=failed&orderno=' . urlencode($orderNo) . '&msg=' . urlencode($msg));
+        return redirect()->to($target . $sep . 'pay_status=failed&orderno=' . urlencode($orderNo) . '&msg=' . urlencode($msg));
     }
 }
