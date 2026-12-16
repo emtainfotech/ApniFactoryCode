@@ -104,6 +104,15 @@ Route::post('/getmidcidbybid', [Helper::class,"getmidcidbybid"]);
 Route::get('/', function () {
     return view('welcome');
 });
+
+// iOS & Mobile Progressive Web App (Full B2B Storefront + PayU Web Checkout)
+Route::get('/app', [\App\Http\Controllers\MobileWebAppController::class, 'index'])->name('mobile.app');
+Route::get('/ios', fn () => redirect('/app'));
+Route::get('/mobile', fn () => redirect('/app'));
+Route::get('/app/manifest.json', [\App\Http\Controllers\MobileWebAppController::class, 'manifest']);
+Route::get('/app/sw.js', [\App\Http\Controllers\MobileWebAppController::class, 'serviceWorker']);
+Route::match(['get', 'post'], '/app/payu/success', [\App\Http\Controllers\MobileWebAppController::class, 'payuSuccess']);
+Route::match(['get', 'post'], '/app/payu/failure', [\App\Http\Controllers\MobileWebAppController::class, 'payuFailure']);
 Route::post('/verify-gst', [CustomerController::class,'verifyGST_registration'])->name('verify.gst');
 Route::post('/verification/send-email-otp', [\App\Http\Controllers\Auth\VerificationController::class, 'sendEmailOtp'])->name('verification.send-email-otp');
 Route::post('/verification/send-mobile-otp', [\App\Http\Controllers\Auth\VerificationController::class, 'sendMobileOtp'])->name('verification.send-mobile-otp');
