@@ -16,9 +16,20 @@ use App\Models\Company;
 use DB;
 use App\Models\Advertisement;
 use App\Helper\Helper;
+use App\Services\AppVersionService;
 use DateTime;
 class AppController extends Controller
 {
+    public function appVersionConfig()
+    {
+        return response()->json([
+            "status" => true,
+            "code" => 100,
+            "msg" => "Success",
+            "data" => AppVersionService::getConfig(),
+        ]);
+    }
+
       public function notificationreadbyuser(Request $request){
             $brrmn = DB::table("notifications")->where("id",$request->notificationid)->update(["msgread"=>1]);
             return json_encode(["status"=>true,"code"=>100,"msg"=>"Successfully Updated"]);
@@ -415,6 +426,7 @@ class AppController extends Controller
             "companies" => $companies,
             "category_carousels" => $categoryCarousels,
             "more_products" => $moreProducts,
+            "app_update" => AppVersionService::getConfig(),
         ];
         return response()->json(["status"=>true,"code"=>100,"msg"=>"Successfully Show","data"=>$rmn]);
      }

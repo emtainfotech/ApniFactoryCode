@@ -58,6 +58,7 @@ Route::get('seller/paint-pricing/audit/{id}', [PaintPricingController::class, 'a
  Route::get('whatsapp/templates', [WhatsappmsgController::class, "index"]);
  Route::post('whatsapp/send-template', [WhatsappmsgController::class, "sendTemplate"]);
  Route::get('statecitypincode', [AppController::class, "statecitypincode"]);
+ Route::get('app-version', [AppController::class, "appVersionConfig"]);
  /////homescreen
  Route::get('homescreen', [AppController::class, "homescreen"]);
  Route::get('randomproducts', [AppController::class, "randomproducts"]);
