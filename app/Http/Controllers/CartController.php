@@ -64,10 +64,14 @@ class CartController extends Controller
             $rlt['color']= Helper::getcolorsnamebyid($price->color);
             $rlt['colorid']= $price->color;
             $quantity=BoxPacking::where("id",$price->quantity)->first();
-            $qtyName = $quantity ? $quantity->name : '1 Unit';
+            $qtyName = trim((string)($quantity ? $quantity->name : '1 Unit'));
+            $packPcs = ($quantity && (int)$quantity->pcs > 0) ? (int)$quantity->pcs : null;
             $numPrice = round((float)$price->price, 2);
             $formattedPrice = number_format($numPrice, 2, '.', '');
-            $rlt['price'] = '₹' . $formattedPrice . ' (' . $qtyName . ')';
+            $rlt['price'] = '₹' . $formattedPrice;
+            $rlt['unit_price'] = $numPrice;
+            $rlt['pack_size'] = $qtyName;
+            $rlt['pack_pcs'] = $packPcs;
             array_push($related,$rlt);
         }
         return response()->json(["status"=>true,"code"=>100,"msg"=>"Successfully Show","data"=>$related]);

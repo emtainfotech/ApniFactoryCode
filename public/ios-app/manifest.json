@@ -1,36 +1,36 @@
-{
-  "name": "Apni Factory",
-  "short_name": "Apni Factory",
-  "start_url": "/app",
-  "display": "standalone",
-  "background_color": "#FFFFFF",
-  "theme_color": "#C81E1E",
-  "description": "Apni Factory \u2014 India's Factory-Direct Paint & Hardware B2B Marketplace",
-  "orientation": "portrait-primary",
-  "prefer_related_applications": false,
-  "icons": [
-    {
-      "src": "icons/Icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png"
-    },
-    {
-      "src": "icons/Icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png"
-    },
-    {
-      "src": "icons/Icon-maskable-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "maskable"
-    },
-    {
-      "src": "icons/Icon-maskable-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
-    }
-  ],
-  "scope": "/"
+﻿{
+    "name":  "Apni Factory",
+    "short_name":  "Apni Factory",
+    "start_url":  "/app",
+    "display":  "standalone",
+    "background_color":  "#FFFFFF",
+    "theme_color":  "#C81E1E",
+    "description":  "Apni Factory â€” India\u0027s Factory-Direct Paint \u0026 Hardware B2B Marketplace",
+    "orientation":  "portrait-primary",
+    "prefer_related_applications":  false,
+    "icons":  [
+                  {
+                      "src":  "icons/Icon-192.png",
+                      "sizes":  "192x192",
+                      "type":  "image/png"
+                  },
+                  {
+                      "src":  "icons/Icon-512.png",
+                      "sizes":  "512x512",
+                      "type":  "image/png"
+                  },
+                  {
+                      "src":  "icons/Icon-maskable-192.png",
+                      "sizes":  "192x192",
+                      "type":  "image/png",
+                      "purpose":  "maskable"
+                  },
+                  {
+                      "src":  "icons/Icon-maskable-512.png",
+                      "sizes":  "512x512",
+                      "type":  "image/png",
+                      "purpose":  "maskable"
+                  }
+              ],
+    "scope":  "/"
 }

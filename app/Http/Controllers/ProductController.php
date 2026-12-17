@@ -929,9 +929,14 @@ class ProductController extends Controller
                    $rlt['color']= $price ? Helper::getcolorsnamebyid($price->color) : '';
                    $rlt['colorid']= $price ? $price->color : 0;
                    $quantity= $price ? BoxPacking::where("id",$price->quantity)->first() : null;
+                   $qtyName = trim((string)($quantity ? $quantity->name : ''));
+                   $packPcs = ($quantity && (int)$quantity->pcs > 0) ? (int)$quantity->pcs : null;
                    $numPrice = $price ? round((float)$price->price, 2) : 0;
                    $formattedPrice = number_format($numPrice, 2, '.', '');
-                   $rlt['price'] = $price ? ('₹' . $formattedPrice . ($quantity ? ' (' . $quantity->name . ')' : '')) : '';
+                   $rlt['price'] = $price ? ('₹' . $formattedPrice) : '';
+                   $rlt['unit_price'] = $price ? $numPrice : null;
+                   $rlt['pack_size'] = $qtyName !== '' ? $qtyName : null;
+                   $rlt['pack_pcs'] = $packPcs;
                    array_push($related,$rlt);
                }
               $rmn["relatedproductlist"] = $related;
