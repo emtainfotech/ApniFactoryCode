@@ -264,25 +264,38 @@
         <div class="bg-white overflow-hidden shadow rounded-lg">
             <div class="px-4 py-5 sm:p-6">
                 <h3 class="text-lg leading-6 font-medium text-gray-900 mb-4">Order Tracking Details</h3>
-                <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                                        @if(!empty($track) && (is_array($track) || is_object($track)))
-                                        @foreach($track as $key=>$tr)
-                                        @if($key=='id' or $key=='order_id')
-                                        @elseif($key=='billty' or $key=='invoice') 
-                                        <div>
-                        <dt class="text-sm font-medium text-gray-500" style="display: inline-block;">{{$key}}</dt>
-                        <dd class="mt-1 text-sm text-gray-900" style="display: inline-block;"> : <a href="{{asset('storage/app/public/'.$tr)}}" target="_blank" >{{ $tr ?? 'N/A' }}</a></dd>
-                    </div>
+                @if(!empty($track) && (is_array($track) || is_object($track)))
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;">
+                        @foreach($track as $key => $tr)
+                            @continue(in_array($key, ['id', 'order_id'], true))
+                            @php
+                                $label = ucwords(str_replace('_', ' ', (string) $key));
+                            @endphp
+                            @if($key === 'billty' || $key === 'invoice')
+                                <div class="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                                    <dt class="text-xs font-medium text-gray-500 uppercase tracking-wider">{{ $label }}</dt>
+                                    <dd class="mt-1 text-sm text-gray-900">
+                                        @if(!empty($tr))
+                                            <a href="{{ asset('storage/app/public/' . $tr) }}" target="_blank"
+                                               class="inline-flex items-center text-blue-600 hover:text-blue-800 font-medium underline break-all">
+                                                View {{ $label }}
+                                            </a>
                                         @else
-                    <div>
-                        <dt class="text-sm font-medium text-gray-500" style="display: inline-block;">{{$key}}</dt>
-                        <dd class="mt-1 text-sm text-gray-900" style="display: inline-block;"> : {{ $tr ?? 'N/A' }}</dd>
+                                            <span class="text-gray-400">Not uploaded</span>
+                                        @endif
+                                    </dd>
+                                </div>
+                            @else
+                                <div class="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                                    <dt class="text-xs font-medium text-gray-500 uppercase tracking-wider">{{ $label }}</dt>
+                                    <dd class="mt-1 text-sm font-medium text-gray-900 break-words">{{ !empty($tr) ? $tr : 'N/A' }}</dd>
+                                </div>
+                            @endif
+                        @endforeach
                     </div>
-                                        @endif
-                                        @endforeach
-                                        @endif
-                    
-                </div>
+                @else
+                    <p class="text-sm text-gray-500 italic">No logistics tracking details recorded for this order yet.</p>
+                @endif
             </div>
         </div>
         
@@ -290,62 +303,293 @@
         <div class="bg-white overflow-hidden shadow rounded-lg">
             <div class="px-4 py-5 sm:p-6">
                 <h3 class="text-lg leading-6 font-medium text-gray-900 mb-4">Order Status Details</h3>
-                <!-- Basic product info if available -->
-                        @if($status && $status->count() > 0)
-                        <div class="mt-4">
-                            <div class="overflow-x-auto">
-                                <table class="min-w-full divide-y divide-gray-200">
-                                    <thead class="bg-gray-50">
-                                        <tr>
-                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Msg</th>
-                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Create</th>
-                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Update</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody class="bg-white divide-y divide-gray-200">
-                                        @foreach($status as $orst)
-                                        <tr>
-                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                                                {{ $orst->status ?? 'N/A' }}
-                                            </td>
-                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                                                {{ $orst->msg ?? 'N/A' }}
-                                            </td>
-                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                                                {{ $orst->created_at ?? 0 }}
-                                            </td>
-                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                                                {{ $orst->updated_at ?? 0 }}
-                                            </td>
-                                        </tr>
-                                        @endforeach
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                        @endif
+                @if($status && $status->count() > 0)
+                    <div class="mt-2 overflow-x-auto">
+                        <table class="min-w-full divide-y divide-gray-200">
+                            <thead class="bg-gray-50">
+                                <tr>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Message</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Created At</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Updated At</th>
+                                </tr>
+                            </thead>
+                            <tbody class="bg-white divide-y divide-gray-200">
+                                @foreach($status as $orst)
+                                    @php
+                                        $stVal = strtolower(trim((string) ($orst->status ?? '')));
+                                        $stStyle = str_contains($stVal, 'deliver') || str_contains($stVal, 'accept') || str_contains($stVal, 'complete')
+                                            ? 'background:#dcfce7;color:#166534;'
+                                            : (str_contains($stVal, 'reject') || str_contains($stVal, 'cancel')
+                                                ? 'background:#fee2e2;color:#991b1b;'
+                                                : 'background:#fef3c7;color:#92400e;');
+                                    @endphp
+                                    <tr>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm">
+                                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold" style="{{ $stStyle }}">
+                                                {{ ucwords((string) ($orst->status ?? 'N/A')) }}
+                                            </span>
+                                        </td>
+                                        <td class="px-6 py-4 text-sm text-gray-900">{{ $orst->msg ?? 'N/A' }}</td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{{ $orst->created_at ?? 'N/A' }}</td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{{ $orst->updated_at ?? 'N/A' }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @else
+                    <p class="text-sm text-gray-500 italic">No status history recorded for this order yet.</p>
+                @endif
             </div>
         </div>
         
- <!-- Order Transectioin -->
+ <!-- Order Transaction -->
         <div class="bg-white overflow-hidden shadow rounded-lg">
             <div class="px-4 py-5 sm:p-6">
-                <h3 class="text-lg leading-6 font-medium text-gray-900 mb-4">Order Payment Details</h3>
-                <div class="grid grid-cols-1 gap-5 sm:grid-cols-1">
-                    
-                        @if(!empty($transections) && (is_array($transections) || is_object($transections)))
-                                        @foreach($transections as $key=>$paymt)
-                                         @if($key=='id' or $key=='order_id' or $key=='customer_id' or $key=='user_id' or $key=='txnmethod')
-                                        @else
+                @php
+                    $txn = !empty($transections) ? (array) $transections : [];
+                    $decodeJsonNested = static function ($value) use (&$decodeJsonNested) {
+                        if (is_string($value)) {
+                            $trimmed = trim($value);
+                            if ($trimmed !== '' && ($trimmed[0] === '{' || $trimmed[0] === '[')) {
+                                $decoded = json_decode($trimmed, true);
+                                if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+                                    return $decodeJsonNested($decoded);
+                                }
+                            }
+                            return $value;
+                        }
+                        if (is_array($value)) {
+                            foreach ($value as $k => $v) {
+                                $value[$k] = $decodeJsonNested($v);
+                            }
+                        }
+                        return $value;
+                    };
+
+                    $parsedTxnDetail = !empty($txn['txndetail']) ? $decodeJsonNested($txn['txndetail']) : [];
+                    if (!is_array($parsedTxnDetail)) {
+                        $parsedTxnDetail = [];
+                    }
+
+                    $parsedTxnResponse = !empty($txn['txnresponse']) ? $decodeJsonNested($txn['txnresponse']) : [];
+                    if (!is_array($parsedTxnResponse)) {
+                        $parsedTxnResponse = [];
+                    }
+
+                    $payuResult = data_get($parsedTxnResponse, 'payuResponse.result');
+                    if (!is_array($payuResult)) {
+                        $payuResult = [];
+                    }
+
+                    $payStatus = strtolower(trim((string) ($txn['status'] ?? 'pending')));
+                    $payBadgeStyle = match (true) {
+                        in_array($payStatus, ['success', 'captured', 'paid', 'completed'], true) => 'background:#dcfce7;color:#166534;border:1px solid #bbf7d0;',
+                        in_array($payStatus, ['failed', 'failure', 'cancelled', 'canceled', 'error'], true) => 'background:#fee2e2;color:#991b1b;border:1px solid #fecaca;',
+                        default => 'background:#fef3c7;color:#92400e;border:1px solid #fde68a;',
+                    };
+
+                    $verifyStatus = strtolower(trim((string) ($txn['verification_status'] ?? '')));
+                    $reconStatus = strtolower(trim((string) ($txn['reconciliation_status'] ?? '')));
+
+                    $gatewayMode = $parsedTxnDetail['mode'] ?? ($payuResult['mode'] ?? ($txn['txnmethod'] ?? 'Online'));
+                    $pgType = $parsedTxnDetail['PG_TYPE'] ?? ($payuResult['PG_TYPE'] ?? null);
+                    $bankCode = $parsedTxnDetail['bankcode'] ?? ($payuResult['bankcode'] ?? null);
+                    $bankRef = $parsedTxnDetail['bank_ref_num'] ?? ($payuResult['bank_ref_num'] ?? null);
+                    $mihpayId = $txn['gateway_payment_id'] ?? ($txn['txnid'] ?? ($payuResult['mihpayid'] ?? null));
+                    $merchantVpa = $payuResult['merchantVpa'] ?? null;
+                    $pgMerchantId = $payuResult['pgMerchantId'] ?? null;
+                    $hashVerified = $parsedTxnDetail['hash_verified'] ?? null;
+                    $paymentSource = $parsedTxnDetail['payment_source'] ?? ($payuResult['payment_source'] ?? null);
+                    $gatewayMsg = $parsedTxnDetail['field9'] ?? ($payuResult['field9'] ?? null);
+                    $errorMsg = $txn['failure_reason']
+                        ?? (($parsedTxnDetail['error_Message'] ?? '') !== 'No Error' ? ($parsedTxnDetail['error_Message'] ?? null) : null);
+
+                    $formatDate = static function ($dt): string {
+                        if (empty($dt)) return 'N/A';
+                        try {
+                            return \Carbon\Carbon::parse($dt)->format('d M Y, h:i:s A');
+                        } catch (\Throwable $e) {
+                            return (string) $dt;
+                        }
+                    };
+                @endphp
+
+                <div class="flex flex-wrap items-center justify-between gap-3 mb-5 border-b border-gray-200 pb-4">
                     <div>
-                        <dt class="text-sm font-medium text-gray-500" style="display: inline-block;">{{$key}}</dt>
-                        <dd class="mt-1 text-sm text-gray-900" style="display: inline-block;"> : {{ $paymt ?? 'N/A' }}</dd>
-                    </div>                  @endif
-                                        @endforeach
-                                           @endif
-                    
+                        <h3 class="text-lg leading-6 font-semibold text-gray-900">Order Payment Details</h3>
+                        @if(!empty($txn))
+                            <p class="text-xs text-gray-500 mt-1">
+                                Gateway: <span class="font-semibold uppercase text-gray-700">{{ $txn['gateway_name'] ?? 'PayU' }}</span>
+                                @if(!empty($txn['order_no']))
+                                    &bull; Order No: <span class="font-mono text-gray-700">{{ $txn['order_no'] }}</span>
+                                @endif
+                            </p>
+                        @endif
+                    </div>
+                    @if(!empty($txn))
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wide" style="{{ $payBadgeStyle }}">
+                                {{ $txn['status'] ?? 'Unknown' }}
+                            </span>
+                            @if($verifyStatus !== '')
+                                <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium"
+                                      style="{{ $verifyStatus === 'verified' ? 'background:#dbeafe;color:#1e40af;border:1px solid #bfdbfe;' : 'background:#f3f4f6;color:#374151;border:1px solid #e5e7eb;' }}">
+                                    Verification: {{ ucwords($verifyStatus) }}
+                                </span>
+                            @endif
+                            @if($reconStatus !== '')
+                                <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium"
+                                      style="{{ $reconStatus === 'matched' ? 'background:#d1fae5;color:#065f46;border:1px solid #a7f3d0;' : 'background:#fef3c7;color:#92400e;border:1px solid #fde68a;' }}">
+                                    Reconciliation: {{ ucwords(str_replace('_', ' ', $reconStatus)) }}
+                                </span>
+                            @endif
+                        </div>
+                    @endif
                 </div>
+
+                @if(!empty($txn))
+                    <!-- Payment Highlight Cards -->
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
+                        <div class="rounded-lg p-4" style="background:#f0fdf4;border:1px solid #bbf7d0;">
+                            <dt class="text-xs font-semibold uppercase tracking-wider" style="color:#15803d;">Paid Amount</dt>
+                            <dd class="mt-1 text-2xl font-bold" style="color:#14532d;">
+                                ₹{{ number_format((float) ($txn['amount'] ?? 0), 2) }}
+                                <span class="text-xs font-semibold" style="color:#15803d;">{{ strtoupper((string) ($txn['currency'] ?? 'INR')) }}</span>
+                            </dd>
+                        </div>
+                        <div class="rounded-lg p-4" style="background:#eff6ff;border:1px solid #bfdbfe;">
+                            <dt class="text-xs font-semibold uppercase tracking-wider" style="color:#1d4ed8;">Gateway Payment ID</dt>
+                            <dd class="mt-1 text-sm font-mono font-bold break-all" style="color:#1e3a8a;">{{ $mihpayId ?? 'N/A' }}</dd>
+                        </div>
+                        <div class="bg-gray-50 border border-gray-200 rounded-lg p-4">
+                            <dt class="text-xs font-semibold text-gray-600 uppercase tracking-wider">Payment Mode</dt>
+                            <dd class="mt-1 text-sm font-bold text-gray-900">
+                                {{ strtoupper((string) $gatewayMode) }}
+                                @if(!empty($bankCode))
+                                    <span class="text-xs font-normal text-gray-600">({{ $bankCode }})</span>
+                                @endif
+                            </dd>
+                            @if(!empty($pgType))
+                                <p class="text-xs text-gray-500 mt-0.5">{{ $pgType }}</p>
+                            @endif
+                        </div>
+                        <div class="bg-gray-50 border border-gray-200 rounded-lg p-4">
+                            <dt class="text-xs font-semibold text-gray-600 uppercase tracking-wider">Bank Reference / UTR</dt>
+                            <dd class="mt-1 text-sm font-mono font-bold text-gray-900 break-all">{{ $bankRef ?? 'N/A' }}</dd>
+                        </div>
+                    </div>
+
+                    @if(!empty($errorMsg) || !empty($txn['failure_code']))
+                        <div class="mb-6 bg-red-50 border-l-4 border-red-500 p-4 rounded-r-lg">
+                            <p class="text-sm font-semibold text-red-800">
+                                Payment Failure / Gateway Error
+                                @if(!empty($txn['failure_code']))
+                                    <span class="ml-2 font-mono text-xs bg-red-100 px-2 py-0.5 rounded">{{ $txn['failure_code'] }}</span>
+                                @endif
+                            </p>
+                            @if(!empty($errorMsg))
+                                <p class="text-sm text-red-700 mt-1">{{ $errorMsg }}</p>
+                            @endif
+                        </div>
+                    @endif
+
+                    <!-- Core Transaction Fields -->
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
+                        <div class="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                            <dt class="text-xs font-medium text-gray-500 uppercase">Gateway Order ID / Txn Ref</dt>
+                            <dd class="mt-1 text-sm font-mono font-semibold text-gray-900 break-all">{{ $txn['gateway_order_id'] ?? 'N/A' }}</dd>
+                        </div>
+                        <div class="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                            <dt class="text-xs font-medium text-gray-500 uppercase">Transaction ID (txnid)</dt>
+                            <dd class="mt-1 text-sm font-mono font-semibold text-gray-900 break-all">{{ $txn['txnid'] ?? 'N/A' }}</dd>
+                        </div>
+                        <div class="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                            <dt class="text-xs font-medium text-gray-500 uppercase">Payment Reference</dt>
+                            <dd class="mt-1 text-sm font-mono text-gray-900 break-all">{{ !empty($txn['payment_ref']) ? $txn['payment_ref'] : 'N/A' }}</dd>
+                        </div>
+                        <div class="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                            <dt class="text-xs font-medium text-gray-500 uppercase">Initiated At</dt>
+                            <dd class="mt-1 text-sm text-gray-900">{{ $formatDate($txn['initiated_at'] ?? $txn['created_at'] ?? null) }}</dd>
+                        </div>
+                        <div class="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                            <dt class="text-xs font-medium text-gray-500 uppercase">Callback Received At</dt>
+                            <dd class="mt-1 text-sm text-gray-900">{{ $formatDate($txn['callback_received_at'] ?? null) }}</dd>
+                        </div>
+                        <div class="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                            <dt class="text-xs font-medium text-gray-500 uppercase">Verified At</dt>
+                            <dd class="mt-1 text-sm text-gray-900">{{ $formatDate($txn['verified_at'] ?? null) }}</dd>
+                        </div>
+                        @if(!empty($gatewayMsg))
+                            <div class="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                                <dt class="text-xs font-medium text-gray-500 uppercase">Gateway Message</dt>
+                                <dd class="mt-1 text-sm text-gray-900 break-words">{{ $gatewayMsg }}</dd>
+                            </div>
+                        @endif
+                        @if(!empty($paymentSource))
+                            <div class="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                                <dt class="text-xs font-medium text-gray-500 uppercase">Payment Source</dt>
+                                <dd class="mt-1 text-sm text-gray-900">{{ $paymentSource }}</dd>
+                            </div>
+                        @endif
+                        <div class="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                            <dt class="text-xs font-medium text-gray-500 uppercase">Signature / Hash Verified</dt>
+                            <dd class="mt-1 text-sm font-semibold {{ $hashVerified === true ? 'text-green-700' : 'text-gray-900' }}">
+                                {{ $hashVerified === true ? 'Yes (Verified)' : ($hashVerified === false ? 'No' : (!empty($txn['gateway_signature']) ? 'Signature Stored' : 'N/A')) }}
+                            </dd>
+                        </div>
+                        @if(!empty($merchantVpa) || !empty($pgMerchantId))
+                            <div class="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                                <dt class="text-xs font-medium text-gray-500 uppercase">Merchant VPA / PG Merchant ID</dt>
+                                <dd class="mt-1 text-xs font-mono text-gray-900 break-all">
+                                    {{ $merchantVpa ?? '' }}@if(!empty($merchantVpa) && !empty($pgMerchantId))<br>@endif{{ $pgMerchantId ?? '' }}
+                                </dd>
+                            </div>
+                        @endif
+                        @if(!empty($txn['gateway_captured_at']))
+                            <div class="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                                <dt class="text-xs font-medium text-gray-500 uppercase">Gateway Captured At</dt>
+                                <dd class="mt-1 text-sm text-gray-900">{{ $formatDate($txn['gateway_captured_at']) }}</dd>
+                            </div>
+                        @endif
+                        @if(!empty($txn['reconciled_at']) || !empty($txn['reconciliation_notes']))
+                            <div class="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                                <dt class="text-xs font-medium text-gray-500 uppercase">Reconciliation Details</dt>
+                                <dd class="mt-1 text-sm text-gray-900">
+                                    {{ $formatDate($txn['reconciled_at'] ?? null) }}
+                                    @if(!empty($txn['reconciliation_notes']))
+                                        <span class="block text-xs text-gray-600 mt-0.5">{{ $txn['reconciliation_notes'] }}</span>
+                                    @endif
+                                </dd>
+                            </div>
+                        @endif
+                    </div>
+
+                    @if(!empty($parsedTxnDetail) || !empty($parsedTxnResponse))
+                        <details class="border border-gray-200 rounded-lg bg-gray-50">
+                            <summary class="cursor-pointer select-none px-4 py-3 text-sm font-medium text-gray-700 hover:text-gray-900">
+                                View Formatted Gateway Payload (txndetail &amp; txnresponse)
+                            </summary>
+                            <div class="p-4 border-t border-gray-200 space-y-4">
+                                @if(!empty($parsedTxnDetail))
+                                    <div>
+                                        <h4 class="text-xs font-semibold text-gray-600 uppercase tracking-wider mb-2">Transaction Detail (txndetail)</h4>
+                                        <pre class="rounded-lg p-3 text-xs font-mono overflow-x-auto whitespace-pre-wrap break-all" style="background:#0f172a;color:#e2e8f0;">{{ json_encode($parsedTxnDetail, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) }}</pre>
+                                    </div>
+                                @endif
+                                @if(!empty($parsedTxnResponse))
+                                    <div>
+                                        <h4 class="text-xs font-semibold text-gray-600 uppercase tracking-wider mb-2">Gateway Response (txnresponse)</h4>
+                                        <pre class="rounded-lg p-3 text-xs font-mono overflow-x-auto whitespace-pre-wrap break-all" style="background:#0f172a;color:#e2e8f0;">{{ json_encode($parsedTxnResponse, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) }}</pre>
+                                    </div>
+                                @endif
+                            </div>
+                        </details>
+                    @endif
+                @else
+                    <p class="text-sm text-gray-500 italic">No payment transaction details recorded for this order yet.</p>
+                @endif
             </div>
         </div>
         <!-- Action Buttons -->
