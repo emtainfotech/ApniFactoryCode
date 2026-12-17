@@ -611,19 +611,28 @@ class OrderController extends Controller
             $detailsByOrder = DB::table("orderdetail")->whereIn("orderno", $orderNos)->get()->groupBy('orderno');
             $tracksByOrder = DB::table("order_tracks")->whereIn("orderno", $orderNos)->get()->keyBy('orderno');
             $statusesByOrder = DB::table("order_status")->whereIn("order_no", $orderNos)->orderby("id","desc")->get()->groupBy('order_no');
+            $orderIds = $order->pluck('id')->filter()->values()->toArray();
+            $fulfilmentsByOrder = !empty($orderIds)
+                ? \App\Models\SellerFulfilment::whereIn('order_id', $orderIds)->get()->keyBy('order_id')
+                : collect();
             $sellerIds = $order->pluck('user_id')->filter()->unique()->values()->toArray();
             $companiesBySeller = !empty($sellerIds)
                 ? Company::whereIn('user_id', $sellerIds)->get(['user_id', 'name', 'city', 'state'])->keyBy('user_id')
                 : collect();
+            $windowService = app(\App\Services\OrderWindowPolicyService::class);
 
             foreach($order as $ord){
                 $details = $detailsByOrder->get($ord->orderno, collect())->values();
                 $comp = $companiesBySeller->get($ord->user_id);
+                $ordStatuses = $statusesByOrder->get($ord->orderno, collect())->sortBy('id')->values();
+                $ordFulfilment = $fulfilmentsByOrder->get($ord->id);
                 $ord["orderdetail"] = $details;
                 $ord["ordertrack"] = $tracksByOrder->get($ord->orderno, null);
                 $ord["orderstatus"] = $statusesByOrder->get($ord->orderno, collect())->values();
                 $ord["company_name"] = $comp ? $comp->name : '';
                 $ord["company_location"] = $comp ? trim(collect([$comp->city, $comp->state])->filter(fn ($v) => !in_array(strtoupper(trim((string)$v)), ['', 'NA', 'N/A', 'NULL'], true))->implode(', ')) : '';
+                $ord["cancel_window"] = $windowService->computeCancelWindow($ord, $ordStatuses, $ordFulfilment);
+                $ord["return_exchange_window"] = $windowService->computeReturnExchangeWindow($ord, $ordStatuses, $ordFulfilment);
                 $ordr[] = $ord;
             }
         }
@@ -803,8 +812,80 @@ class OrderController extends Controller
             }
         } else {
             $data['invoiceurl'] = null;
-        } 
+        }
+        $windowService = app(\App\Services\OrderWindowPolicyService::class);
+        $data['cancel_window'] = $windowService->computeCancelWindow($order, $data['status'], $fulfilment);
+        $data['return_exchange_window'] = $windowService->computeReturnExchangeWindow($order, $data['status'], $fulfilment);
+
         return response()->json(["status"=>true,"code"=>100,"msg"=>"Successfully Show","data"=>$data]);
+    }
+
+    /**
+     * GET /api/order/cancel-reasons
+     * Return standard cancellation window hours & common cancellation reasons.
+     */
+    public function cancelReasons()
+    {
+        $service = app(\App\Services\OrderWindowPolicyService::class);
+        return response()->json([
+            'status' => true,
+            'code'   => 100,
+            'data'   => [
+                'cancel_window_hours' => (int) config('returns.cancel_window_hours', 24),
+                'reasons'             => $service->getCancelReasons(),
+            ],
+        ]);
+    }
+
+    /**
+     * POST /api/order/cancel
+     * Cancel a buyer order within 24 hours with a mandatory reason (and 'why' details when Other is chosen).
+     */
+    public function cancelOrder(Request $request)
+    {
+        $orderNo = trim((string) ($request->input('orderno') ?? ''));
+        $orderId = (int) $request->input('order_id', 0);
+        $customerId = (int) ($request->input('customer_id') ?? $request->input('userid') ?? $request->user()?->id ?? 0);
+        $reasonCode = trim((string) ($request->input('reason_code') ?? $request->input('reason') ?? ''));
+        $otherReason = $request->input('other_reason') ?? $request->input('reason_note') ?? $request->input('why');
+
+        if ($orderId <= 0 && $orderNo === '') {
+            return response()->json(['status' => false, 'code' => 422, 'msg' => 'Order number or ID is required.'], 422);
+        }
+        if ($reasonCode === '') {
+            return response()->json(['status' => false, 'code' => 422, 'msg' => 'Please select a cancellation reason.'], 422);
+        }
+
+        $order = $orderId > 0 ? Order::find($orderId) : Order::where('orderno', $orderNo)->first();
+        if (!$order) {
+            return response()->json(['status' => false, 'code' => 404, 'msg' => 'Order not found.'], 404);
+        }
+
+        try {
+            $result = app(\App\Services\OrderWindowPolicyService::class)->cancelBuyerOrder(
+                $order,
+                $customerId,
+                $reasonCode,
+                is_string($otherReason) ? $otherReason : null
+            );
+
+            return response()->json([
+                'status' => true,
+                'code'   => 100,
+                'msg'    => "Order #{$order->orderno} has been cancelled successfully.",
+                'data'   => $result,
+            ]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $errors = $e->errors();
+            $firstMsg = collect($errors)->flatten()->first() ?: 'Unable to cancel this order.';
+            $statusCode = isset($errors['customer']) ? 403 : 422;
+            return response()->json([
+                'status' => false,
+                'code'   => $statusCode,
+                'msg'    => $firstMsg,
+                'errors' => $errors,
+            ], $statusCode);
+        }
     }
 
     /**

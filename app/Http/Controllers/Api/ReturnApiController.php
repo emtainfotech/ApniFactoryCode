@@ -39,6 +39,8 @@ class ReturnApiController extends Controller
             'status' => true,
             'code'   => 100,
             'data'   => [
+                'cancel_window_hours'       => (int) config('returns.cancel_window_hours', 24),
+                'cancel_reasons'            => app(\App\Services\OrderWindowPolicyService::class)->getCancelReasons(),
                 'return_window_days'        => (int) config('returns.return_window_days', 21),
                 'seller_payout_window_days' => (int) config('returns.seller_payout_window_days', 21),
                 'max_evidence_images'       => (int) config('returns.max_evidence_images', 5),

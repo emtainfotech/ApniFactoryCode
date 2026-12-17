@@ -10,7 +10,44 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Buyer Return Eligibility Window Configuration (Days from Delivery)
+    | Buyer Cancellation Window (Hours from Order Placement)
+    |--------------------------------------------------------------------------
+    */
+    'cancel_window_hours' => (int) env('ORDER_CANCEL_WINDOW_HOURS', 24),
+    'cancel_reasons' => [
+        'ordered_by_mistake' => [
+            'label'               => 'Ordered by mistake / duplicate order',
+            'requires_other_text' => false,
+        ],
+        'wrong_item_or_size' => [
+            'label'               => 'Wrong product, shade, or pack size selected',
+            'requires_other_text' => false,
+        ],
+        'found_better_price' => [
+            'label'               => 'Found a better price / changed mind',
+            'requires_other_text' => false,
+        ],
+        'dispatch_delay' => [
+            'label'               => 'Need urgent delivery / delayed dispatch',
+            'requires_other_text' => false,
+        ],
+        'wrong_address_gst' => [
+            'label'               => 'Wrong delivery address or GST details',
+            'requires_other_text' => false,
+        ],
+        'quantity_or_payment' => [
+            'label'               => 'Need to change quantity or payment method',
+            'requires_other_text' => false,
+        ],
+        'other' => [
+            'label'               => 'Other reason',
+            'requires_other_text' => true,
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Buyer Return & Exchange Window Configuration (Days from Delivery)
     |--------------------------------------------------------------------------
     */
     'return_window_days' => (int) env('RETURN_POLICY_WINDOW_DAYS', 21),

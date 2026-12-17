@@ -177,18 +177,26 @@ class ReturnManagementService
         }
 
         $hasReturnableQty = collect($items)->sum('remaining_qty') > 0;
+        $daysRemaining = ($withinWindow && $windowEndsAt)
+            ? max(0, (int) now()->startOfDay()->diffInDays($windowEndsAt->copy()->startOfDay(), false))
+            : 0;
+        if ($withinWindow && $daysRemaining === 0 && $windowEndsAt && now()->lessThan($windowEndsAt)) {
+            $daysRemaining = 1;
+        }
 
         return [
-            'eligible'              => $hasReturnableQty && $withinWindow,
-            'reason'                => !$withinWindow
-                ? "The {$windowDays}-day return window expired on {$windowEndsAt->format('d M Y')}."
-                : (!$hasReturnableQty ? 'All quantities from this order already have active or completed return requests.' : 'Eligible for item/size return.'),
-            'order_status'          => $latestStatus ?: 'Order Placed',
-            'window_days'           => $windowDays,
-            'delivered_at'          => $deliveredAt?->toIso8601String(),
-            'return_window_ends_at' => $windowEndsAt?->toIso8601String(),
-            'within_window'         => $withinWindow,
-            'items'                 => $items,
+            'eligible'                     => $hasReturnableQty && $withinWindow,
+            'reason'                       => !$withinWindow
+                ? "The {$windowDays}-day return & exchange window expired on {$windowEndsAt->format('d M Y')}."
+                : (!$hasReturnableQty ? 'All quantities from this order already have active or completed return/exchange requests.' : 'Eligible for item/size return or exchange.'),
+            'order_status'                 => $latestStatus ?: 'Order Placed',
+            'delivered'                    => $deliveredAt !== null,
+            'window_days'                  => $windowDays,
+            'delivered_at'                 => $deliveredAt?->toIso8601String(),
+            'return_window_ends_at'        => $windowEndsAt?->toIso8601String(),
+            'return_window_days_remaining' => $daysRemaining,
+            'within_window'                => $withinWindow,
+            'items'                        => $items,
         ];
     }
 
