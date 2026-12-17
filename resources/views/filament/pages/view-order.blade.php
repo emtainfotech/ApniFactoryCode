@@ -25,240 +25,380 @@
         </div>
         @endif
 
+        @php
+            $rawAddress = $record->address;
+            $address = is_string($rawAddress) ? json_decode($rawAddress, true) : (is_array($rawAddress) ? $rawAddress : null);
+            $customerPhone = $record->customer?->mobile
+                ?? $record->customer?->phone
+                ?? (is_array($address) ? ($address['phoneno'] ?? ($address['phone'] ?? ($address['mobile'] ?? null))) : null);
+            $customerGst = $record->customer?->gst ?? ($record->customer?->gstno ?? null);
+            $txnStatusTop = strtolower(trim((string) ($transections->status ?? '')));
+            $txnStatusStyleTop = match (true) {
+                in_array($txnStatusTop, ['success', 'captured', 'paid', 'completed'], true) => 'background:#dcfce7;color:#166534;border:1px solid #bbf7d0;',
+                in_array($txnStatusTop, ['failed', 'failure', 'cancelled', 'canceled', 'error'], true) => 'background:#fee2e2;color:#991b1b;border:1px solid #fecaca;',
+                $txnStatusTop !== '' => 'background:#fef3c7;color:#92400e;border:1px solid #fde68a;',
+                default => 'background:#f3f4f6;color:#374151;border:1px solid #e5e7eb;',
+            };
+        @endphp
+
         <!-- Order Details -->
         <div class="bg-white overflow-hidden shadow rounded-lg">
             <div class="px-4 py-5 sm:p-6">
-                <div class="flex justify-between items-center mb-4">
-                    <h3 class="text-lg leading-6 font-medium text-gray-900">Order Details</h3>
-                    @if(!empty($rejection))
-                        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">
-                            🔴 Rejected / Cancelled
-                        </span>
-                    @else
-                        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                            🟢 Active Order
-                        </span>
-                    @endif
+                <div class="flex flex-wrap justify-between items-center gap-3 mb-5 border-b border-gray-200 pb-4">
+                    <h3 class="text-lg leading-6 font-semibold text-gray-900">Order Details</h3>
+                    <div class="flex flex-wrap items-center gap-2">
+                        @if($txnStatusTop !== '')
+                            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold" style="{{ $txnStatusStyleTop }}">
+                                Payment: {{ ucwords($txnStatusTop) }}
+                            </span>
+                        @endif
+                        @if(!empty($rejection))
+                            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold" style="background:#fee2e2;color:#991b1b;border:1px solid #fecaca;">
+                                Rejected / Cancelled
+                            </span>
+                        @else
+                            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold" style="background:#dcfce7;color:#166534;border:1px solid #bbf7d0;">
+                                Active Order
+                            </span>
+                        @endif
+                    </div>
                 </div>
-                <div class="grid grid-cols-1 gap-5 sm:grid-cols-3">
-                    <div>
-                        <dt class="text-sm font-medium text-gray-500">Order Number</dt>
-                        <dd class="mt-1 text-lg font-bold text-gray-900">{{ $record->orderno }}</dd>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1rem;">
+                    <div class="rounded-lg p-3" style="background:#f8fafc;border:1px solid #e2e8f0;">
+                        <dt class="text-xs font-medium text-gray-500 uppercase tracking-wider">Order Number</dt>
+                        <dd class="mt-1 text-base font-mono font-bold text-gray-900">{{ $record->orderno }}</dd>
                     </div>
-                    <div>
-                        <dt class="text-sm font-medium text-gray-500">Order Date</dt>
-                        <dd class="mt-1 text-sm text-gray-900">{{ $record->created_at->format('d M Y, H:i') }}</dd>
+                    <div class="rounded-lg p-3" style="background:#f8fafc;border:1px solid #e2e8f0;">
+                        <dt class="text-xs font-medium text-gray-500 uppercase tracking-wider">Order Date</dt>
+                        <dd class="mt-1 text-sm font-semibold text-gray-900">{{ $record->created_at ? $record->created_at->format('d M Y, h:i A') : 'N/A' }}</dd>
                     </div>
-                    <div>
-                        <dt class="text-sm font-medium text-gray-500">Logistics Invoice / L.R. No.</dt>
-                        <dd class="mt-1 text-sm text-gray-900 font-semibold">{{ $track->invoiceno ?? ($track->lrno ?? 'Pending Dispatch') }}</dd>
+                    <div class="rounded-lg p-3" style="background:#f8fafc;border:1px solid #e2e8f0;">
+                        <dt class="text-xs font-medium text-gray-500 uppercase tracking-wider">Logistics Invoice / L.R. No.</dt>
+                        <dd class="mt-1 text-sm font-semibold text-gray-900">{{ $track->invoiceno ?? ($track->lrno ?? 'Pending Dispatch') }}</dd>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- Customer & Seller Performance Information -->
+        <!-- Party & Performance Information -->
         <div class="bg-white overflow-hidden shadow rounded-lg">
             <div class="px-4 py-5 sm:p-6">
-                <div class="flex justify-between items-center mb-4">
-                    <h3 class="text-lg leading-6 font-medium text-gray-900">Party & Performance Information</h3>
-                    <div class="flex gap-2">
-                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                <div class="flex flex-wrap justify-between items-center gap-3 mb-5 border-b border-gray-200 pb-4">
+                    <h3 class="text-lg leading-6 font-semibold text-gray-900">Party &amp; Performance Information</h3>
+                    <div class="flex flex-wrap gap-2">
+                        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold" style="background:#dbeafe;color:#1e40af;border:1px solid #bfdbfe;">
                             Total Seller Orders: {{ $totalSellerOrders ?? 0 }}
                         </span>
-                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium {{ ($rejectionRate ?? 0) > 15 ? 'bg-red-100 text-red-800' : 'bg-gray-100 text-gray-800' }}">
+                        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold"
+                              style="{{ ($rejectionRate ?? 0) > 15 ? 'background:#fee2e2;color:#991b1b;border:1px solid #fecaca;' : 'background:#f3f4f6;color:#374151;border:1px solid #e5e7eb;' }}">
                             Rejection Rate: {{ $rejectionRate ?? 0 }}% ({{ $rejectedSellerOrders ?? 0 }} rejected)
                         </span>
                     </div>
                 </div>
-                <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                    <div>
-                        <dt class="text-sm font-medium text-gray-500 inline">Customer Name</dt>:
-                        <dd class="mt-1 text-sm text-gray-900 inline font-medium">{{ $record->customer?->name ?? 'N/A' }}</dd>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem;">
+                    <div class="rounded-lg p-4" style="background:#f8fafc;border:1px solid #e2e8f0;">
+                        <h4 class="text-xs font-bold uppercase tracking-wider mb-3" style="color:#475569;">Buyer / Customer</h4>
+                        <div class="space-y-2 text-sm">
+                            <div class="flex justify-between gap-3">
+                                <span class="text-gray-500">Customer Name</span>
+                                <span class="font-semibold text-gray-900 text-right">{{ $record->customer?->name ?? ($address['name'] ?? 'N/A') }}</span>
+                            </div>
+                            <div class="flex justify-between gap-3">
+                                <span class="text-gray-500">Customer Phone</span>
+                                <span class="font-medium text-gray-900 text-right">{{ !empty($customerPhone) ? $customerPhone : 'N/A' }}</span>
+                            </div>
+                            <div class="flex justify-between gap-3">
+                                <span class="text-gray-500">Customer Email</span>
+                                <span class="font-medium text-gray-900 text-right break-all">{{ $record->customer?->email ?? 'N/A' }}</span>
+                            </div>
+                            @if(!empty($customerGst))
+                                <div class="flex justify-between gap-3">
+                                    <span class="text-gray-500">Customer GST</span>
+                                    <span class="font-mono font-medium text-gray-900 text-right">{{ $customerGst }}</span>
+                                </div>
+                            @endif
+                        </div>
                     </div>
-                    <div>
-                        <dt class="text-sm font-medium text-gray-500 inline">Seller Name</dt>:
-                        <dd class="mt-1 text-sm text-gray-900 inline font-medium">{{ $seller?->name ?? 'N/A' }}</dd>
-                    </div>
-                    <div>
-                        <dt class="text-sm font-medium text-gray-500 inline">Customer Phone</dt>:
-                        <dd class="mt-1 text-sm text-gray-900 inline">{{ $record->customer?->phone ?? 'N/A' }}</dd>
-                    </div>
-                    <div>
-                        <dt class="text-sm font-medium text-gray-500 inline">Seller GST</dt>:
-                        <dd class="mt-1 text-sm text-gray-900 inline">{{ $seller?->gst ?? 'N/A' }}</dd>
-                    </div>
-                    <div>
-                        <dt class="text-sm font-medium text-gray-500 inline">Customer Email</dt>:
-                        <dd class="mt-1 text-sm text-gray-900 inline">{{ $record->customer?->email ?? 'N/A' }}</dd>
-                    </div>
-                    <div>
-                        <dt class="text-sm font-medium text-gray-500 inline">Seller Mobile</dt>:
-                        <dd class="mt-1 text-sm text-gray-900 inline">{{ $seller?->mobile ?? 'N/A' }}</dd>
+
+                    <div class="rounded-lg p-4" style="background:#f8fafc;border:1px solid #e2e8f0;">
+                        <h4 class="text-xs font-bold uppercase tracking-wider mb-3" style="color:#475569;">Seller / Factory</h4>
+                        <div class="space-y-2 text-sm">
+                            <div class="flex justify-between gap-3">
+                                <span class="text-gray-500">Seller Name</span>
+                                <span class="font-semibold text-gray-900 text-right">{{ $seller?->name ?? 'N/A' }}</span>
+                            </div>
+                            <div class="flex justify-between gap-3">
+                                <span class="text-gray-500">Seller Mobile</span>
+                                <span class="font-medium text-gray-900 text-right">{{ $seller?->mobile ?? 'N/A' }}</span>
+                            </div>
+                            <div class="flex justify-between gap-3">
+                                <span class="text-gray-500">Seller GSTIN</span>
+                                <span class="font-mono font-medium text-gray-900 text-right">{{ $seller?->gst ?? 'N/A' }}</span>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
         </div>
+
+        <!-- Billing Address -->
         <div class="bg-white overflow-hidden shadow rounded-lg">
             <div class="px-4 py-5 sm:p-6">
-                <h3 class="text-lg leading-6 font-medium text-gray-900 mb-4">Billing Address</h3>
-                <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                    @php
-                        $rawAddress = $record->address;
-                        $address = is_string($rawAddress) ? json_decode($rawAddress, true) : (is_array($rawAddress) ? $rawAddress : null);
-                    @endphp
-                    @if(!empty($address) && (is_array($address) || is_object($address)))
-                        @foreach($address as $key => $ad)
-                            <div>
-                                <dt class="text-sm font-medium text-gray-500 inline">{{ ucwords(str_replace('_', ' ', $key)) }}</dt>:
-                                <dd class="mt-1 text-sm text-gray-900 inline font-medium">{{ is_scalar($ad) ? $ad : json_encode($ad) }}</dd>
-                            </div>
-                        @endforeach
-                    @elseif(!empty($record->address))
-                        <div class="col-span-2">
-                            <p class="text-sm text-gray-900">{{ $record->address }}</p>
-                        </div>
-                    @else
-                        <div class="col-span-2">
-                            <p class="text-sm text-gray-500 italic">No billing address details recorded for this order.</p>
-                        </div>
+                @php
+                    $isBlankAddr = static function ($val): bool {
+                        if ($val === null || $val === '') return true;
+                        if (is_string($val)) {
+                            $trimmed = strtolower(trim($val));
+                            return in_array($trimmed, ['', 'null', 'na', 'n/a', 'none'], true);
+                        }
+                        return false;
+                    };
+                    $ignoredAddrKeys = ['id', 'address_id', 'customer_id', 'user_id', 'created_at', 'updated_at', 'deleted_at'];
+                    $addrLabelMap = [
+                        'name'         => 'Recipient Name',
+                        'identityname' => 'Address Label',
+                        'phoneno'      => 'Contact Phone',
+                        'phone'        => 'Contact Phone',
+                        'mobile'       => 'Mobile Number',
+                        'landmark1'    => 'Street / Address Line 1',
+                        'landmark2'    => 'Landmark / Address Line 2',
+                        'city'         => 'City',
+                        'state'        => 'State',
+                        'pincode'      => 'Pincode',
+                        'country'      => 'Country',
+                        'location'     => 'GPS / Location',
+                        'type'         => 'Delivery Mode',
+                    ];
+                @endphp
+
+                <div class="flex flex-wrap justify-between items-center gap-3 mb-5 border-b border-gray-200 pb-4">
+                    <h3 class="text-lg leading-6 font-semibold text-gray-900">Billing &amp; Delivery Address</h3>
+                    @if(is_array($address) && !$isBlankAddr($address['type'] ?? null))
+                        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wide" style="background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd;">
+                            {{ $address['type'] }}
+                        </span>
                     @endif
                 </div>
+
+                @if(!empty($address) && is_array($address))
+                    @php
+                        $streetParts = array_values(array_filter([
+                            $address['landmark1'] ?? null,
+                            $address['landmark2'] ?? null,
+                            $address['city'] ?? null,
+                            $address['state'] ?? null,
+                        ], static fn ($v) => !$isBlankAddr($v)));
+                        $pin = !$isBlankAddr($address['pincode'] ?? null) ? $address['pincode'] : null;
+                        $country = !$isBlankAddr($address['country'] ?? null) ? $address['country'] : null;
+                        $recipient = !$isBlankAddr($address['name'] ?? null) ? $address['name'] : ($record->customer?->name ?? null);
+                        $addrTag = !$isBlankAddr($address['identityname'] ?? null) ? $address['identityname'] : null;
+                        $addrPhone = !$isBlankAddr($address['phoneno'] ?? null) ? $address['phoneno'] : ($address['phone'] ?? null);
+                    @endphp
+
+                    <div class="rounded-lg p-4 mb-4" style="background:#f8fafc;border:1px solid #e2e8f0;">
+                        <div class="flex flex-wrap items-center gap-2">
+                            @if(!empty($recipient))
+                                <span class="text-base font-bold text-gray-900">{{ $recipient }}</span>
+                            @endif
+                            @if(!empty($addrTag))
+                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium" style="background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;">
+                                    {{ $addrTag }}
+                                </span>
+                            @endif
+                        </div>
+                        @php
+                            $formattedLine = implode(', ', $streetParts);
+                            if (!empty($pin)) {
+                                $formattedLine .= ($formattedLine !== '' ? ' - ' : '') . $pin;
+                            }
+                            if (!empty($country)) {
+                                $formattedLine .= ($formattedLine !== '' ? ', ' : '') . $country;
+                            }
+                        @endphp
+                        @if($formattedLine !== '')
+                            <p class="mt-1.5 text-sm text-gray-700 leading-relaxed">{{ $formattedLine }}</p>
+                        @endif
+                        @if(!$isBlankAddr($addrPhone))
+                            <p class="mt-1.5 text-xs font-medium text-gray-600">
+                                Contact Phone: <span class="font-mono font-semibold text-gray-900">{{ $addrPhone }}</span>
+                            </p>
+                        @endif
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.75rem;">
+                        @foreach($address as $key => $ad)
+                            @continue(in_array(strtolower((string) $key), $ignoredAddrKeys, true))
+                            @continue($isBlankAddr($ad))
+                            @php
+                                $niceLabel = $addrLabelMap[strtolower((string) $key)] ?? ucwords(str_replace('_', ' ', (string) $key));
+                            @endphp
+                            <div class="rounded-lg p-3" style="background:#ffffff;border:1px solid #e5e7eb;">
+                                <dt class="text-xs font-medium text-gray-500 uppercase">{{ $niceLabel }}</dt>
+                                <dd class="mt-1 text-sm font-semibold text-gray-900 break-words">
+                                    {{ is_scalar($ad) ? $ad : json_encode($ad) }}
+                                </dd>
+                            </div>
+                        @endforeach
+                    </div>
+                @elseif(!empty($record->address))
+                    <div class="rounded-lg p-4" style="background:#f8fafc;border:1px solid #e2e8f0;">
+                        <p class="text-sm text-gray-900">{{ $record->address }}</p>
+                    </div>
+                @else
+                    <p class="text-sm text-gray-500 italic">No billing address details recorded for this order.</p>
+                @endif
             </div>
         </div>
 
         <!-- Order Summary -->
         <div class="bg-white overflow-hidden shadow rounded-lg">
             <div class="px-4 py-5 sm:p-6">
-                <h3 class="text-lg leading-6 font-medium text-gray-900 mb-4">Order Summary</h3>
+                <h3 class="text-lg leading-6 font-semibold text-gray-900 mb-4">Order Summary</h3>
                 
                 <!-- Financial Summary -->
-                <div class="grid grid-cols-1 gap-5 sm:grid-cols-3 mb-6">
-                    <div class="bg-blue-50 p-4 rounded-lg">
-                        <dt class="text-sm font-medium text-blue-600">Net Amount</dt>
-                        <dd class="mt-1 text-xl font-semibold text-blue-900">₹{{ number_format($record->netamount, 2) }}</dd>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1rem;" class="mb-4">
+                    <div class="p-4 rounded-lg" style="background:#eff6ff;border:1px solid #bfdbfe;">
+                        <dt class="text-xs font-semibold uppercase tracking-wider" style="color:#1d4ed8;">Net Amount (Taxable)</dt>
+                        <dd class="mt-1 text-2xl font-bold" style="color:#1e3a8a;">₹{{ number_format((float) $record->netamount, 2) }}</dd>
                     </div>
-                    <div class="bg-gray-50 p-4 rounded-lg">
-                        <dt class="text-sm font-medium text-gray-600">Tax Amount</dt>
-                        <dd class="mt-1 text-xl font-semibold text-gray-900">₹{{ number_format($record->taxamount, 2) }}</dd>
+                    <div class="p-4 rounded-lg" style="background:#f8fafc;border:1px solid #e2e8f0;">
+                        <dt class="text-xs font-semibold uppercase tracking-wider" style="color:#475569;">Tax Amount (GST)</dt>
+                        <dd class="mt-1 text-2xl font-bold text-gray-900">₹{{ number_format((float) $record->taxamount, 2) }}</dd>
                     </div>
-                    <div class="bg-green-50 p-4 rounded-lg">
-                        <dt class="text-sm font-medium text-green-600">Grand Total</dt>
-                        <dd class="mt-1 text-2xl font-bold text-green-900">₹{{ number_format($record->grandtotal, 2) }}</dd>
+                    <div class="p-4 rounded-lg" style="background:#f0fdf4;border:1px solid #bbf7d0;">
+                        <dt class="text-xs font-semibold uppercase tracking-wider" style="color:#15803d;">Grand Total</dt>
+                        <dd class="mt-1 text-2xl font-bold" style="color:#14532d;">₹{{ number_format((float) $record->grandtotal, 2) }}</dd>
                     </div>
                 </div>
 
                 <!-- Coupon Details -->
                 @if(($record->sellercouponamount && $record->sellercouponamount > 0) || ($record->admincouponamount && $record->admincouponamount > 0))
-                <div class="border-t pt-4">
-                    <h4 class="font-medium text-gray-900 mb-3">Discount Details</h4>
-                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div class="border-t border-gray-200 pt-4 mt-4">
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-gray-500 mb-3">Discount Details</h4>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;">
                         @if($record->sellercouponamount && $record->sellercouponamount > 0)
-                        <div class="bg-orange-50 p-3 rounded-lg">
-                            <dt class="text-sm font-medium text-orange-600">Seller Coupon Discount</dt>
-                            <dd class="mt-1 text-lg font-semibold text-orange-900">-₹{{ number_format($record->sellercouponamount, 2) }}</dd>
+                        <div class="p-3 rounded-lg" style="background:#fff7ed;border:1px solid #fed7aa;">
+                            <dt class="text-xs font-semibold uppercase" style="color:#c2410c;">Seller Coupon Discount</dt>
+                            <dd class="mt-1 text-lg font-bold" style="color:#7c2d12;">-₹{{ number_format((float) $record->sellercouponamount, 2) }}</dd>
                         </div>
                         @endif
                         
                         @if($record->admincouponamount && $record->admincouponamount > 0)
-                        <div class="bg-orange-50 p-3 rounded-lg">
-                            <dt class="text-sm font-medium text-orange-600">Admin Coupon Discount</dt>
-                            <dd class="mt-1 text-lg font-semibold text-orange-900">-₹{{ number_format($record->admincouponamount, 2) }}</dd>
+                        <div class="p-3 rounded-lg" style="background:#fff7ed;border:1px solid #fed7aa;">
+                            <dt class="text-xs font-semibold uppercase" style="color:#c2410c;">Admin Coupon Discount</dt>
+                            <dd class="mt-1 text-lg font-bold" style="color:#7c2d12;">-₹{{ number_format((float) $record->admincouponamount, 2) }}</dd>
                         </div>
                         @endif
                     </div>
                 </div>
                 @endif
-<?php /*
-                <!-- Tax Details -->
-                @if($record->taxdetail)
-                <div class="border-t pt-4 mt-4">
-                    <h4 class="font-medium text-gray-900 mb-2">Tax Details</h4>
-                    <p class="text-sm text-gray-600">{{ $record->taxdetail }}</p>
-                </div>
-                @endif
-
-                <!-- Admin Coupon Details -->
-                @if($record->admincoupondetail)
-                <div class="border-t pt-4 mt-4">
-                    <h4 class="font-medium text-gray-900 mb-2">Admin Coupon Details</h4>
-                    <p class="text-sm text-gray-600">{{ $record->admincoupondetail }}</p>
-                </div>
-                @endif
-                */?>
             </div>
         </div>
   
         <!-- Product Details -->
-        <div class="bg-white overflow-hidden shadow rounded-lg">  <div class="px-4 py-5 sm:p-6">
-                <h3 class="text-lg leading-6 font-medium text-gray-900 mb-4">Product Details</h3>
-                    <!-- Fallback product details display -->
-                    <div class="bg-gray-50 p-4 rounded-lg">
-  
-                        <!-- Basic product info if available -->
-                        @if($orderdetail && $orderdetail->count() > 0)
-                        <div class="mt-4">
-                            <h4 class="font-medium text-gray-900 mb-2">Order Items:</h4>
-                            <div class="overflow-x-auto">
-                                <table class="min-w-full divide-y divide-gray-200">
-                                    <thead class="bg-gray-50">
-                                        <tr>
-                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Item / Details</th>
-                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Color</th>
-                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Qty(box + pcs)</th>
-                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Rate</th>
-                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">CMP Dis.</th>
-                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Value</th>
-                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Finalboxprice</th>
-                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">GST</th>
-                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sub Total</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody class="bg-white divide-y divide-gray-200">
-                                         @foreach($orderdetail as $od)  
-                                        @php
-                                            $att = !empty($od->attribute) ? (is_string($od->attribute) ? json_decode($od->attribute) : $od->attribute) : [];
-                                        @endphp
-                                        @if(!empty($att) && (is_array($att) || is_object($att)))
+        <div class="bg-white overflow-hidden shadow rounded-lg">
+            <div class="px-4 py-5 sm:p-6">
+                <div class="flex flex-wrap justify-between items-center gap-3 mb-4">
+                    <h3 class="text-lg leading-6 font-semibold text-gray-900">Product Details</h3>
+                    @if($orderdetail && $orderdetail->count() > 0)
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold" style="background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;">
+                            {{ $orderdetail->count() }} {{ $orderdetail->count() === 1 ? 'Product Line' : 'Product Lines' }}
+                        </span>
+                    @endif
+                </div>
+
+                @if($orderdetail && $orderdetail->count() > 0)
+                    <div class="overflow-x-auto border border-gray-200 rounded-lg">
+                        <table class="min-w-full divide-y divide-gray-200" style="width: 100%;">
+                            <thead style="background:#f8fafc;">
+                                <tr>
+                                    <th class="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Item / Details</th>
+                                    <th class="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Shade / Color</th>
+                                    <th class="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Qty (Pack)</th>
+                                    <th class="px-4 py-3 text-right text-xs font-semibold text-gray-600 uppercase tracking-wider">Rate</th>
+                                    <th class="px-4 py-3 text-right text-xs font-semibold text-gray-600 uppercase tracking-wider">Discount</th>
+                                    <th class="px-4 py-3 text-right text-xs font-semibold text-gray-600 uppercase tracking-wider">Taxable Value</th>
+                                    <th class="px-4 py-3 text-right text-xs font-semibold text-gray-600 uppercase tracking-wider">Box / Unit Price</th>
+                                    <th class="px-4 py-3 text-right text-xs font-semibold text-gray-600 uppercase tracking-wider">GST</th>
+                                    <th class="px-4 py-3 text-right text-xs font-semibold text-gray-600 uppercase tracking-wider">Sub Total</th>
+                                </tr>
+                            </thead>
+                            <tbody class="bg-white divide-y divide-gray-200">
+                                @foreach($orderdetail as $od)
+                                    @php
+                                        $att = !empty($od->attribute) ? (is_string($od->attribute) ? json_decode($od->attribute) : $od->attribute) : [];
+                                    @endphp
+                                    @if(!empty($att) && (is_array($att) || is_object($att)))
                                         @foreach($att as $attri)
-                                          <tr>
-                                          <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                                           {{$od->productname ?? 'N/A'}}(  <b>{{$od->hsn ?? 'N/A'}}</b>)
-                                          <br>
-                                          <small class="text-muted">{{$od->brdcmpcat ?? ''}} </small>
-                                          </td> 
-                                              <td>{{$attri->color ?? 'N/A'}}</td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{$attri->qty ?? ($od->quantity ?? 1)}} ( {{$attri->boxpacking ?? '1 Box'}} )
-                                        </td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900"> ₹{{ number_format($attri->prprice ?? 0, 2) }}</td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900"> ₹{{ number_format($attri->coupon ?? 0, 2) }}</td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900"> ₹{{ number_format($attri->amntaftrcoupn ?? 0, 2) }}</td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900"> ₹{{ number_format($attri->unitprice ?? 0, 2) }}</td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900"> {{ number_format($attri->tax ?? 0, 2) }}%</td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900"> ₹{{ number_format($attri->totalprice ?? 0, 2) }}</td>
-                                          </tr>
-                                         @endforeach
-                                         @else
-                                          <tr>
-                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                                                {{$od->productname ?? 'N/A'}} (<b>{{$od->hsn ?? 'N/A'}}</b>)
-                                                <br>
-                                                <small class="text-muted">{{$od->brdcmpcat ?? ''}}</small>
+                                            <tr>
+                                                <td class="px-4 py-3 text-sm text-gray-900">
+                                                    <div class="font-semibold text-gray-900">
+                                                        {{ $od->productname ?? 'N/A' }}
+                                                        @if(!empty($od->hsn))
+                                                            <span class="ml-1.5 inline-flex items-center px-2 py-0.5 rounded text-xs font-mono font-medium" style="background:#f1f5f9;color:#475569;">
+                                                                HSN {{ $od->hsn }}
+                                                            </span>
+                                                        @endif
+                                                    </div>
+                                                    @if(!empty($od->brdcmpcat))
+                                                        <div class="text-xs text-gray-500 mt-0.5">{{ $od->brdcmpcat }}</div>
+                                                    @endif
+                                                </td>
+                                                <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-800">
+                                                    {{ $attri->color ?? 'N/A' }}
+                                                </td>
+                                                <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-900">
+                                                    <span class="font-semibold">{{ $attri->qty ?? ($od->quantity ?? 1) }}</span>
+                                                    <span class="text-xs text-gray-500">({{ $attri->boxpacking ?? '1 Box' }})</span>
+                                                </td>
+                                                <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-900 text-right font-mono">
+                                                    ₹{{ number_format((float) ($attri->prprice ?? 0), 2) }}
+                                                </td>
+                                                <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-900 text-right font-mono">
+                                                    ₹{{ number_format((float) ($attri->coupon ?? 0), 2) }}
+                                                </td>
+                                                <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-900 text-right font-mono">
+                                                    ₹{{ number_format((float) ($attri->amntaftrcoupn ?? 0), 2) }}
+                                                </td>
+                                                <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-900 text-right font-mono">
+                                                    ₹{{ number_format((float) ($attri->unitprice ?? 0), 2) }}
+                                                </td>
+                                                <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-700 text-right font-mono">
+                                                    {{ number_format((float) ($attri->tax ?? 0), 2) }}%
+                                                </td>
+                                                <td class="px-4 py-3 whitespace-nowrap text-sm font-bold text-gray-900 text-right font-mono">
+                                                    ₹{{ number_format((float) ($attri->totalprice ?? 0), 2) }}
+                                                </td>
+                                            </tr>
+                                        @endforeach
+                                    @else
+                                        <tr>
+                                            <td class="px-4 py-3 text-sm text-gray-900">
+                                                <div class="font-semibold text-gray-900">
+                                                    {{ $od->productname ?? 'N/A' }}
+                                                    @if(!empty($od->hsn))
+                                                        <span class="ml-1.5 inline-flex items-center px-2 py-0.5 rounded text-xs font-mono font-medium" style="background:#f1f5f9;color:#475569;">
+                                                            HSN {{ $od->hsn }}
+                                                        </span>
+                                                    @endif
+                                                </div>
+                                                @if(!empty($od->brdcmpcat))
+                                                    <div class="text-xs text-gray-500 mt-0.5">{{ $od->brdcmpcat }}</div>
+                                                @endif
                                             </td>
-                                            <td colspan="8" class="px-6 py-4 text-sm text-gray-500 italic">
+                                            <td colspan="8" class="px-4 py-3 text-sm text-gray-500 italic">
                                                 Quantity: {{ $od->quantity ?? 1 }}
                                             </td>
-                                          </tr>
-                                         @endif
-                                         @endforeach
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                        @endif
+                                        </tr>
+                                    @endif
+                                @endforeach
+                            </tbody>
+                        </table>
                     </div>
+                @else
+                    <p class="text-sm text-gray-500 italic">No order line items recorded.</p>
+                @endif
             </div>
-         
         </div>
  <!-- Order track -->
         <div class="bg-white overflow-hidden shadow rounded-lg">
@@ -304,8 +444,8 @@
             <div class="px-4 py-5 sm:p-6">
                 <h3 class="text-lg leading-6 font-medium text-gray-900 mb-4">Order Status Details</h3>
                 @if($status && $status->count() > 0)
-                    <div class="mt-2 overflow-x-auto">
-                        <table class="min-w-full divide-y divide-gray-200">
+                    <div class="mt-2 overflow-x-auto border border-gray-200 rounded-lg">
+                        <table class="min-w-full divide-y divide-gray-200" style="width: 100%;">
                             <thead class="bg-gray-50">
                                 <tr>
                                     <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>

@@ -7,12 +7,11 @@ use Tests\TestCase;
 
 class AdminOrderViewPaymentDetailsTest extends TestCase
 {
-    public function test_view_order_blade_compiles_and_renders_structured_payment_details(): void
+    public function test_view_order_blade_compiles_and_renders_full_structured_order_view(): void
     {
         $raw = file_get_contents(resource_path('views/filament/pages/view-order.blade.php'));
         $this->assertNotFalse($raw);
 
-        // Extract the inner content inside <x-filament::page>...</x-filament::page> for isolated rendering verification
         $inner = preg_replace('/^<x-filament::page>|<\/x-filament::page>\s*$/', '', trim((string) $raw));
         $compiled = Blade::compileString($inner);
         $this->assertStringContainsString('Order Payment Details', $compiled);
@@ -21,7 +20,7 @@ class AdminOrderViewPaymentDetailsTest extends TestCase
             public $id = 56;
             public $orderno = 'AF2026121771053';
             public $created_at;
-            public $address = '{"name":"Samiksha","city":"Indore","pincode":"452001"}';
+            public $address = '{"id":63,"address_id":null,"customer_id":30,"name":"Rasna","landmark1":"102","landmark2":"near golden gate hotel","city":"INDORE","state":"MADHYA PRADESH","pincode":"452010","country":"India","phoneno":"148523697","location":"NA","identityname":"Samiksha ka Office","type":"transport","created_at":null,"updated_at":null}';
             public $netamount = 20.00;
             public $taxamount = 3.60;
             public $grandtotal = 23.60;
@@ -31,10 +30,32 @@ class AdminOrderViewPaymentDetailsTest extends TestCase
             public function __construct()
             {
                 $this->created_at = now();
-                $this->customer = (object) ['name' => 'Samiksha', 'phone' => '9999999999', 'email' => 'samiksha@example.com'];
+                $this->customer = (object) ['name' => 'Samiksha', 'phone' => null, 'mobile' => '9876543210', 'email' => 'samikshachourey065@gmail.com'];
             }
             public function canEdit(): bool { return false; }
         };
+
+        $orderdetail = collect([
+            (object) [
+                'productname' => 'Floor Cleaner',
+                'hsn' => '34029099',
+                'brdcmpcat' => 'SKY PRODUCTS/Floor Cleaner/Mr Shine',
+                'quantity' => 1,
+                'attribute' => json_encode([
+                    (object) [
+                        'color' => 'Citrus',
+                        'qty' => 1,
+                        'boxpacking' => '1 Ltr',
+                        'prprice' => 1.00,
+                        'coupon' => 0.00,
+                        'amntaftrcoupn' => 20.00,
+                        'unitprice' => 20.00,
+                        'tax' => 18.00,
+                        'totalprice' => 20.00,
+                    ],
+                ]),
+            ],
+        ]);
 
         $transections = (object) [
             'id' => 10,
@@ -85,19 +106,29 @@ class AdminOrderViewPaymentDetailsTest extends TestCase
 
         $html = Blade::render($inner, [
             'record' => $record,
-            'orderdetail' => collect([]),
-            'seller' => (object) ['name' => 'Test Paint Factory', 'gst' => '23AAAAA0000A1Z5', 'mobile' => '9876543210'],
+            'orderdetail' => $orderdetail,
+            'seller' => (object) ['name' => 'SKY PRODUCTS', 'gst' => '22GAUPM1417D1ZU', 'mobile' => '9806476715'],
             'track' => null,
             'status' => collect([
                 (object) ['status' => 'pending', 'msg' => 'Wait For Confirmation', 'created_at' => '2026-12-17 05:23:52', 'updated_at' => '2026-12-17 05:23:52'],
             ]),
             'transections' => $transections,
             'rejection' => null,
-            'totalSellerOrders' => 12,
+            'totalSellerOrders' => 1,
             'rejectedSellerOrders' => 0,
             'rejectionRate' => 0,
         ]);
 
+        // Top section assertions
+        $this->assertStringContainsString('9876543210', $html);
+        $this->assertStringContainsString('Samiksha ka Office', $html);
+        $this->assertStringContainsString('102, near golden gate hotel, INDORE, MADHYA PRADESH', $html);
+        $this->assertStringNotContainsString('Address Id', $html);
+        $this->assertStringNotContainsString('Created At: null', $html);
+        $this->assertStringContainsString('HSN 34029099', $html);
+        $this->assertStringContainsString('Citrus', $html);
+
+        // Payment section assertions
         $this->assertStringContainsString('Order Payment Details', $html);
         $this->assertStringContainsString('030420590309', $html);
         $this->assertStringContainsString('32372957287', $html);
