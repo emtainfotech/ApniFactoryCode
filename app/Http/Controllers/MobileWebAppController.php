@@ -7,10 +7,18 @@ use Illuminate\Http\Request;
 class MobileWebAppController extends Controller
 {
     /**
-     * Render the iOS / Mobile Progressive Web App shell.
+     * Serve the iOS / Mobile Flutter Web Application at /app.
      */
     public function index()
     {
+        $flutterIndex = public_path('ios-app/index.html');
+        if (file_exists($flutterIndex)) {
+            return response()->file($flutterIndex, [
+                'Content-Type' => 'text/html; charset=UTF-8',
+                'Cache-Control' => 'no-cache, no-store, must-revalidate',
+            ]);
+        }
+
         return view('mobile-app.index');
     }
 
@@ -24,23 +32,35 @@ class MobileWebAppController extends Controller
             'short_name' => 'Apni Factory',
             'description' => "India's Factory-Direct Paint & Hardware B2B Marketplace",
             'start_url' => '/app',
-            'scope' => '/app',
+            'scope' => '/',
             'display' => 'standalone',
             'orientation' => 'portrait',
             'background_color' => '#FFFFFF',
             'theme_color' => '#C81E1E',
             'icons' => [
                 [
-                    'src' => asset('mobile-app/icon-192.png'),
+                    'src' => asset('ios-app/icons/Icon-192.png'),
                     'sizes' => '192x192',
                     'type' => 'image/png',
-                    'purpose' => 'any maskable',
+                    'purpose' => 'any',
                 ],
                 [
-                    'src' => asset('mobile-app/icon-512.png'),
+                    'src' => asset('ios-app/icons/Icon-512.png'),
                     'sizes' => '512x512',
                     'type' => 'image/png',
-                    'purpose' => 'any maskable',
+                    'purpose' => 'any',
+                ],
+                [
+                    'src' => asset('ios-app/icons/Icon-maskable-192.png'),
+                    'sizes' => '192x192',
+                    'type' => 'image/png',
+                    'purpose' => 'maskable',
+                ],
+                [
+                    'src' => asset('ios-app/icons/Icon-maskable-512.png'),
+                    'sizes' => '512x512',
+                    'type' => 'image/png',
+                    'purpose' => 'maskable',
                 ],
             ],
         ])->header('Content-Type', 'application/manifest+json');

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base href="/ios-app/">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="description" content="Apni Factory — India's Factory-Direct Paint & Hardware B2B Marketplace">
+
+  <!-- iOS Web App / PWA -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Apni Factory">
+  <link rel="apple-touch-icon" sizes="192x192" href="icons/Icon-192.png">
+  <link rel="apple-touch-icon" sizes="512x512" href="icons/Icon-512.png">
+
+  <meta name="theme-color" content="#C81E1E">
+  <link rel="icon" type="image/png" href="favicon.png"/>
+  <title>Apni Factory</title>
+  <link rel="manifest" href="manifest.json">
+
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      background-color: #FFFFFF;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      overscroll-behavior-y: contain;
+    }
+    #af-boot-loader {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #FFFFFF;
+      z-index: 9999;
+      gap: 18px;
+      transition: opacity 0.25s ease;
+    }
+    #af-boot-loader img {
+      width: 120px;
+      height: auto;
+      border-radius: 22px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+    }
+    .af-spin {
+      width: 28px;
+      height: 28px;
+      border: 3px solid #FEE2E2;
+      border-top-color: #C81E1E;
+      border-radius: 50%;
+      animation: afspin 0.8s linear infinite;
+    }
+    @keyframes afspin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div id="af-boot-loader">
+    <img src="icons/Icon-192.png" alt="Apni Factory">
+    <div class="af-spin"></div>
+  </div>
+  <script>
+    window.addEventListener('flutter-first-frame', function() {
+      var loader = document.getElementById('af-boot-loader');
+      if (loader) loader.remove();
+    });
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>
