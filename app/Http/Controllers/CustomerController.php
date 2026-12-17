@@ -216,6 +216,8 @@ $data = [
                 "msg"    => "Please enter a valid email address.",
                 "data"   => null,
             ], 422);
+        } else {
+            $memberid = strtolower($memberid);
         }
 
         $rmn = [];
@@ -319,7 +321,10 @@ $data = [
      private function normalizeOtpTarget(string $memberid): string
      {
         $memberid = trim($memberid);
-        if ($memberid !== '' && !filter_var($memberid, FILTER_VALIDATE_EMAIL)) {
+        if (filter_var($memberid, FILTER_VALIDATE_EMAIL)) {
+            return strtolower($memberid);
+        }
+        if ($memberid !== '') {
             $digits = preg_replace('/\D+/', '', $memberid);
             if (strlen($digits) === 12 && str_starts_with($digits, '91')) {
                 $digits = substr($digits, 2);
@@ -361,7 +366,7 @@ $data = [
             return ['ok' => true, 'http' => 200, 'code' => 100, 'msg' => 'OTP verified successfully.', 'data' => $tblotp, 'target' => $memberid];
         }
 
-        return ['ok' => false, 'http' => 200, 'code' => 500, 'msg' => 'Incorrect OTP. Please check the 4-digit code sent on WhatsApp and try again.', 'data' => $tblotp, 'target' => $memberid];
+        return ['ok' => false, 'http' => 200, 'code' => 500, 'msg' => 'Incorrect OTP. Please check the 4-digit verification code and try again.', 'data' => $tblotp, 'target' => $memberid];
      }
 
      public function verifyotp(Request $request){ 
