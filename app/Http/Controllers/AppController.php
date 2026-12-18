@@ -255,6 +255,7 @@ class AppController extends Controller
          $cntnotification = DB::table("notifications")->where("customer_id",$request->userid)->count('id');
 
          $mainCatId = (int)$request->get('maincategory_id', 0);
+         $catProductImgMap = $this->buildCategoryProductImageMap($activeUserIds);
 
          if ($mainCatId > 0) {
              // Scoped query for selected Main Category (e.g. Home Cleaning, Paint & Distemper)
@@ -262,13 +263,14 @@ class AppController extends Controller
                  ->where('maincategory_id', $mainCatId)
                  ->orderBy("name")
                  ->get(['id', 'name', 'image', 'maincategory_id'])
-                 ->map(function ($cat) {
+                 ->map(function ($cat) use ($catProductImgMap) {
                      return [
                          'id' => $cat->id,
                          'scid' => 0,
                          'name' => $cat->name,
                          'image' => $cat->image,
                          'maincategory_id' => $cat->maincategory_id,
+                         'product_images' => $this->pickRandomCategoryProductImages($catProductImgMap, (int) $cat->id, 0, (int) $cat->maincategory_id),
                      ];
                  })
                  ->values();
@@ -286,13 +288,15 @@ class AppController extends Controller
                  })
                  ->orderBy("name")
                  ->get()
-                 ->map(function ($sc) use ($mainCatId) {
+                 ->map(function ($sc) use ($mainCatId, $catProductImgMap) {
+                     $parentCid = (int)($sc->category_id ?: $sc->cid ?: 0);
                      return [
-                         'id' => (int)($sc->category_id ?: $sc->cid ?: 0),
+                         'id' => $parentCid,
                          'scid' => $sc->id,
                          'name' => $sc->name,
                          'image' => $sc->image ?: 'default.png',
                          'maincategory_id' => $mainCatId,
+                         'product_images' => $this->pickRandomCategoryProductImages($catProductImgMap, $parentCid, (int) $sc->id, $mainCatId),
                      ];
                  });
 
@@ -351,7 +355,7 @@ class AppController extends Controller
                  ->whereNotNull('name')
                  ->where('name', '!=', '')
                  ->whereIn('user_id', $userIds)
-                 ->limit(15)
+                 ->orderByDesc('id')
                  ->get(['id', 'name', 'photo', 'city', 'state', 'minordervalue']);
 
              $companies = [];
@@ -483,11 +487,11 @@ class AppController extends Controller
                      ->get();
              $moreProducts = $this->formatProductCollection($moreProductsRaw);
 
-             // 5. Fetch Verified Factory Companies
+             // 5. Fetch ALL Verified Active Factory Companies (so below section can display companies not shown above)
              $companiesRaw = Company::whereIn("status", ["Active", "active", "1"])
                  ->whereNotNull('name')
                  ->where('name', '!=', '')
-                 ->limit(15)
+                 ->orderByDesc('id')
                  ->get(['id', 'name', 'photo', 'city', 'state', 'minordervalue']);
              $companies = [];
              foreach ($companiesRaw as $comp) {
@@ -505,13 +509,14 @@ class AppController extends Controller
              $allCategories = Category::whereIn("status", ["Active", "active", "1"])
                  ->orderBy("name")
                  ->get(['id', 'name', 'image', 'maincategory_id'])
-                 ->map(function ($cat) {
+                 ->map(function ($cat) use ($catProductImgMap) {
                      return [
                          'id' => $cat->id,
                          'scid' => 0,
                          'name' => $cat->name,
                          'image' => $cat->image,
                          'maincategory_id' => $cat->maincategory_id,
+                         'product_images' => $this->pickRandomCategoryProductImages($catProductImgMap, (int) $cat->id, 0, (int) $cat->maincategory_id),
                      ];
                  })
                  ->values();
@@ -523,7 +528,7 @@ class AppController extends Controller
                  })
                  ->orderBy("name")
                  ->get()
-                 ->map(function ($sc) use ($catMainMap) {
+                 ->map(function ($sc) use ($catMainMap, $catProductImgMap) {
                      $parentCatId = (int)($sc->category_id ?: $sc->cid ?: 0);
                      $mainId = (int)($sc->maincategory_id ?: $sc->mid ?: ($catMainMap->get($parentCatId) ?? 0));
                      return [
@@ -532,6 +537,7 @@ class AppController extends Controller
                          'name' => $sc->name,
                          'image' => $sc->image ?: 'default.png',
                          'maincategory_id' => $mainId,
+                         'product_images' => $this->pickRandomCategoryProductImages($catProductImgMap, $parentCatId, (int) $sc->id, $mainId),
                      ];
                  });
 
@@ -554,6 +560,82 @@ class AppController extends Controller
             "app_update" => AppVersionService::getConfig(),
         ];
         return response()->json(["status"=>true,"code"=>100,"msg"=>"Successfully Show","data"=>$rmn]);
+     }
+
+     private function buildCategoryProductImageMap(array $activeUserIds): array {
+        if (empty($activeUserIds)) {
+            return ['by_cat' => [], 'by_subcat' => [], 'by_maincat' => []];
+        }
+
+        $isValidImg = static fn ($val): bool => !empty($val)
+            && !in_array(strtolower(trim((string) $val)), ['default.png', 'product/default.png', 'default.jpg', 'product/default.jpg', 'null'], true);
+
+        $rows = Product::whereIn("status", ["Active", "active", "1"])
+            ->whereIn("user_id", $activeUserIds)
+            ->orderByDesc('id')
+            ->get(['id', 'category_id', 'subcategory_id', 'sid', 'maincategory_id', 'home_image', 'image']);
+
+        $byCat = [];
+        $bySubcat = [];
+        $byMaincat = [];
+
+        foreach ($rows as $row) {
+            $rawImg = $isValidImg($row->home_image) ? $row->home_image : ($isValidImg($row->image) ? $row->image : null);
+            if (!$rawImg) {
+                continue;
+            }
+            $imgUrl = Helper::imageUrl($rawImg);
+            $cid = (int) ($row->category_id ?? 0);
+            $scid = (int) ($row->subcategory_id ?: $row->sid ?: 0);
+            $mid = (int) ($row->maincategory_id ?? 0);
+
+            if ($cid > 0) {
+                $byCat[$cid][] = $imgUrl;
+            }
+            if ($scid > 0) {
+                $bySubcat[$scid][] = $imgUrl;
+            }
+            if ($mid > 0) {
+                $byMaincat[$mid][] = $imgUrl;
+            }
+        }
+
+        foreach ($byCat as $k => $list) {
+            $byCat[$k] = array_values(array_unique($list));
+        }
+        foreach ($bySubcat as $k => $list) {
+            $bySubcat[$k] = array_values(array_unique($list));
+        }
+        foreach ($byMaincat as $k => $list) {
+            $byMaincat[$k] = array_values(array_unique($list));
+        }
+
+        return [
+            'by_cat'     => $byCat,
+            'by_subcat'  => $bySubcat,
+            'by_maincat' => $byMaincat,
+        ];
+     }
+
+     private function pickRandomCategoryProductImages(array $map, int $cid, int $scid = 0, int $mid = 0, int $limit = 3): array {
+        $pool = [];
+        if ($scid > 0 && !empty($map['by_subcat'][$scid])) {
+            $subPool = $map['by_subcat'][$scid];
+            shuffle($subPool);
+            $pool = array_merge($pool, $subPool);
+        }
+        if (count($pool) < $limit && $cid > 0 && !empty($map['by_cat'][$cid])) {
+            $catPool = $map['by_cat'][$cid];
+            shuffle($catPool);
+            $pool = array_merge($pool, $catPool);
+        }
+        if (count($pool) < 2 && $mid > 0 && !empty($map['by_maincat'][$mid])) {
+            $mainPool = $map['by_maincat'][$mid];
+            shuffle($mainPool);
+            $pool = array_merge($pool, $mainPool);
+        }
+        $unique = array_values(array_unique($pool));
+        return array_slice($unique, 0, $limit);
      }
 
      private function cleanLocationValue($value): string {
@@ -751,11 +833,14 @@ class AppController extends Controller
      }
      public function secondscreen_category_company(Request $request){
          $rmn['category']=$rmn['company']=$rmn['advertisement']=array();
+         $activeUserIds = Company::activeUserIds();
+         $catProductImgMap = $this->buildCategoryProductImageMap($activeUserIds);
          $category  = Category::whereIn("status", ["Active", "active", "1"])->where("maincategory_id",$request->get('mid'))->orderby("sequence","asc")->get();
           foreach($category as $cat){
               $ct['name']=$cat->name;
               $ct['image']=$cat->image;
               $ct['cid']=$cat->id;
+              $ct['product_images'] = $this->pickRandomCategoryProductImages($catProductImgMap, (int) $cat->id, 0, (int) $request->get('mid'));
               array_push($rmn['category'],$ct);
           }
           $catIds = $category->pluck('id')->toArray();
@@ -770,12 +855,15 @@ class AppController extends Controller
               ->get();
           $rmn['subcategory'] = [];
           foreach ($subcategories as $sc) {
+              $parentCid = (int)($sc->cid ?: $sc->category_id ?: 0);
+              $mainId = (int)($sc->mid ?: $sc->maincategory_id ?: 0);
               $rmn['subcategory'][] = [
                   'name' => $sc->name,
                   'image' => $sc->image ?: 'default.png',
-                  'cid' => (int)($sc->cid ?: $sc->category_id ?: 0),
+                  'cid' => $parentCid,
                   'scid' => (int)$sc->id,
-                  'mid' => (int)($sc->mid ?: $sc->maincategory_id ?: 0),
+                  'mid' => $mainId,
+                  'product_images' => $this->pickRandomCategoryProductImages($catProductImgMap, $parentCid, (int) $sc->id, $mainId),
               ];
           }
           $company = Company::whereIn("status", ["Active", "active", "1"])->where("maincategory_id",$request->get('mid'))->orderby("id","desc")->get();
