@@ -564,7 +564,7 @@ class AppController extends Controller
 
      private function buildCategoryProductImageMap(array $activeUserIds): array {
         if (empty($activeUserIds)) {
-            return ['by_cat' => [], 'by_subcat' => [], 'by_maincat' => []];
+            return ['by_cat' => [], 'by_subcat' => [], 'by_maincat' => [], 'all' => []];
         }
 
         $isValidImg = static fn ($val): bool => !empty($val)
@@ -580,6 +580,7 @@ class AppController extends Controller
         $byCat = [];
         $bySubcat = [];
         $byMaincat = [];
+        $allImgs = [];
 
         foreach ($rows as $row) {
             $rawImg = $isValidImg($row->home_image) ? $row->home_image : ($isValidImg($row->image) ? $row->image : null);
@@ -587,6 +588,7 @@ class AppController extends Controller
                 continue;
             }
             $imgUrl = Helper::imageUrl($rawImg);
+            $allImgs[] = $imgUrl;
             $cid = (int) ($row->category_id ?? 0);
             $scid = (int) ($row->subcategory_id ?: $row->sid ?: 0);
             $mid = (int) (($cid > 0 && !empty($catToMainMap[$cid])) ? $catToMainMap[$cid] : ($row->maincategory_id ?? 0));
@@ -611,11 +613,13 @@ class AppController extends Controller
         foreach ($byMaincat as $k => $list) {
             $byMaincat[$k] = array_values(array_unique($list));
         }
+        $allImgs = array_values(array_unique($allImgs));
 
         return [
             'by_cat'     => $byCat,
             'by_subcat'  => $bySubcat,
             'by_maincat' => $byMaincat,
+            'all'        => $allImgs,
         ];
      }
 
@@ -626,15 +630,20 @@ class AppController extends Controller
             shuffle($subPool);
             $pool = array_merge($pool, $subPool);
         }
-        if (count($pool) < $limit && $cid > 0 && !empty($map['by_cat'][$cid])) {
+        if (count(array_unique($pool)) < $limit && $cid > 0 && !empty($map['by_cat'][$cid])) {
             $catPool = $map['by_cat'][$cid];
             shuffle($catPool);
             $pool = array_merge($pool, $catPool);
         }
-        if (count($pool) < 2 && $mid > 0 && !empty($map['by_maincat'][$mid])) {
+        if (count(array_unique($pool)) < $limit && $mid > 0 && !empty($map['by_maincat'][$mid])) {
             $mainPool = $map['by_maincat'][$mid];
             shuffle($mainPool);
             $pool = array_merge($pool, $mainPool);
+        }
+        if (count(array_unique($pool)) < $limit && !empty($map['all'])) {
+            $allPool = $map['all'];
+            shuffle($allPool);
+            $pool = array_merge($pool, $allPool);
         }
         $unique = array_values(array_unique($pool));
         return array_slice($unique, 0, $limit);
@@ -976,7 +985,7 @@ class AppController extends Controller
                 ->get(['id', 'name', 'image', 'maincategory_id'])
                 ->map(function ($cat) use ($companyCatImgMap, $globalCatImgMap) {
                     $imgs = $this->pickRandomCategoryProductImages($companyCatImgMap, (int) $cat->id, 0, (int) $cat->maincategory_id);
-                    if (count($imgs) < 2) {
+                    if (count($imgs) < 3) {
                         $extra = $this->pickRandomCategoryProductImages($globalCatImgMap, (int) $cat->id, 0, (int) $cat->maincategory_id);
                         $imgs = array_slice(array_values(array_unique(array_merge($imgs, $extra))), 0, 3);
                     }
@@ -1353,7 +1362,7 @@ class AppController extends Controller
               $imgs = $scopedUid > 0
                   ? $this->pickRandomCategoryProductImages($scopedMap, $cid, $scid, 0)
                   : [];
-              if (count($imgs) < 2) {
+              if (count($imgs) < 3) {
                   $extra = $this->pickRandomCategoryProductImages($globalMap, $cid, $scid, 0);
                   $imgs = array_slice(array_values(array_unique(array_merge($imgs, $extra))), 0, 3);
               }

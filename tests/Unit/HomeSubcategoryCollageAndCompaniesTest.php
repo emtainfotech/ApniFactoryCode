@@ -13,6 +13,8 @@ class HomeSubcategoryCollageAndCompaniesTest extends TestCase
         $this->assertStringContainsString('function buildCategoryProductImageMap', $source);
         $this->assertStringContainsString('function pickRandomCategoryProductImages', $source);
         $this->assertStringContainsString('function attachSidebarProductImages', $source);
+        $this->assertStringContainsString("if (count(array_unique(\$pool)) < \$limit && !empty(\$map['all']))", $source);
+        $this->assertStringNotContainsString('if (count($imgs) < 2)', $source);
         $this->assertGreaterThanOrEqual(6, substr_count($source, "'product_images'"));
     }
 
