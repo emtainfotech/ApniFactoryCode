@@ -39,8 +39,11 @@ class AppController extends Controller
             return json_encode(["status"=>true,"code"=>100,"msg"=>"Successfully Show","data"=>$brrmn]);
     }
     public function branddetail(Request $request){
-            $brrmn = Brand::where("id",$request->brandid)->first();
-            $cmp = Company::where("id",$brrmn->company_id)->first();
+            $brrmn = Brand::where("id", $request->brandid)->first();
+            $cmp = $brrmn ? Company::active()->where("id", $brrmn->company_id)->first() : null;
+            if (!$brrmn || !$cmp) {
+                return json_encode(["status" => false, "code" => 404, "msg" => "Brand or company is currently unavailable", "data" => null]);
+            }
             $brrmn["Company"] = $cmp;
             return json_encode(["status"=>true,"code"=>100,"msg"=>"Successfully Show","data"=>$brrmn]);
     }
@@ -49,6 +52,9 @@ class AppController extends Controller
          if ($search === '') {
              return json_encode(["status"=>true,"code"=>100,"msg"=>"Successfully Show","data"=>[]]);
          }
+
+         $activeCompanyIds = Company::activeCompanyIds();
+         $activeUserIds = Company::activeUserIds();
 
          $category = Category::select(['id', 'name', 'image', 'maincategory_id as relatedid'])
              ->whereIn("status", ["Active", "active", "1"])
@@ -63,7 +69,7 @@ class AppController extends Controller
              });
 
          $matchingCompanies = Company::select(['id', 'name', 'photo as image', 'user_id', 'city', 'state'])
-             ->whereIn("status", ["Active", "active", "1"])
+             ->active()
              ->where("name", "like", "%{$search}%")
              ->get();
 
@@ -83,17 +89,21 @@ class AppController extends Controller
              return $compCopy;
          });
 
-         // Search registered/active brands by brand name so searching ABSON / Xtra prime / SHINEL finds them directly
-         $matchingBrandsRaw = Brand::whereIn("status", ["Active", "active", "1"])
-             ->where("name", "like", "%{$search}%")
-             ->get();
+         // Search registered/active brands ONLY belonging to active companies
+         $matchingBrandsRaw = empty($activeCompanyIds)
+             ? collect()
+             : Brand::whereIn("status", ["Active", "active", "1"])
+                 ->whereIn("company_id", $activeCompanyIds)
+                 ->where("name", "like", "%{$search}%")
+                 ->get();
          $matchingBrandIds = $matchingBrandsRaw->pluck('id')->unique()->values()->toArray();
          $brandCompanyIds = $matchingBrandsRaw->pluck('company_id')->filter()->unique()->values()->toArray();
          $brandCompaniesMap = empty($brandCompanyIds)
              ? collect()
-             : Company::whereIn('id', $brandCompanyIds)->get(['id', 'name', 'photo'])->keyBy('id');
+             : Company::active()->whereIn('id', $brandCompanyIds)->get(['id', 'name', 'photo'])->keyBy('id');
 
          $brandSearchResults = $matchingBrandsRaw
+             ->filter(fn ($b) => $brandCompaniesMap->has($b->company_id))
              ->unique(fn ($b) => ((int) $b->company_id) . '|' . strtolower(trim((string) $b->name)))
              ->map(function ($b) use ($brandCompaniesMap) {
                  $comp = $brandCompaniesMap->get($b->company_id);
@@ -113,28 +123,32 @@ class AppController extends Controller
 
          $matchingCompanyUserIds = $matchingCompanies->pluck('user_id')->filter()->unique()->values()->toArray();
 
-         $product = Product::select(['id', 'name', 'image', 'user_id', 'brand_id', 'category_id'])
-             ->whereIn("status", ["Active", "active", "1"])
-             ->where(function ($q) use ($search, $matchingBrandIds, $matchingCompanyUserIds) {
-                 $q->where("name", "like", "%{$search}%")
-                   ->orWhere("description", "like", "%{$search}%");
-                 if (!empty($matchingBrandIds)) {
-                     $q->orWhereIn("brand_id", $matchingBrandIds);
-                 }
-                 if (!empty($matchingCompanyUserIds)) {
-                     $q->orWhereIn("user_id", $matchingCompanyUserIds);
-                 }
-             })
-             ->get();
+         $product = empty($activeUserIds)
+             ? collect()
+             : Product::select(['id', 'name', 'image', 'user_id', 'brand_id', 'category_id'])
+                 ->whereIn("status", ["Active", "active", "1"])
+                 ->whereIn("user_id", $activeUserIds)
+                 ->where(function ($q) use ($search, $matchingBrandIds, $matchingCompanyUserIds) {
+                     $q->where("name", "like", "%{$search}%")
+                       ->orWhere("description", "like", "%{$search}%");
+                     if (!empty($matchingBrandIds)) {
+                         $q->orWhereIn("brand_id", $matchingBrandIds);
+                     }
+                     if (!empty($matchingCompanyUserIds)) {
+                         $q->orWhereIn("user_id", $matchingCompanyUserIds);
+                     }
+                 })
+                 ->get();
 
          $shadecard = ShadeCard::where("name", "like", "%{$search}%")->pluck('id');
          $productattribute = $shadecard->isEmpty()
              ? collect()
              : ProductAttributes::select('product_id')->whereIn("color", $shadecard)->groupby('product_id')->pluck('product_id');
-         $productbyshade = $productattribute->isEmpty()
+         $productbyshade = ($productattribute->isEmpty() || empty($activeUserIds))
              ? collect()
              : Product::select(['id', 'name', 'image', 'user_id', 'brand_id', 'category_id'])
                  ->whereIn("status", ["Active", "active", "1"])
+                 ->whereIn("user_id", $activeUserIds)
                  ->whereIn("id", $productattribute)
                  ->get();
 
@@ -167,6 +181,11 @@ class AppController extends Controller
      }
      public function homescreen(Request $request){ 
          $rmn['company'] = array();
+         $activeCompanyIds = Company::activeCompanyIds();
+         $activeUserIds = Company::activeUserIds();
+         $activeCompanyLookup = array_flip($activeCompanyIds);
+         $activeUserLookup = array_flip($activeUserIds);
+
          $maincategory = MainCategory::whereIn("status", ["Active", "active", "1"])->orderby("sequence","asc")->get();
          $bannerQuery = Slider::activeWithinTimeframe()
              ->where(function ($q) {
@@ -176,7 +195,19 @@ class AppController extends Controller
              })
              ->orderByRaw('COALESCE(sequence, 999999) asc')
              ->orderBy('id', 'desc')
-             ->get();
+             ->get()
+             ->filter(static function (Slider $b) use ($activeCompanyLookup) {
+                 $targetType = $b->target_type ?: ($b->company_id ? 'company' : 'none');
+                 $targetId = (int) ($b->target_id ?: ($b->company_id ?: 0));
+                 if ($targetType === 'company' && $targetId > 0) {
+                     return isset($activeCompanyLookup[$targetId]);
+                 }
+                 if (!empty($b->company_id) && (int) $b->company_id > 0 && !isset($activeCompanyLookup[(int) $b->company_id])) {
+                     return false;
+                 }
+                 return true;
+             })
+             ->values();
 
          $formatBanner = static function (Slider $b): array {
              $placement = ($b->placement === Slider::PLACEMENT_BELOW_TOP_PRODUCTS)
@@ -268,14 +299,17 @@ class AppController extends Controller
              $mergedCategories = $allCategories->concat($activeSubCats)->values();
              $subcatIds = $activeSubCats->pluck('scid')->toArray();
 
-             $prodsQuery = Product::whereIn("status", ["Active", "active", "1"])
-                 ->where(function($q) use ($catIds, $subcatIds) {
-                     $q->whereIn('category_id', $catIds);
-                     if (!empty($subcatIds)) {
-                         $q->orWhereIn('subcategory_id', $subcatIds)
-                           ->orWhereIn('sid', $subcatIds);
-                     }
-                 });
+             $prodsQuery = empty($activeUserIds)
+                 ? Product::whereRaw('1 = 0')
+                 : Product::whereIn("status", ["Active", "active", "1"])
+                     ->whereIn("user_id", $activeUserIds)
+                     ->where(function($q) use ($catIds, $subcatIds) {
+                         $q->whereIn('category_id', $catIds);
+                         if (!empty($subcatIds)) {
+                             $q->orWhereIn('subcategory_id', $subcatIds)
+                               ->orWhereIn('sid', $subcatIds);
+                         }
+                     });
 
              $randomProductsRaw = (clone $prodsQuery)->inRandomOrder()->limit(15)->get();
              $randomProducts = $this->formatProductCollection($randomProductsRaw);
@@ -284,19 +318,22 @@ class AppController extends Controller
              $moreProducts = $this->formatProductCollection($moreProductsRaw);
 
              $prodBrandIds = (clone $prodsQuery)->pluck('brand_id')->filter()->unique()->toArray();
-             $brandsRaw = Brand::whereIn("status", ["Active", "active", "1"])
-                 ->whereNotNull('name')
-                 ->where('name', '!=', '')
-                 ->where(function($q) use ($catIds, $prodBrandIds) {
-                     $q->whereIn('category_id', $catIds);
-                     if (!empty($prodBrandIds)) {
-                         $q->orWhereIn('id', $prodBrandIds);
-                     }
-                 })
-                 ->get(['id', 'name', 'image', 'company_id', 'category_id'])
-                 ->unique('name')
-                 ->values()
-                 ->take(12);
+             $brandsRaw = empty($activeCompanyIds)
+                 ? collect()
+                 : Brand::whereIn("status", ["Active", "active", "1"])
+                     ->whereIn("company_id", $activeCompanyIds)
+                     ->whereNotNull('name')
+                     ->where('name', '!=', '')
+                     ->where(function($q) use ($catIds, $prodBrandIds) {
+                         $q->whereIn('category_id', $catIds);
+                         if (!empty($prodBrandIds)) {
+                             $q->orWhereIn('id', $prodBrandIds);
+                         }
+                     })
+                     ->get(['id', 'name', 'image', 'company_id', 'category_id'])
+                     ->unique('name')
+                     ->values()
+                     ->take(12);
 
              $brands = [];
              foreach ($brandsRaw as $b) {
@@ -331,10 +368,13 @@ class AppController extends Controller
 
              $categoryCarousels = [];
              foreach ($allCategories->take(5) as $cRow) {
-                 $cProds = Product::whereIn('status', ['Active', 'active', '1'])
-                     ->where('category_id', $cRow['id'])
-                     ->limit(8)
-                     ->get();
+                 $cProds = empty($activeUserIds)
+                     ? collect()
+                     : Product::whereIn('status', ['Active', 'active', '1'])
+                         ->whereIn('user_id', $activeUserIds)
+                         ->where('category_id', $cRow['id'])
+                         ->limit(8)
+                         ->get();
                  if ($cProds->isNotEmpty()) {
                      $categoryCarousels[] = [
                          'title' => $cRow['name'],
@@ -345,23 +385,29 @@ class AppController extends Controller
                  }
              }
          } else {
-             // 1. Fetch Random Products (Trending Now across full catalog)
-             $randomProductsRaw = Product::whereIn("status", ["Active", "active", "1"])
-                 ->inRandomOrder()
-                 ->limit(10)
-                 ->get();
+             // 1. Fetch Random Products ONLY from active companies
+             $randomProductsRaw = empty($activeUserIds)
+                 ? collect()
+                 : Product::whereIn("status", ["Active", "active", "1"])
+                     ->whereIn("user_id", $activeUserIds)
+                     ->inRandomOrder()
+                     ->limit(10)
+                     ->get();
              $prodIds = $randomProductsRaw->pluck('id')->toArray();
              $randomProducts = $this->formatProductCollection($randomProductsRaw);
 
-             // 2. Fetch Popular Brands
-             $brandsRaw = Brand::whereIn("status", ["Active", "active", "1"])
-                 ->whereNotNull('name')
-                 ->where('name', '!=', '')
-                 ->inRandomOrder()
-                 ->get(['id', 'name', 'image', 'company_id', 'category_id'])
-                 ->unique('name')
-                 ->values()
-                 ->take(12);
+             // 2. Fetch Popular Brands ONLY from active companies
+             $brandsRaw = empty($activeCompanyIds)
+                 ? collect()
+                 : Brand::whereIn("status", ["Active", "active", "1"])
+                     ->whereIn("company_id", $activeCompanyIds)
+                     ->whereNotNull('name')
+                     ->where('name', '!=', '')
+                     ->inRandomOrder()
+                     ->get(['id', 'name', 'image', 'company_id', 'category_id'])
+                     ->unique('name')
+                     ->values()
+                     ->take(12);
 
              $brands = [];
              foreach ($brandsRaw as $b) {
@@ -411,9 +457,12 @@ class AppController extends Controller
              $categoryCarousels = [];
              foreach ($carouselDefs as $cDef) {
                  $catIds = Category::whereIn('name', $cDef['categories'])->pluck('id')->toArray();
-                 $cProds = Product::whereIn('status', ['Active', 'active', '1'])
-                     ->whereIn('category_id', $catIds)
-                     ->get();
+                 $cProds = (empty($catIds) || empty($activeUserIds))
+                     ? collect()
+                     : Product::whereIn('status', ['Active', 'active', '1'])
+                         ->whereIn('user_id', $activeUserIds)
+                         ->whereIn('category_id', $catIds)
+                         ->get();
                  if ($cProds->isNotEmpty()) {
                      $categoryCarousels[] = [
                          'title' => $cDef['title'],
@@ -424,11 +473,14 @@ class AppController extends Controller
                  }
              }
 
-             // 4. Fetch More Products (Initial batch for Infinite Scroll Feed)
-             $moreProductsRaw = Product::whereIn("status", ["Active", "active", "1"])
-                 ->inRandomOrder()
-                 ->limit(10)
-                 ->get();
+             // 4. Fetch More Products (Initial batch for Infinite Scroll Feed, active companies only)
+             $moreProductsRaw = empty($activeUserIds)
+                 ? collect()
+                 : Product::whereIn("status", ["Active", "active", "1"])
+                     ->whereIn("user_id", $activeUserIds)
+                     ->inRandomOrder()
+                     ->limit(10)
+                     ->get();
              $moreProducts = $this->formatProductCollection($moreProductsRaw);
 
              // 5. Fetch Verified Factory Companies
@@ -517,7 +569,7 @@ class AppController extends Controller
         if (empty($cleanIds)) {
             return [];
         }
-        $companies = Company::whereIn('user_id', $cleanIds)
+        $companies = Company::active()->whereIn('user_id', $cleanIds)
             ->orderByDesc('id')
             ->get(['id', 'user_id', 'name', 'photo', 'city', 'state', 'minordervalue']);
         $map = [];
@@ -671,11 +723,15 @@ class AppController extends Controller
         $page = (int)($request->get('page') ?: 1);
         $exclude = $request->get('exclude');
         $excludeIds = is_array($exclude) ? $exclude : (is_string($exclude) && strlen($exclude) > 0 ? explode(',', $exclude) : []);
+        $activeUserIds = Company::activeUserIds();
 
-        $query = Product::whereIn("status", ["Active", "active", "1"])
-            ->where(function($q) {
-                $q->whereNull('show_on_home')->orWhere('show_on_home', 1);
-            });
+        $query = empty($activeUserIds)
+            ? Product::whereRaw('1 = 0')
+            : Product::whereIn("status", ["Active", "active", "1"])
+                ->whereIn("user_id", $activeUserIds)
+                ->where(function($q) {
+                    $q->whereNull('show_on_home')->orWhere('show_on_home', 1);
+                });
         if (!empty($excludeIds)) {
             $query->whereNotIn('id', $excludeIds);
         }
@@ -742,25 +798,44 @@ class AppController extends Controller
      private function resolveScopedUserId(int $cmpid, int $bid): int
      {
           if ($cmpid > 0) {
-              $uid = (int)(Company::where("id", $cmpid)->value('user_id') ?: 0);
-              if ($uid > 0) {
-                  return $uid;
-              }
+              return (int) (Company::active()->where("id", $cmpid)->value('user_id') ?: 0);
           }
           if ($bid > 0) {
-              $uid = (int)(Brand::where("id", $bid)->value('user_id') ?: 0);
-              if ($uid > 0) {
-                  return $uid;
+              $brand = Brand::find($bid);
+              if (!$brand) {
+                  return 0;
               }
-              return (int)(Product::whereIn("status", ["Active", "active", "1"])->where("brand_id", $bid)->value('user_id') ?: 0);
+              if (!empty($brand->company_id)) {
+                  return (int) (Company::active()->where("id", $brand->company_id)->value('user_id') ?: 0);
+              }
+              if (!empty($brand->user_id)) {
+                  return (int) (Company::active()->where("user_id", $brand->user_id)->value('user_id') ?: 0);
+              }
           }
           return 0;
      }
      public function brandlist_bycompanyid(Request $request){
         $cmpid = (int)$request->get('cmpid', 0);
         $cid = (int)$request->get('cid', 0);
-        $comp = Company::where("id", $cmpid)->first();
-        $companyUserId = $comp ? (int)$comp->user_id : 0;
+        $comp = Company::active()->where("id", $cmpid)->first();
+        if (!$comp) {
+            return json_encode([
+                "status" => true,
+                "code"   => 100,
+                "msg"    => "Company is currently inactive or unavailable",
+                "data"   => [
+                    "Brand"       => [],
+                    "all_brands"  => [],
+                    "categories"  => [],
+                    "products"    => [],
+                    "bannerimage" => "",
+                    "companyname" => "",
+                    "cmpid"       => $cmpid,
+                    "company"     => null,
+                ],
+            ]);
+        }
+        $companyUserId = (int) $comp->user_id;
 
         $baseQuery = Brand::whereIn("status", ["Active", "active", "1"])->where("company_id", $cmpid);
         $allBrandsRaw = (clone $baseQuery)->get();
@@ -853,7 +928,10 @@ class AppController extends Controller
      public function companylist_bycategoryid(Request $request){
          $cid = (int)$request->get('cid', 0);
          $scid = (int)$request->get('scid', 0);
-         $prodQuery = Product::select('user_id')->whereIn("status", ["Active", "active", "1"]);
+         $activeUserIds = Company::activeUserIds();
+         $prodQuery = empty($activeUserIds)
+             ? Product::whereRaw('1 = 0')
+             : Product::select('user_id')->whereIn("status", ["Active", "active", "1"])->whereIn("user_id", $activeUserIds);
          if ($scid > 0) {
              $hasSubcatProds = (clone $prodQuery)->where(function ($q) use ($scid) {
                  $q->where("subcategory_id", $scid)->orWhere("sid", $scid);
@@ -1155,17 +1233,22 @@ class AppController extends Controller
      {
           $scopedUserId = $this->resolveScopedUserId($cmpid, $bid);
           $resolvedCmpId = $cmpid > 0
-              ? $cmpid
-              : ($scopedUserId > 0 ? (int)(Company::where('user_id', $scopedUserId)->value('id') ?: 0) : 0);
+              ? ($scopedUserId > 0 ? $cmpid : 0)
+              : ($scopedUserId > 0 ? (int)(Company::active()->where('user_id', $scopedUserId)->value('id') ?: 0) : 0);
 
+          $activeUserIds = Company::activeUserIds();
           $query = Product::whereIn("status", ["Active", "active", "1"]);
 
-          // Enforce strict single-company isolation whenever a company/brand scope is requested.
-          // Never drop user_id filter and leak products from unrelated factories.
-          if ($scopedUserId > 0) {
-              $query->where("user_id", $scopedUserId);
-          } elseif ($cmpid > 0) {
+          // Enforce strict single-company isolation whenever a company/brand scope is requested,
+          // and always exclude products whose parent seller Company is deactivated.
+          if (empty($activeUserIds)) {
               $query->whereRaw('1 = 0');
+          } elseif ($scopedUserId > 0) {
+              $query->where("user_id", $scopedUserId);
+          } elseif ($cmpid > 0 || $bid > 0) {
+              $query->whereRaw('1 = 0');
+          } else {
+              $query->whereIn("user_id", $activeUserIds);
           }
 
           // Enforce strict brand filtering across all category sibling rows sharing the same brand name & company

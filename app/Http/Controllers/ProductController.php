@@ -1187,6 +1187,15 @@ class ProductController extends Controller
              return response()->json(['status' => false, 'message' => 'Product not found'], 404);
          }
 
+         $caller = auth('sanctum')->user() ?? auth()->user();
+         $canViewInternalPricing = $caller && ($caller->isAdmin() || (int)$caller->id === (int)$rmn->user_id);
+
+         $companyActive = Company::active()->where('user_id', $rmn->user_id)->exists();
+         $productActive = in_array(strtolower(trim((string) $rmn->status)), ['active', '1'], true);
+         if ((!$companyActive || !$productActive) && !$canViewInternalPricing) {
+             return response()->json(['status' => false, 'message' => 'This company or product is currently unavailable'], 404);
+         }
+
          $images = [];
          if (!empty($rmn->multipleimages)) {
              $decoded = is_string($rmn->multipleimages) ? json_decode($rmn->multipleimages, true) : $rmn->multipleimages;
@@ -1209,9 +1218,6 @@ class ProductController extends Controller
                       $attribute = ProductAttributes::where("product_id", $request->get('productid'))->get();
                   }
               }
-              $caller = auth('sanctum')->user() ?? auth()->user();
-              $canViewInternalPricing = $caller && ($caller->isAdmin() || (int)$caller->id === (int)$rmn->user_id);
-
               foreach($attribute as $atrbt){
                    $color=ShadeCard::where("id",$atrbt->color)->first();
                    $sbm['color']=$color ? $color->name : '';

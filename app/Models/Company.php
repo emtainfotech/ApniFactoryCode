@@ -131,4 +131,51 @@ class Company extends Model
         }
         return min(100.0, round(($amount / $mov) * 100, 1));
     }
+
+    /**
+     * Status column values considered active across Filament/legacy data.
+     */
+    public static function activeStatusValues(): array
+    {
+        return ['Active', 'active', '1', 1];
+    }
+
+    public function scopeActive($query)
+    {
+        return $query->whereIn('status', self::activeStatusValues());
+    }
+
+    public function isActiveStatus(): bool
+    {
+        $raw = strtolower(trim((string) ($this->getRawOriginal('status') ?? $this->attributes['status'] ?? '')));
+        return in_array($raw, ['active', '1', 'true'], true);
+    }
+
+    /**
+     * IDs of all active companies.
+     */
+    public static function activeCompanyIds(): array
+    {
+        return self::whereIn('status', self::activeStatusValues())
+            ->pluck('id')
+            ->map(static fn ($id) => (int) $id)
+            ->filter(static fn ($id) => $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Seller user IDs of all active companies.
+     */
+    public static function activeUserIds(): array
+    {
+        return self::whereIn('status', self::activeStatusValues())
+            ->pluck('user_id')
+            ->map(static fn ($id) => (int) $id)
+            ->filter(static fn ($id) => $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+    }
 }

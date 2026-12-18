@@ -20,6 +20,8 @@ class EditCompany extends EditRecord
     protected function afterSave(): void
     {
         $company = $this->record;
+        \Illuminate\Support\Facades\Cache::forget('admin_active_products_badge');
+        \Illuminate\Support\Facades\Cache::forget('admin_processing_brands_badge');
         if ($company && $company->user_id) {
             app(\App\Services\PaintPricingService::class)->syncDisplayPricesForCommissionChange('company', $company->id, (float)($company->comission ?? 0));
         }

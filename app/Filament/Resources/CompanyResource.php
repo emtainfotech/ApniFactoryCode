@@ -118,9 +118,23 @@ class CompanyResource extends Resource
                 Tables\Columns\TextColumn::make('created_at')->date(),
                 ToggleColumn::make('status')
                     ->updateStateUsing(function ($record, $state) {
-                        $record->status = $state ? 1 : 0;
+                        $record->status = $state ? '1' : '0';
                         $record->save();
+                        \Illuminate\Support\Facades\Cache::forget('admin_active_products_badge');
+                        \Illuminate\Support\Facades\Cache::forget('admin_processing_brands_badge');
                         try {
+                            if (!empty($record->user_id)) {
+                                $statusLabel = $state ? 'Activated' : 'Deactivated';
+                                app(\App\Services\NotificationService::class)->send(
+                                    'seller',
+                                    (int) $record->user_id,
+                                    "Company Store {$statusLabel}: {$record->name}",
+                                    $state
+                                        ? "Your company '{$record->name}' is now Active and visible to buyers on Apni Factory."
+                                        : "Your company '{$record->name}' has been Deactivated by Admin. Your company, brands, and products are temporarily hidden from buyers.",
+                                    ['deep_link' => url('/seller/dashboard')]
+                                );
+                            }
                             if (!empty($record->mobile)) {
                                 \App\Traits\WhatsappTraits::sendCompanyStatusWhatsappToSeller(
                                     (string)$record->mobile,
@@ -130,7 +144,7 @@ class CompanyResource extends Resource
                             }
                         } catch (\Throwable $e) {
                         }
-                        return (bool) $record->status;
+                        return (bool) $state;
                     })
             ])
             ->defaultSort('id', 'desc')

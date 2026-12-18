@@ -35,7 +35,10 @@ class CartController extends Controller
             return response()->json(["status"=>true,"code"=>100,"msg"=>"Successfully Show","data"=>[]]);
         }
 
-        $comp = Company::where('user_id', $companyUserId)->first(['id', 'name']);
+        $comp = Company::active()->where('user_id', $companyUserId)->first(['id', 'name']);
+        if (!$comp) {
+            return response()->json(["status"=>true,"code"=>100,"msg"=>"Successfully Show","data"=>[]]);
+        }
 
         // Strictly scope upsell/related products ONLY to the company currently in cart
         $relatedpr = Product::whereIn("status", ["Active", "active", "1"])
@@ -176,8 +179,8 @@ class CartController extends Controller
             return response()->json(["status"=>false,"code"=>500,"msg"=>"This product is currently unavailable.","grandtotal"=>0.0,"counter"=>0,"data"=>[]]);
         }
         $company = Company::where("user_id", $prod->user_id)->first();
-        if (!$company) {
-            return response()->json(["status"=>false,"code"=>500,"msg"=>"Seller store details are unavailable for this item.","grandtotal"=>0.0,"counter"=>0,"data"=>[]]);
+        if (!$company || !$company->isActiveStatus()) {
+            return response()->json(["status"=>false,"code"=>500,"msg"=>"This seller company is currently inactive or unavailable.","grandtotal"=>0.0,"counter"=>0,"data"=>[]]);
         }
 
          $existingCart = DB::table("cart")->where("customer_id", $userid)->first(['company_id']);
@@ -545,9 +548,10 @@ class CartController extends Controller
         $boxPackRows = BoxPacking::get(['id', 'name', 'pcs'])->keyBy(static fn ($bp) => (string)$bp->id);
         $shadeMap = ShadeCard::pluck('name', 'id')->toArray();
 
+        $activeUserLookup = array_flip(Company::activeUserIds());
         foreach ($wishlistdetail as $crtdt) {
-            $prod = Product::where("id", $crtdt->productid)->first();
-            if (!$prod) {
+            $prod = Product::where("id", $crtdt->productid)->whereIn("status", Company::activeStatusValues())->first();
+            if (!$prod || !isset($activeUserLookup[(int) $prod->user_id])) {
                 continue;
             }
             $proarrti = ProductAttributes::where("product_id", $prod->id)->orderBy('id', 'asc')->get()->map(function ($attr) use ($boxPackRows, $shadeMap) {
