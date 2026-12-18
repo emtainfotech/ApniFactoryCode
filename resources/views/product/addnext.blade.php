@@ -288,11 +288,21 @@
     </div>
 </div>
 
+@php
+    $allAvailablePacksData = ($allBoxPackings ?? collect())->map(function ($p) {
+        return [
+            'id' => (int) $p->id,
+            'name' => (string) $p->name,
+            'pcs' => (int) ($p->pcs ?? 0),
+            'label' => \App\Helper\Helper::formatBoxPackingWithPcs($p->name, $p->pcs),
+        ];
+    })->values();
+@endphp
 <script>
 // State Management for Shade Groups
 const allShades = @json(array_values($selectedShadeMap));
 const allPacks = @json($selectedPackMap); // { pack_id: "Pack Name (X pcs/ box)" }
-const allAvailablePacks = @json(($allBoxPackings ?? collect())->map(fn($p) => ['id' => (int)$p->id, 'name' => (string)$p->name, 'pcs' => (int)($p->pcs ?? 0), 'label' => \App\Helper\Helper::formatBoxPackingWithPcs($p->name, $p->pcs)])->values());
+const allAvailablePacks = @json($allAvailablePacksData);
 allAvailablePacks.forEach(p => {
     if (!allPacks[String(p.id)]) {
         allPacks[String(p.id)] = p.label || p.name;

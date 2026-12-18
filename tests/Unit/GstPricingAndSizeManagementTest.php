@@ -88,4 +88,19 @@ class GstPricingAndSizeManagementTest extends TestCase
         $this->assertSame('1 Kg x 20 Pc', \App\Helper\Helper::formatBoxPackingWithPcs('1 Kg x 20 Pc', 20));
         $this->assertSame('Custom Pack', \App\Helper\Helper::formatBoxPackingWithPcs('Custom Pack', 0));
     }
+
+    public function test_compiled_product_views_have_valid_php_syntax(): void
+    {
+        $compiler = app('blade.compiler');
+        foreach (['product/add.blade.php', 'product/addnext.blade.php', 'product/edit.blade.php'] as $relPath) {
+            $compiledPhp = $compiler->compileString(file_get_contents(resource_path('views/' . $relPath)));
+            $tmpFile = tempnam(sys_get_temp_dir(), 'blade_lint_');
+            file_put_contents($tmpFile, $compiledPhp);
+            $output = [];
+            $exitCode = 0;
+            exec('php -l ' . escapeshellarg($tmpFile) . ' 2>&1', $output, $exitCode);
+            @unlink($tmpFile);
+            $this->assertSame(0, $exitCode, "Syntax error in compiled {$relPath}: " . implode("\n", $output));
+        }
+    }
 }
