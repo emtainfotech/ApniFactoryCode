@@ -1,5 +1,16 @@
 <x-filament::page>
     <div class="space-y-6">
+        @if(session('success'))
+            <div style="background-color:#dcfce7; border:1px solid #86efac; color:#166534; padding:12px 16px; border-radius:10px; font-size:13px; font-weight:600;">
+                {{ session('success') }}
+            </div>
+        @endif
+        @if(session('error'))
+            <div style="background-color:#fee2e2; border:1px solid #fca5a5; color:#991b1b; padding:12px 16px; border-radius:10px; font-size:13px; font-weight:600;">
+                {{ session('error') }}
+            </div>
+        @endif
+
         <!-- Tab Navigation Bar -->
         <div class="flex items-center gap-3 border-b border-gray-200 dark:border-gray-700 pb-3">
             <button type="button" 
@@ -32,9 +43,29 @@
             <div class="p-4 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-800 rounded-xl flex items-start gap-3">
                 <svg class="w-6 h-6 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
                 <div class="text-sm text-amber-900 dark:text-amber-200">
-                    <strong>GST Display Price Review Bucket:</strong> Only product packings with <em>"GST Included = Yes"</em> requiring admin verification are displayed here. Review factory prices, adjust customer display prices directly below, and approve the product live to the marketplace. Once approved, records move to <strong>Review History</strong>.
+                    <strong>GST Display Price Review Bucket:</strong> Only product packings with <em>"GST Included = Yes"</em> requiring admin verification are displayed here. Select one or multiple products below to bulk approve, adjust prices, or approve individually. Once approved, products are removed from Pending Reviews and moved to <strong>Review History</strong>.
                 </div>
             </div>
+
+            @if(count($products) > 0)
+                <form id="bulkApproveGstForm" method="POST" action="{{ route('admin.catalogue.reviews.bulk-approve') }}" onsubmit="return submitBulkGstApprove(event)" class="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-4 flex flex-wrap items-center justify-between gap-3">
+                    @csrf
+                    <div id="bulkApproveHiddenIds"></div>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <label class="inline-flex items-center gap-2 text-sm font-bold text-gray-800 dark:text-gray-200 cursor-pointer">
+                            <input type="checkbox" id="selectAllPendingGst" onchange="toggleSelectAllPendingGst(this.checked)" class="rounded border-gray-300 text-primary-600 focus:ring-primary-500">
+                            <span>Select All Pending ({{ count($products) }})</span>
+                        </label>
+                        <span id="bulkSelectedGstBadge" style="background-color:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; padding:3px 10px; border-radius:9999px; font-size:12px; font-weight:700;">
+                            Selected: 0
+                        </span>
+                    </div>
+                    <button type="submit" style="background-color:#16a34a; color:#ffffff;" class="px-4 py-2 text-xs font-bold rounded-lg shadow-sm flex items-center gap-1.5 hover:opacity-90 transition-opacity">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                        Approve &amp; Publish Selected
+                    </button>
+                </form>
+            @endif
 
             @forelse($products as $prod)
                 @php
@@ -45,6 +76,7 @@
                     <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-5 space-y-4">
                         <div class="flex flex-wrap justify-between items-center gap-3 pb-3 border-b border-gray-100 dark:border-gray-700">
                             <div class="flex items-center gap-3">
+                                <input type="checkbox" value="{{ $prod->id }}" onchange="updateGstSelectionCounter()" class="gst-pending-checkbox rounded border-gray-300 text-primary-600 focus:ring-primary-500" style="width:18px; height:18px; cursor:pointer;" title="Select {{ $prod->name }} for bulk approval">
                                 <div class="w-14 h-14 rounded-lg bg-gray-100 dark:bg-gray-700 overflow-hidden flex items-center justify-center shrink-0 border border-gray-200">
                                     <img src="{{ Helper::imageUrl($prod->image) }}" class="w-full h-full object-cover" onerror="this.onerror=null;this.src='{{ asset('img/Apni-Factory-3.png') }}';">
                                 </div>
@@ -64,11 +96,11 @@
                                 </div>
                             </div>
                             <div class="flex items-center gap-2">
-                                <form method="POST" action="{{ route('admin.catalogue.reviews.approve', $prod->id) }}" onsubmit="return confirm('Approve this product and move it to history?');">
+                                <form method="POST" action="{{ route('admin.catalogue.reviews.approve', $prod->id) }}" onsubmit="return confirm('Approve this product, remove it from Pending Reviews, and publish live?');">
                                     @csrf
-                                    <button type="submit" class="px-4 py-2 text-xs font-bold rounded-lg bg-green-600 hover:bg-green-500 text-white shadow-sm flex items-center gap-1.5">
+                                    <button type="submit" style="background-color:#16a34a; color:#ffffff;" class="px-4 py-2 text-xs font-bold rounded-lg shadow-sm flex items-center gap-1.5 hover:opacity-90 transition-opacity">
                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-                                        Approve & Publish Live
+                                        Approve &amp; Publish Live
                                     </button>
                                 </form>
                             </div>
@@ -233,10 +265,14 @@
                                 </div>
                             @endif
 
-                            <div class="flex justify-end pt-3">
+                            <div class="flex flex-wrap justify-end gap-2 pt-3">
                                 <button type="submit" class="px-4 py-2 text-xs font-semibold rounded bg-primary-600 hover:bg-primary-500 text-white shadow-sm flex items-center gap-1.5">
                                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"></path></svg>
-                                    Save Price Changes & Log
+                                    Save Price Changes &amp; Log
+                                </button>
+                                <button type="submit" name="approve_after_save" value="1" style="background-color:#16a34a; color:#ffffff;" class="px-4 py-2 text-xs font-bold rounded shadow-sm flex items-center gap-1.5 hover:opacity-90 transition-opacity">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                                    Save Price &amp; Approve Live
                                 </button>
                             </div>
                         </form>
@@ -398,8 +434,49 @@
         </div>
     </div>
 
-    <!-- JavaScript for Tab Switching -->
+    <!-- JavaScript for Tab Switching & Bulk GST Approval -->
     <script>
+        function toggleSelectAllPendingGst(isChecked) {
+            document.querySelectorAll('.gst-pending-checkbox').forEach(function (cb) {
+                cb.checked = !!isChecked;
+            });
+            updateGstSelectionCounter();
+        }
+
+        function updateGstSelectionCounter() {
+            const checkboxes = Array.from(document.querySelectorAll('.gst-pending-checkbox'));
+            const checkedCount = checkboxes.filter(cb => cb.checked).length;
+            const badge = document.getElementById('bulkSelectedGstBadge');
+            if (badge) {
+                badge.textContent = 'Selected: ' + checkedCount;
+            }
+            const selectAll = document.getElementById('selectAllPendingGst');
+            if (selectAll && checkboxes.length > 0) {
+                selectAll.checked = (checkedCount === checkboxes.length);
+            }
+        }
+
+        function submitBulkGstApprove(event) {
+            const checked = Array.from(document.querySelectorAll('.gst-pending-checkbox')).filter(cb => cb.checked);
+            if (checked.length === 0) {
+                alert('Please select at least one pending product to approve.');
+                return false;
+            }
+            if (!confirm('Approve ' + checked.length + ' selected product(s), publish them live, and remove them from Pending Reviews?')) {
+                return false;
+            }
+            const container = document.getElementById('bulkApproveHiddenIds');
+            container.innerHTML = '';
+            checked.forEach(function (cb) {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = 'product_ids[]';
+                input.value = cb.value;
+                container.appendChild(input);
+            });
+            return true;
+        }
+
         function switchReviewTab(tab) {
             const pendingContent = document.getElementById('tab-content-pending');
             const historyContent = document.getElementById('tab-content-history');

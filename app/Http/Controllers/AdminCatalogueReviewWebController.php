@@ -8,6 +8,7 @@ use App\Models\Company;
 use App\Models\Product;
 use App\Services\ProductCatalogueApprovalService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
 
 class AdminCatalogueReviewWebController extends Controller
@@ -98,8 +99,9 @@ class AdminCatalogueReviewWebController extends Controller
 
         try {
             $this->approvalService->approveProduct($product, auth()->user(), $request->input('notes'));
+            Cache::forget('admin_active_products_badge');
 
-            $msg = "Product '{$product->name}' has been approved and moved to Review History.";
+            $msg = "Product '{$product->name}' has been approved and removed from pending reviews.";
             if ($request->headers->has('referer')) {
                 return back()->with('success', $msg);
             }
@@ -110,6 +112,57 @@ class AdminCatalogueReviewWebController extends Controller
         } catch (\Throwable $e) {
             return back()->with('error', \App\Helper\Helper::friendlyError($e, 'Unable to approve product right now. Please try again.'));
         }
+    }
+
+    /**
+     * Admin Action: Approve multiple selected pending products in bulk.
+     */
+    public function bulkApprove(Request $request)
+    {
+        $this->ensureAdmin();
+
+        $productIds = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('product_ids', [])))));
+        if (empty($productIds)) {
+            return back()->with('error', 'Please select at least one product to approve.');
+        }
+
+        $products = Product::whereIn('id', $productIds)->get();
+        if ($products->isEmpty()) {
+            return back()->with('error', 'No matching pending products were found.');
+        }
+
+        $approvedCount = 0;
+        $errors = [];
+
+        foreach ($products as $product) {
+            try {
+                $this->approvalService->approveProduct(
+                    $product,
+                    auth()->user(),
+                    $request->input('notes', 'Bulk approved from GST Review Bucket.')
+                );
+                $approvedCount++;
+            } catch (ValidationException $e) {
+                $reason = collect($e->errors())->flatten()->first() ?: 'Validation failed';
+                $errors[] = "{$product->name}: {$reason}";
+            } catch (\Throwable $e) {
+                $errors[] = "{$product->name}: " . $e->getMessage();
+            }
+        }
+
+        Cache::forget('admin_active_products_badge');
+
+        if ($approvedCount > 0 && empty($errors)) {
+            return back()->with('success', "{$approvedCount} product(s) approved, published live, and moved to Review History.");
+        }
+
+        if ($approvedCount > 0 && !empty($errors)) {
+            return back()
+                ->with('success', "{$approvedCount} product(s) approved and moved to Review History.")
+                ->with('error', 'Some products could not be approved: ' . implode(' | ', $errors));
+        }
+
+        return back()->with('error', 'Unable to approve selected products: ' . implode(' | ', $errors));
     }
 
     /**
@@ -204,6 +257,23 @@ class AdminCatalogueReviewWebController extends Controller
             'notes'           => "Admin updated pricing on {$updatedCount} SKU attribute(s).",
             'metadata'        => $attributesData,
         ]);
+
+        if ($request->boolean('approve_after_save')) {
+            try {
+                $this->approvalService->approveProduct(
+                    $product->fresh(),
+                    auth()->user(),
+                    'Display price verified & product approved from GST Review Bucket.'
+                );
+                Cache::forget('admin_active_products_badge');
+                return back()->with('success', "Pricing saved ({$updatedCount} SKUs) and '{$product->name}' approved live & moved to Review History!");
+            } catch (ValidationException $e) {
+                $msg = collect($e->errors())->flatten()->first() ?: 'Validation failed';
+                return back()->with('error', "Pricing saved, but approval failed: {$msg}");
+            } catch (\Throwable $e) {
+                return back()->with('error', 'Pricing saved, but approval failed: ' . $e->getMessage());
+            }
+        }
 
         return back()->with('success', "Product pricing updated successfully ({$updatedCount} SKUs modified).");
     }
