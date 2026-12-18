@@ -12,7 +12,8 @@ class HomeSubcategoryCollageAndCompaniesTest extends TestCase
 
         $this->assertStringContainsString('function buildCategoryProductImageMap', $source);
         $this->assertStringContainsString('function pickRandomCategoryProductImages', $source);
-        $this->assertGreaterThanOrEqual(4, substr_count($source, "'product_images'"));
+        $this->assertStringContainsString('function attachSidebarProductImages', $source);
+        $this->assertGreaterThanOrEqual(6, substr_count($source, "'product_images'"));
     }
 
     public function test_homescreen_does_not_truncate_companies_list_to_fifteen(): void

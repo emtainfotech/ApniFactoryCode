@@ -964,12 +964,30 @@ class AppController extends Controller
             ->unique()
             ->values()
             ->toArray();
+        $companyCatImgMap = $companyUserId > 0
+            ? $this->buildCategoryProductImageMap([$companyUserId])
+            : ['by_cat' => [], 'by_subcat' => [], 'by_maincat' => []];
+        $globalCatImgMap = $this->buildCategoryProductImageMap(Company::activeUserIds());
         $companyCategories = empty($companyCatIds)
             ? []
             : Category::whereIn('id', $companyCatIds)
                 ->whereIn("status", ["Active", "active", "1"])
                 ->orderBy('name')
                 ->get(['id', 'name', 'image', 'maincategory_id'])
+                ->map(function ($cat) use ($companyCatImgMap, $globalCatImgMap) {
+                    $imgs = $this->pickRandomCategoryProductImages($companyCatImgMap, (int) $cat->id, 0, (int) $cat->maincategory_id);
+                    if (count($imgs) < 2) {
+                        $extra = $this->pickRandomCategoryProductImages($globalCatImgMap, (int) $cat->id, 0, (int) $cat->maincategory_id);
+                        $imgs = array_slice(array_values(array_unique(array_merge($imgs, $extra))), 0, 3);
+                    }
+                    return [
+                        'id'              => $cat->id,
+                        'name'            => $cat->name,
+                        'image'           => $cat->image,
+                        'maincategory_id' => $cat->maincategory_id,
+                        'product_images'  => $imgs,
+                    ];
+                })
                 ->toArray();
 
         $attachCategoryIds = static function ($brandsCollection) use ($allBrandsRaw) {
@@ -1284,7 +1302,7 @@ class AppController extends Controller
                       'cmpid' => $resolvedCmpId,
                   ];
               }
-              return $sbct;
+              return $this->attachSidebarProductImages($sbct, $scopedUid);
           }
 
           // 3. Global fallback (only when NO company/brand scope is active)
@@ -1316,7 +1334,32 @@ class AppController extends Controller
               }
           }
 
-          return $sbct;
+          return $this->attachSidebarProductImages($sbct, $scopedUid);
+     }
+
+     private function attachSidebarProductImages(array $sbct, int $scopedUid): array
+     {
+          if (empty($sbct)) {
+              return $sbct;
+          }
+          $scopedMap = $scopedUid > 0
+              ? $this->buildCategoryProductImageMap([$scopedUid])
+              : ['by_cat' => [], 'by_subcat' => [], 'by_maincat' => []];
+          $globalMap = $this->buildCategoryProductImageMap(Company::activeUserIds());
+
+          return array_map(function ($row) use ($scopedMap, $globalMap, $scopedUid) {
+              $cid = (int) ($row['cid'] ?? 0);
+              $scid = (int) ($row['scid'] ?? 0);
+              $imgs = $scopedUid > 0
+                  ? $this->pickRandomCategoryProductImages($scopedMap, $cid, $scid, 0)
+                  : [];
+              if (count($imgs) < 2) {
+                  $extra = $this->pickRandomCategoryProductImages($globalMap, $cid, $scid, 0);
+                  $imgs = array_slice(array_values(array_unique(array_merge($imgs, $extra))), 0, 3);
+              }
+              $row['product_images'] = $imgs;
+              return $row;
+          }, $sbct);
      }
 
      private function buildProductListResponse(int $bid, int $cid, int $scid, int $cmpid, string $defaultBanner = '')
