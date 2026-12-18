@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use App\Models\SubCatgory;
 use App\Models\Category;
 use App\Models\MainCategory;
@@ -256,6 +257,91 @@ class AppController extends Controller
 
          $mainCatId = (int)$request->get('maincategory_id', 0);
          $catProductImgMap = $this->buildCategoryProductImageMap($activeUserIds);
+         $purchaseMetrics = $this->buildPurchaseOrderScoreMap();
+
+         $scoreCategoryRow = static function (array $item) use ($purchaseMetrics, $catProductImgMap): int {
+             $scid = (int) ($item['scid'] ?? 0);
+             $cid = (int) ($item['id'] ?? 0);
+             if ($scid > 0) {
+                 return (int) ($purchaseMetrics['subcat'][$scid] ?? 0);
+             }
+             return (int) ($purchaseMetrics['cat'][$cid] ?? 0);
+         };
+
+         $countCategoryImages = static function (array $item) use ($catProductImgMap): int {
+             $scid = (int) ($item['scid'] ?? 0);
+             $cid = (int) ($item['id'] ?? 0);
+             if ($scid > 0) {
+                 return count($catProductImgMap['by_subcat'][$scid] ?? []);
+             }
+             return count($catProductImgMap['by_cat'][$cid] ?? []);
+         };
+
+         $sortHomeSliderCategories = static function ($items) use ($scoreCategoryRow, $countCategoryImages) {
+             return collect($items)->sort(function ($a, $b) use ($scoreCategoryRow, $countCategoryImages) {
+                 $tierA = min(3, count($a['product_images'] ?? []));
+                 $tierB = min(3, count($b['product_images'] ?? []));
+                 if ($tierA !== $tierB) {
+                     return $tierB <=> $tierA; // 3 items first, then 2, then 1, then 0 (admin default)
+                 }
+                 $scoreA = $scoreCategoryRow($a);
+                 $scoreB = $scoreCategoryRow($b);
+                 if ($scoreA !== $scoreB) {
+                     return $scoreB <=> $scoreA; // Highest purchases/orders first
+                 }
+                 $prodCountA = $countCategoryImages($a);
+                 $prodCountB = $countCategoryImages($b);
+                 if ($prodCountA !== $prodCountB) {
+                     return $prodCountB <=> $prodCountA;
+                 }
+                 return strcmp(strtolower((string) ($a['name'] ?? '')), strtolower((string) ($b['name'] ?? '')));
+             })->values();
+         };
+
+         $sortBrandsByOrders = static function ($brandsCollection, int $companyUserId = 0) use ($purchaseMetrics) {
+             $isValidBrandImg = static fn ($img): bool => !empty($img)
+                 && !in_array(strtolower(trim((string) $img)), ['default.png', 'brand/default.png', 'default.jpg', 'brand/default.jpg', 'null'], true);
+
+             return collect($brandsCollection)->sort(function ($a, $b) use ($purchaseMetrics, $companyUserId, $isValidBrandImg) {
+                 $idA = (int) ($a->id ?? 0);
+                 $idB = (int) ($b->id ?? 0);
+                 $nameA = strtolower(trim((string) ($a->name ?? '')));
+                 $nameB = strtolower(trim((string) ($b->name ?? '')));
+
+                 $scoreA = $companyUserId > 0
+                     ? (int) ($purchaseMetrics['company_brand_name'][$companyUserId . '|' . $nameA] ?? $purchaseMetrics['company_brand'][$companyUserId . ':' . $idA] ?? 0)
+                     : (int) max($purchaseMetrics['brand_name'][$nameA] ?? 0, $purchaseMetrics['brand'][$idA] ?? 0);
+                 $scoreB = $companyUserId > 0
+                     ? (int) ($purchaseMetrics['company_brand_name'][$companyUserId . '|' . $nameB] ?? $purchaseMetrics['company_brand'][$companyUserId . ':' . $idB] ?? 0)
+                     : (int) max($purchaseMetrics['brand_name'][$nameB] ?? 0, $purchaseMetrics['brand'][$idB] ?? 0);
+
+                 if ($scoreA !== $scoreB) {
+                     return $scoreB <=> $scoreA; // Highest purchases/orders first
+                 }
+
+                 if ($companyUserId === 0) {
+                     $globalA = (int) max($purchaseMetrics['brand_name'][$nameA] ?? 0, $purchaseMetrics['brand'][$idA] ?? 0);
+                     $globalB = (int) max($purchaseMetrics['brand_name'][$nameB] ?? 0, $purchaseMetrics['brand'][$idB] ?? 0);
+                     if ($globalA !== $globalB) {
+                         return $globalB <=> $globalA;
+                     }
+                 } else {
+                     $globalA = (int) ($purchaseMetrics['brand_name'][$nameA] ?? 0);
+                     $globalB = (int) ($purchaseMetrics['brand_name'][$nameB] ?? 0);
+                     if ($globalA !== $globalB) {
+                         return $globalB <=> $globalA;
+                     }
+                 }
+
+                 $imgA = $isValidBrandImg($a->image ?? '') ? 1 : 0;
+                 $imgB = $isValidBrandImg($b->image ?? '') ? 1 : 0;
+                 if ($imgA !== $imgB) {
+                     return $imgB <=> $imgA;
+                 }
+
+                 return strcmp($nameA, $nameB);
+             })->values();
+         };
 
          if ($mainCatId > 0) {
              // Scoped query for selected Main Category (e.g. Home Cleaning, Paint & Distemper)
@@ -300,7 +386,8 @@ class AppController extends Controller
                      ];
                  });
 
-             $mergedCategories = $allCategories->concat($activeSubCats)->values();
+             $mergedCategories = $sortHomeSliderCategories($allCategories->concat($activeSubCats));
+             $allCategories = $sortHomeSliderCategories($allCategories);
              $subcatIds = $activeSubCats->pluck('scid')->toArray();
 
              $prodsQuery = empty($activeUserIds)
@@ -322,7 +409,7 @@ class AppController extends Controller
              $moreProducts = $this->formatProductCollection($moreProductsRaw);
 
              $prodBrandIds = (clone $prodsQuery)->pluck('brand_id')->filter()->unique()->toArray();
-             $brandsRaw = empty($activeCompanyIds)
+             $brandsQuery = empty($activeCompanyIds)
                  ? collect()
                  : Brand::whereIn("status", ["Active", "active", "1"])
                      ->whereIn("company_id", $activeCompanyIds)
@@ -334,10 +421,11 @@ class AppController extends Controller
                              $q->orWhereIn('id', $prodBrandIds);
                          }
                      })
-                     ->get(['id', 'name', 'image', 'company_id', 'category_id'])
-                     ->unique('name')
-                     ->values()
-                     ->take(12);
+                     ->get(['id', 'name', 'image', 'company_id', 'category_id']);
+             $brandsRaw = $sortBrandsByOrders($brandsQuery)
+                 ->unique(fn ($b) => strtolower(trim((string) ($b->name ?? ''))))
+                 ->values()
+                 ->take(12);
 
              $brands = [];
              foreach ($brandsRaw as $b) {
@@ -400,18 +488,18 @@ class AppController extends Controller
              $prodIds = $randomProductsRaw->pluck('id')->toArray();
              $randomProducts = $this->formatProductCollection($randomProductsRaw);
 
-             // 2. Fetch Popular Brands ONLY from active companies
-             $brandsRaw = empty($activeCompanyIds)
+             // 2. Fetch Popular Brands ONLY from active companies, sorted by purchases/orders DESC
+             $brandsQuery = empty($activeCompanyIds)
                  ? collect()
                  : Brand::whereIn("status", ["Active", "active", "1"])
                      ->whereIn("company_id", $activeCompanyIds)
                      ->whereNotNull('name')
                      ->where('name', '!=', '')
-                     ->inRandomOrder()
-                     ->get(['id', 'name', 'image', 'company_id', 'category_id'])
-                     ->unique('name')
-                     ->values()
-                     ->take(12);
+                     ->get(['id', 'name', 'image', 'company_id', 'category_id']);
+             $brandsRaw = $sortBrandsByOrders($brandsQuery)
+                 ->unique(fn ($b) => strtolower(trim((string) ($b->name ?? ''))))
+                 ->values()
+                 ->take(12);
 
              $brands = [];
              foreach ($brandsRaw as $b) {
@@ -541,7 +629,7 @@ class AppController extends Controller
                      ];
                  });
 
-             $mergedCategories = $allCategories->concat($activeSubCats)->values();
+             $mergedCategories = $sortHomeSliderCategories($allCategories->concat($activeSubCats));
          }
 
         $rmn = [
@@ -564,7 +652,7 @@ class AppController extends Controller
 
      private function buildCategoryProductImageMap(array $activeUserIds): array {
         if (empty($activeUserIds)) {
-            return ['by_cat' => [], 'by_subcat' => [], 'by_maincat' => [], 'all' => []];
+            return ['by_cat' => [], 'by_subcat' => [], 'by_maincat' => []];
         }
 
         $isValidImg = static fn ($val): bool => !empty($val)
@@ -580,7 +668,6 @@ class AppController extends Controller
         $byCat = [];
         $bySubcat = [];
         $byMaincat = [];
-        $allImgs = [];
 
         foreach ($rows as $row) {
             $rawImg = $isValidImg($row->home_image) ? $row->home_image : ($isValidImg($row->image) ? $row->image : null);
@@ -588,7 +675,6 @@ class AppController extends Controller
                 continue;
             }
             $imgUrl = Helper::imageUrl($rawImg);
-            $allImgs[] = $imgUrl;
             $cid = (int) ($row->category_id ?? 0);
             $scid = (int) ($row->subcategory_id ?: $row->sid ?: 0);
             $mid = (int) (($cid > 0 && !empty($catToMainMap[$cid])) ? $catToMainMap[$cid] : ($row->maincategory_id ?? 0));
@@ -613,40 +699,170 @@ class AppController extends Controller
         foreach ($byMaincat as $k => $list) {
             $byMaincat[$k] = array_values(array_unique($list));
         }
-        $allImgs = array_values(array_unique($allImgs));
 
         return [
             'by_cat'     => $byCat,
             'by_subcat'  => $bySubcat,
             'by_maincat' => $byMaincat,
-            'all'        => $allImgs,
         ];
      }
 
      private function pickRandomCategoryProductImages(array $map, int $cid, int $scid = 0, int $mid = 0, int $limit = 3): array {
-        $pool = [];
-        if ($scid > 0 && !empty($map['by_subcat'][$scid])) {
-            $subPool = $map['by_subcat'][$scid];
-            shuffle($subPool);
-            $pool = array_merge($pool, $subPool);
+        // Strict category-specific & subcategory-specific selection (never mix products across categories):
+        // 0 products -> [] (frontend shows admin-uploaded default category image)
+        // 1 product  -> 1 image
+        // 2 products -> 2 images
+        // 3+ products -> up to $limit (3) images
+        if ($scid > 0) {
+            $pool = $map['by_subcat'][$scid] ?? [];
+        } elseif ($cid > 0) {
+            $pool = $map['by_cat'][$cid] ?? [];
+        } elseif ($mid > 0) {
+            $pool = $map['by_maincat'][$mid] ?? [];
+        } else {
+            $pool = [];
         }
-        if (count(array_unique($pool)) < $limit && $cid > 0 && !empty($map['by_cat'][$cid])) {
-            $catPool = $map['by_cat'][$cid];
-            shuffle($catPool);
-            $pool = array_merge($pool, $catPool);
+
+        if (empty($pool)) {
+            return [];
         }
-        if (count(array_unique($pool)) < $limit && $mid > 0 && !empty($map['by_maincat'][$mid])) {
-            $mainPool = $map['by_maincat'][$mid];
-            shuffle($mainPool);
-            $pool = array_merge($pool, $mainPool);
+
+        $pool = array_values(array_unique($pool));
+        if (count($pool) > $limit) {
+            shuffle($pool);
+            return array_slice($pool, 0, $limit);
         }
-        if (count(array_unique($pool)) < $limit && !empty($map['all'])) {
-            $allPool = $map['all'];
-            shuffle($allPool);
-            $pool = array_merge($pool, $allPool);
+
+        return $pool;
+     }
+
+     private function buildPurchaseOrderScoreMap(): array {
+        $empty = [
+            'product'            => [],
+            'cat'                => [],
+            'subcat'             => [],
+            'brand'              => [],
+            'brand_name'         => [],
+            'company_cat'        => [],
+            'company_brand'      => [],
+            'company_brand_name' => [],
+        ];
+
+        if (!Schema::hasTable('orderdetail') || !Schema::hasTable('products')) {
+            return $empty;
         }
-        $unique = array_values(array_unique($pool));
-        return array_slice($unique, 0, $limit);
+
+        try {
+            $brandNameMap = Schema::hasTable('brands')
+                ? Brand::pluck('name', 'id')->map(static fn ($n) => strtolower(trim((string) $n)))->toArray()
+                : [];
+
+            $query = DB::table('orderdetail')
+                ->join('products', 'products.id', '=', 'orderdetail.product_id')
+                ->select(
+                    'orderdetail.order_id',
+                    'orderdetail.orderno',
+                    'orderdetail.product_id',
+                    'orderdetail.attribute',
+                    'products.category_id',
+                    'products.subcategory_id',
+                    'products.sid',
+                    'products.brand_id',
+                    'products.user_id'
+                );
+
+            if (Schema::hasTable('orders') && Schema::hasColumn('orders', 'payment_status')) {
+                $query->leftJoin('orders', 'orders.orderno', '=', 'orderdetail.orderno')
+                    ->where(function ($q) {
+                        $q->whereNull('orders.payment_status')
+                          ->orWhereRaw("LOWER(orders.payment_status) NOT IN ('failed', 'cancelled', 'cancel', 'refunded')");
+                    });
+            }
+
+            $rows = $query->get();
+
+            $buckets = [
+                'product'            => [],
+                'cat'                => [],
+                'subcat'             => [],
+                'brand'              => [],
+                'brand_name'         => [],
+                'company_cat'        => [],
+                'company_brand'      => [],
+                'company_brand_name' => [],
+            ];
+
+            $addMetric = static function (string $group, $key, string $orderKey, int $qty) use (&$buckets): void {
+                if ($key === '' || $key === 0 || $key === '0') {
+                    return;
+                }
+                if (!isset($buckets[$group][$key])) {
+                    $buckets[$group][$key] = ['orders' => [], 'qty' => 0];
+                }
+                $buckets[$group][$key]['orders'][$orderKey] = true;
+                $buckets[$group][$key]['qty'] += $qty;
+            };
+
+            foreach ($rows as $row) {
+                $qtySum = 0;
+                if (!empty($row->attribute)) {
+                    $decoded = is_string($row->attribute) ? json_decode($row->attribute, true) : $row->attribute;
+                    if (is_array($decoded)) {
+                        if (isset($decoded['qty']) || isset($decoded['quantity'])) {
+                            $qtySum += max(1, (int) ($decoded['qty'] ?? $decoded['quantity'] ?? 1));
+                        } else {
+                            foreach ($decoded as $attrItem) {
+                                if (is_array($attrItem)) {
+                                    $qtySum += max(1, (int) ($attrItem['qty'] ?? $attrItem['quantity'] ?? 1));
+                                }
+                            }
+                        }
+                    }
+                }
+                $qty = max(1, $qtySum);
+
+                $orderKey = !empty($row->orderno)
+                    ? ('no:' . (string) $row->orderno)
+                    : ('id:' . (int) ($row->order_id ?? 0));
+
+                $pid = (int) ($row->product_id ?? 0);
+                $cid = (int) ($row->category_id ?? 0);
+                $scid = (int) ($row->subcategory_id ?: $row->sid ?: 0);
+                $bid = (int) ($row->brand_id ?? 0);
+                $uid = (int) ($row->user_id ?? 0);
+                $bName = $bid > 0 ? ($brandNameMap[$bid] ?? '') : '';
+
+                $addMetric('product', $pid, $orderKey, $qty);
+                $addMetric('cat', $cid, $orderKey, $qty);
+                if ($scid > 0) {
+                    $addMetric('subcat', $scid, $orderKey, $qty);
+                }
+                $addMetric('brand', $bid, $orderKey, $qty);
+                if ($bName !== '') {
+                    $addMetric('brand_name', $bName, $orderKey, $qty);
+                }
+                if ($uid > 0 && $cid > 0) {
+                    $addMetric('company_cat', $uid . ':' . $cid, $orderKey, $qty);
+                }
+                if ($uid > 0 && $bid > 0) {
+                    $addMetric('company_brand', $uid . ':' . $bid, $orderKey, $qty);
+                }
+                if ($uid > 0 && $bName !== '') {
+                    $addMetric('company_brand_name', $uid . '|' . $bName, $orderKey, $qty);
+                }
+            }
+
+            $out = $empty;
+            foreach ($buckets as $group => $entries) {
+                foreach ($entries as $key => $stat) {
+                    // Prioritize maximum unique orders first, tie-break by total purchased quantity
+                    $out[$group][$key] = (count($stat['orders']) * 1000000) + (int) $stat['qty'];
+                }
+            }
+            return $out;
+        } catch (\Throwable $e) {
+            return $empty;
+        }
      }
 
      private function cleanLocationValue($value): string {
@@ -846,14 +1062,34 @@ class AppController extends Controller
          $rmn['category']=$rmn['company']=$rmn['advertisement']=array();
          $activeUserIds = Company::activeUserIds();
          $catProductImgMap = $this->buildCategoryProductImageMap($activeUserIds);
+         $purchaseMetrics = $this->buildPurchaseOrderScoreMap();
          $category  = Category::whereIn("status", ["Active", "active", "1"])->where("maincategory_id",$request->get('mid'))->orderby("sequence","asc")->get();
           foreach($category as $cat){
               $ct['name']=$cat->name;
               $ct['image']=$cat->image;
               $ct['cid']=$cat->id;
+              $ct['sequence']=(int)($cat->sequence ?? 999999);
               $ct['product_images'] = $this->pickRandomCategoryProductImages($catProductImgMap, (int) $cat->id, 0, (int) $request->get('mid'));
               array_push($rmn['category'],$ct);
           }
+          usort($rmn['category'], static function (array $a, array $b) use ($purchaseMetrics): int {
+              $scoreA = (int) ($purchaseMetrics['cat'][(int) ($a['cid'] ?? 0)] ?? 0);
+              $scoreB = (int) ($purchaseMetrics['cat'][(int) ($b['cid'] ?? 0)] ?? 0);
+              if ($scoreA !== $scoreB) {
+                  return $scoreB <=> $scoreA;
+              }
+              $tierA = min(3, count($a['product_images'] ?? []));
+              $tierB = min(3, count($b['product_images'] ?? []));
+              if ($tierA !== $tierB) {
+                  return $tierB <=> $tierA;
+              }
+              $seqA = (int) ($a['sequence'] ?? 999999);
+              $seqB = (int) ($b['sequence'] ?? 999999);
+              if ($seqA !== $seqB) {
+                  return $seqA <=> $seqB;
+              }
+              return strcmp(strtolower((string) ($a['name'] ?? '')), strtolower((string) ($b['name'] ?? '')));
+          });
           $catIds = $category->pluck('id')->toArray();
           $subcategories = SubCatgory::whereIn("status", ["Active", "active", "1"])
               ->where(function($q) use ($catIds, $request) {
@@ -877,6 +1113,19 @@ class AppController extends Controller
                   'product_images' => $this->pickRandomCategoryProductImages($catProductImgMap, $parentCid, (int) $sc->id, $mainId),
               ];
           }
+          usort($rmn['subcategory'], static function (array $a, array $b) use ($purchaseMetrics): int {
+              $scoreA = (int) ($purchaseMetrics['subcat'][(int) ($a['scid'] ?? 0)] ?? 0);
+              $scoreB = (int) ($purchaseMetrics['subcat'][(int) ($b['scid'] ?? 0)] ?? 0);
+              if ($scoreA !== $scoreB) {
+                  return $scoreB <=> $scoreA;
+              }
+              $tierA = min(3, count($a['product_images'] ?? []));
+              $tierB = min(3, count($b['product_images'] ?? []));
+              if ($tierA !== $tierB) {
+                  return $tierB <=> $tierA;
+              }
+              return strcmp(strtolower((string) ($a['name'] ?? '')), strtolower((string) ($b['name'] ?? '')));
+          });
           $company = Company::whereIn("status", ["Active", "active", "1"])->where("maincategory_id",$request->get('mid'))->orderby("id","desc")->get();
           foreach($company as $cmp){
               $cm['name']=$cmp->name;
@@ -973,22 +1222,19 @@ class AppController extends Controller
             ->unique()
             ->values()
             ->toArray();
+        $purchaseMetrics = $this->buildPurchaseOrderScoreMap();
         $companyCatImgMap = $companyUserId > 0
             ? $this->buildCategoryProductImageMap([$companyUserId])
             : ['by_cat' => [], 'by_subcat' => [], 'by_maincat' => []];
-        $globalCatImgMap = $this->buildCategoryProductImageMap(Company::activeUserIds());
         $companyCategories = empty($companyCatIds)
             ? []
             : Category::whereIn('id', $companyCatIds)
                 ->whereIn("status", ["Active", "active", "1"])
                 ->orderBy('name')
                 ->get(['id', 'name', 'image', 'maincategory_id'])
-                ->map(function ($cat) use ($companyCatImgMap, $globalCatImgMap) {
-                    $imgs = $this->pickRandomCategoryProductImages($companyCatImgMap, (int) $cat->id, 0, (int) $cat->maincategory_id);
-                    if (count($imgs) < 3) {
-                        $extra = $this->pickRandomCategoryProductImages($globalCatImgMap, (int) $cat->id, 0, (int) $cat->maincategory_id);
-                        $imgs = array_slice(array_values(array_unique(array_merge($imgs, $extra))), 0, 3);
-                    }
+                ->map(function ($cat) use ($companyCatImgMap) {
+                    // Strict company + category isolation: only products belonging to this company AND this category
+                    $imgs = $this->pickRandomCategoryProductImages($companyCatImgMap, (int) $cat->id, 0, 0);
                     return [
                         'id'              => $cat->id,
                         'name'            => $cat->name,
@@ -997,9 +1243,30 @@ class AppController extends Controller
                         'product_images'  => $imgs,
                     ];
                 })
+                ->sort(static function (array $a, array $b) use ($purchaseMetrics, $companyUserId): int {
+                    $cidA = (int) ($a['id'] ?? 0);
+                    $cidB = (int) ($b['id'] ?? 0);
+                    $compScoreA = $companyUserId > 0 ? (int) ($purchaseMetrics['company_cat'][$companyUserId . ':' . $cidA] ?? 0) : 0;
+                    $compScoreB = $companyUserId > 0 ? (int) ($purchaseMetrics['company_cat'][$companyUserId . ':' . $cidB] ?? 0) : 0;
+                    if ($compScoreA !== $compScoreB) {
+                        return $compScoreB <=> $compScoreA;
+                    }
+                    $catScoreA = (int) ($purchaseMetrics['cat'][$cidA] ?? 0);
+                    $catScoreB = (int) ($purchaseMetrics['cat'][$cidB] ?? 0);
+                    if ($catScoreA !== $catScoreB) {
+                        return $catScoreB <=> $catScoreA;
+                    }
+                    $tierA = min(3, count($a['product_images'] ?? []));
+                    $tierB = min(3, count($b['product_images'] ?? []));
+                    if ($tierA !== $tierB) {
+                        return $tierB <=> $tierA;
+                    }
+                    return strcmp(strtolower((string) ($a['name'] ?? '')), strtolower((string) ($b['name'] ?? '')));
+                })
+                ->values()
                 ->toArray();
 
-        $attachCategoryIds = static function ($brandsCollection) use ($allBrandsRaw) {
+        $attachCategoryIds = static function ($brandsCollection) use ($allBrandsRaw, $purchaseMetrics, $companyUserId) {
             $catsByName = [];
             foreach ($allBrandsRaw as $rb) {
                 $key = strtolower(trim((string) ($rb->name ?? '')));
@@ -1014,7 +1281,22 @@ class AppController extends Controller
                 }
             }
             return collect($brandsCollection)
-                ->unique('name')
+                ->unique(fn ($b) => strtolower(trim((string) ($b->name ?? ''))))
+                ->sort(static function ($a, $b) use ($purchaseMetrics, $companyUserId): int {
+                    $keyA = strtolower(trim((string) ($a->name ?? '')));
+                    $keyB = strtolower(trim((string) ($b->name ?? '')));
+                    $compScoreA = $companyUserId > 0 ? (int) ($purchaseMetrics['company_brand_name'][$companyUserId . '|' . $keyA] ?? 0) : 0;
+                    $compScoreB = $companyUserId > 0 ? (int) ($purchaseMetrics['company_brand_name'][$companyUserId . '|' . $keyB] ?? 0) : 0;
+                    if ($compScoreA !== $compScoreB) {
+                        return $compScoreB <=> $compScoreA;
+                    }
+                    $globalA = (int) ($purchaseMetrics['brand_name'][$keyA] ?? 0);
+                    $globalB = (int) ($purchaseMetrics['brand_name'][$keyB] ?? 0);
+                    if ($globalA !== $globalB) {
+                        return $globalB <=> $globalA;
+                    }
+                    return strcmp($keyA, $keyB);
+                })
                 ->values()
                 ->map(function ($b) use ($catsByName) {
                     $arr = is_array($b) ? $b : $b->toArray();
@@ -1351,22 +1633,14 @@ class AppController extends Controller
           if (empty($sbct)) {
               return $sbct;
           }
-          $scopedMap = $scopedUid > 0
+          $targetMap = $scopedUid > 0
               ? $this->buildCategoryProductImageMap([$scopedUid])
-              : ['by_cat' => [], 'by_subcat' => [], 'by_maincat' => []];
-          $globalMap = $this->buildCategoryProductImageMap(Company::activeUserIds());
+              : $this->buildCategoryProductImageMap(Company::activeUserIds());
 
-          return array_map(function ($row) use ($scopedMap, $globalMap, $scopedUid) {
+          return array_map(function ($row) use ($targetMap) {
               $cid = (int) ($row['cid'] ?? 0);
               $scid = (int) ($row['scid'] ?? 0);
-              $imgs = $scopedUid > 0
-                  ? $this->pickRandomCategoryProductImages($scopedMap, $cid, $scid, 0)
-                  : [];
-              if (count($imgs) < 3) {
-                  $extra = $this->pickRandomCategoryProductImages($globalMap, $cid, $scid, 0);
-                  $imgs = array_slice(array_values(array_unique(array_merge($imgs, $extra))), 0, 3);
-              }
-              $row['product_images'] = $imgs;
+              $row['product_images'] = $this->pickRandomCategoryProductImages($targetMap, $cid, $scid, 0);
               return $row;
           }, $sbct);
      }
