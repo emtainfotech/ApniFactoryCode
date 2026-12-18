@@ -59,15 +59,17 @@ class BoxPackingController extends Controller
                 $existing->update(['status' => '1']);
             }
             \Illuminate\Support\Facades\Cache::forget('filament_boxpackings_pluck');
+            \Illuminate\Support\Facades\Cache::forget('filament_boxpackings_label_pluck');
 
             return response()->json([
                 'status'  => true,
                 'created' => false,
                 'message' => 'Size already exists and is now selected.',
                 'packing' => [
-                    'id'   => (int) $existing->id,
-                    'name' => (string) $existing->name,
-                    'pcs'  => (int) ($existing->pcs ?: 1),
+                    'id'    => (int) $existing->id,
+                    'name'  => (string) $existing->name,
+                    'pcs'   => (int) ($existing->pcs ?: 1),
+                    'label' => \App\Helper\Helper::formatBoxPackingWithPcs($existing->name, $existing->pcs),
                 ],
             ]);
         }
@@ -80,15 +82,17 @@ class BoxPackingController extends Controller
         ]);
 
         \Illuminate\Support\Facades\Cache::forget('filament_boxpackings_pluck');
+        \Illuminate\Support\Facades\Cache::forget('filament_boxpackings_label_pluck');
 
         return response()->json([
             'status'  => true,
             'created' => true,
             'message' => "Size '{$packing->name}' created successfully.",
             'packing' => [
-                'id'   => (int) $packing->id,
-                'name' => (string) $packing->name,
-                'pcs'  => (int) ($packing->pcs ?: 1),
+                'id'    => (int) $packing->id,
+                'name'  => (string) $packing->name,
+                'pcs'   => (int) ($packing->pcs ?: 1),
+                'label' => \App\Helper\Helper::formatBoxPackingWithPcs($packing->name, $packing->pcs),
             ],
         ]);
     }

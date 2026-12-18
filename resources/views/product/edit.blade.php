@@ -295,7 +295,7 @@
                                             @php $isInitChecked = in_array((int)$bp->id, array_map('intval', $distinctPackIds), true); @endphp
                                             <div class="form-check form-check-inline mb-0">
                                                 <input class="form-check-input new-grp-pack-toggle" type="checkbox" value="{{ $bp->id }}" id="new_grp_pack_chk_{{ $bp->id }}" {{ $isInitChecked ? 'checked' : '' }} onchange="toggleNewGroupPackCol('{{ $bp->id }}', this.checked)">
-                                                <label class="form-check-label small" for="new_grp_pack_chk_{{ $bp->id }}">{{ $bp->name }}</label>
+                                                <label class="form-check-label small" for="new_grp_pack_chk_{{ $bp->id }}">{{ Helper::formatBoxPackingWithPcs($bp->name, $bp->pcs) }}</label>
                                             </div>
                                         @endforeach
                                     </div>
@@ -327,7 +327,12 @@
                                                     <th>Tier</th>
                                                     @foreach($boxPackings as $bp)
                                                         @php $isInitCol = in_array((int)$bp->id, array_map('intval', $distinctPackIds), true); @endphp
-                                                        <th class="new-grp-col-{{ $bp->id }}" style="{{ $isInitCol ? '' : 'display:none;' }}">{{ $bp->name }}</th>
+                                                        <th class="new-grp-col-{{ $bp->id }}" style="{{ $isInitCol ? '' : 'display:none;' }}">
+                                                            <div>{{ $bp->name }}</div>
+                                                            @if(!empty($bp->pcs) && (int)$bp->pcs > 0)
+                                                                <div class="small text-muted fw-normal" style="font-size: 10px;">({{ (int)$bp->pcs }} {{ (int)$bp->pcs === 1 ? 'pc' : 'pcs' }}/ box)</div>
+                                                            @endif
+                                                        </th>
                                                     @endforeach
                                                 </tr>
                                             </thead>
@@ -493,14 +498,22 @@
                                             <tr>
                                                 <th style="width: 200px; text-align: left;" class="ps-3">Pricing Tier</th>
                                                 @foreach($groupPackIds as $pid)
+                                                    @php
+                                                        $packName = Helper::getboxpackingnamebyid($pid);
+                                                        $packPcs = Helper::getboxpackingpcsbyid($pid);
+                                                        $packFullLabel = Helper::getboxpackinglabelbyid($pid);
+                                                    @endphp
                                                     <th style="min-width: 145px;">
-                                                        <div class="fw-bold mb-1">{{ Helper::getboxpackingnamebyid($pid) }}</div>
-                                                        <div class="d-flex justify-content-center gap-1">
-                                                            <button type="button" class="btn btn-xs btn-outline-light py-0 px-1" style="font-size: 11px;" onclick="openEditGroupSizeModal('{{ $groupId }}', '{{ addslashes($groupName) }}', '{{ $pid }}', '{{ addslashes(Helper::getboxpackingnamebyid($pid)) }}', @json(array_map('intval', $groupPackIds)))" title="Edit / change pack size">
-                                                                <i class="fa-solid fa-pen"></i> Edit Size
+                                                        <div class="fw-bold">{{ $packName }}</div>
+                                                        @if($packPcs)
+                                                            <div class="text-white-50 fw-normal mb-1" style="font-size: 11px;">({{ $packPcs }} {{ $packPcs === 1 ? 'pc' : 'pcs' }}/ box)</div>
+                                                        @endif
+                                                        <div class="d-flex justify-content-center align-items-center gap-1 mt-1">
+                                                            <button type="button" class="btn btn-sm btn-outline-light py-0 px-2" style="font-size: 11px; line-height: 1.5;" onclick="openEditGroupSizeModal('{{ $groupId }}', '{{ addslashes($groupName) }}', '{{ $pid }}', '{{ addslashes($packFullLabel ?: $packName) }}', @json(array_map('intval', $groupPackIds)))" title="Edit / change pack size">
+                                                                <i class="fa-solid fa-pen me-1" style="font-size: 10px;"></i>Edit Size
                                                             </button>
                                                             @if(count($groupPackIds) > 1)
-                                                                <button type="button" class="btn btn-xs btn-outline-danger py-0 px-1" style="font-size: 11px;" onclick="submitRemoveGroupSize('{{ $groupId }}', '{{ addslashes($groupName) }}', '{{ $pid }}', '{{ addslashes(Helper::getboxpackingnamebyid($pid)) }}')" title="Remove size from group">&times;</button>
+                                                                <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" style="font-size: 11px; line-height: 1.5;" onclick="submitRemoveGroupSize('{{ $groupId }}', '{{ addslashes($groupName) }}', '{{ $pid }}', '{{ addslashes($packFullLabel ?: $packName) }}')" title="Remove size from group">&times;</button>
                                                             @endif
                                                         </div>
                                                     </th>
@@ -728,7 +741,7 @@
                                     <select class="form-select form-select-sm pack-size-select" name="packingid" id="new_packingid" required>
                                         <option value="">Choose Packing</option>
                                         @foreach($boxPackings as $boxpck)
-                                            <option value="{{$boxpck->id}}">{{$boxpck->name}}</option>
+                                            <option value="{{$boxpck->id}}">{{ Helper::formatBoxPackingWithPcs($boxpck->name, $boxpck->pcs) }}</option>
                                         @endforeach
                                     </select>
                                 </div>
@@ -870,9 +883,9 @@
                                 @endphp
                                 <tr data-row-id="{{ $bxp->id }}" data-pack-id="{{ $bxp->quantity }}" data-pack-name="{{ $packName }}">
                                     <td>
-                                        <select class="form-select form-select-sm pack-size-select fw-semibold" id="packing_id{{$bxp->id}}" style="min-width: 135px;">
+                                        <select class="form-select form-select-sm pack-size-select fw-semibold" id="packing_id{{$bxp->id}}" style="min-width: 155px;">
                                             @foreach($boxPackings as $bpOpt)
-                                                <option value="{{ $bpOpt->id }}" {{ (int)$bxp->quantity === (int)$bpOpt->id ? 'selected' : '' }}>{{ $bpOpt->name }}</option>
+                                                <option value="{{ $bpOpt->id }}" {{ (int)$bxp->quantity === (int)$bpOpt->id ? 'selected' : '' }}>{{ Helper::formatBoxPackingWithPcs($bpOpt->name, $bpOpt->pcs) }}</option>
                                             @endforeach
                                         </select>
                                     </td>
@@ -1025,7 +1038,7 @@
                         <select class="form-select form-select-sm pack-size-select" name="new_pack_id" id="addGroupNewPackId" required>
                             <option value="">Choose Size</option>
                             @foreach($boxPackings as $bpOpt)
-                                <option value="{{ $bpOpt->id }}">{{ $bpOpt->name }}</option>
+                                <option value="{{ $bpOpt->id }}">{{ Helper::formatBoxPackingWithPcs($bpOpt->name, $bpOpt->pcs) }}</option>
                             @endforeach
                         </select>
                     </div>
@@ -1072,7 +1085,7 @@
                         </div>
                         <select class="form-select form-select-sm pack-size-select" name="new_pack_id" id="editGroupNewPackId" required>
                             @foreach($boxPackings as $bpOpt)
-                                <option value="{{ $bpOpt->id }}">{{ $bpOpt->name }}</option>
+                                <option value="{{ $bpOpt->id }}">{{ Helper::formatBoxPackingWithPcs($bpOpt->name, $bpOpt->pcs) }}</option>
                             @endforeach
                         </select>
                         <small class="text-muted">Applies to all shades in <strong id="editSizeGroupLabel">Group</strong> while preserving their existing pricing.</small>
@@ -1408,7 +1421,7 @@
             btn.textContent = origText;
             if (res && res.status && res.packing) {
                 const pId = String(res.packing.id);
-                const pName = res.packing.name;
+                const pName = res.packing.label || res.packing.name;
                 document.querySelectorAll('select.pack-size-select').forEach(sel => {
                     if (!Array.from(sel.options).some(o => o.value === pId)) {
                         const opt = new Option(pName, pId);

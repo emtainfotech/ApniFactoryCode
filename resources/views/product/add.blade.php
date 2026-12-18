@@ -437,7 +437,7 @@ function saveQuickSizeStep1() {
         if (res && res.status && res.packing) {
             const exists = categoryPackings.some(p => parseInt(p.id, 10) === parseInt(res.packing.id, 10));
             if (!exists) {
-                categoryPackings.push({ id: parseInt(res.packing.id, 10), name: res.packing.name });
+                categoryPackings.push({ id: parseInt(res.packing.id, 10), name: res.packing.name, pcs: res.packing.pcs, label: res.packing.label || res.packing.name });
             }
             const grp = step1Groups.find(g => g.id === targetGroupId);
             if (grp && !grp.pack_ids.includes(parseInt(res.packing.id, 10))) {
@@ -596,7 +596,7 @@ function renderStep1Groups() {
                                     value="${p.id}" ${group.pack_ids.includes(p.id) ? 'checked' : ''} 
                                     onchange="toggleStep1Pack('${group.id}', ${p.id}, this.checked)">
                                 <label class="form-check-label small fw-semibold" for="pack_${group.id}_${p.id}">
-                                    ${escapeHtml(p.name)}
+                                    ${escapeHtml(p.label || p.name)}
                                 </label>
                             </div>
                         `).join('')}

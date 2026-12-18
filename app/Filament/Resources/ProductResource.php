@@ -145,11 +145,11 @@ class ProductResource extends Resource
                                         ->schema([
                                                Select::make('quantity')
                                                 ->placeholder('Select a BoxPacking')
-                                                ->options(fn () => \Illuminate\Support\Facades\Cache::remember('filament_boxpackings_pluck', 300, fn() => BoxPacking::pluck('name', 'id')))
+                                                ->options(fn () => \Illuminate\Support\Facades\Cache::remember('filament_boxpackings_label_pluck', 300, fn() => BoxPacking::orderBy('name')->get()->mapWithKeys(fn ($bp) => [$bp->id => \App\Helper\Helper::formatBoxPackingWithPcs($bp->name, $bp->pcs)])))
                                                 ->searchable()
                                                 ->label('BoxPacking / Size')
                                                 ->createOptionForm([
-                                                    TextInput::make('name')->label('Size Name')->placeholder('e.g. 4 Ltr (4 pcs)')->required(),
+                                                    TextInput::make('name')->label('Size Name')->placeholder('e.g. 4 Ltr')->required(),
                                                     TextInput::make('pcs')->label('Pcs / Box')->numeric()->default(1)->required(),
                                                 ])
                                                 ->createOptionUsing(function (array $data) {
@@ -160,6 +160,7 @@ class ProductResource extends Resource
                                                         'status' => '1',
                                                     ]);
                                                     \Illuminate\Support\Facades\Cache::forget('filament_boxpackings_pluck');
+                                                    \Illuminate\Support\Facades\Cache::forget('filament_boxpackings_label_pluck');
                                                     return $packing->id;
                                                 })
                                                 ->reactive(),

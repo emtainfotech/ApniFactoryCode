@@ -17,7 +17,7 @@
             $pId = (int)($parts[0] ?? 0);
             $cId = (int)($parts[1] ?? 0);
             if ($pId && !isset($selectedPackMap[$pId])) {
-                $selectedPackMap[$pId] = Helper::getboxpackingnamebyid($pId);
+                $selectedPackMap[$pId] = Helper::getboxpackinglabelbyid($pId);
             }
             if ($cId && !isset($selectedShadeMap[$cId])) {
                 $cName = Helper::getcolorsnamebyid($cId);
@@ -291,11 +291,11 @@
 <script>
 // State Management for Shade Groups
 const allShades = @json(array_values($selectedShadeMap));
-const allPacks = @json($selectedPackMap); // { pack_id: "Pack Name" }
-const allAvailablePacks = @json(($allBoxPackings ?? collect())->map(fn($p) => ['id' => (int)$p->id, 'name' => (string)$p->name])->values());
+const allPacks = @json($selectedPackMap); // { pack_id: "Pack Name (X pcs/ box)" }
+const allAvailablePacks = @json(($allBoxPackings ?? collect())->map(fn($p) => ['id' => (int)$p->id, 'name' => (string)$p->name, 'pcs' => (int)($p->pcs ?? 0), 'label' => \App\Helper\Helper::formatBoxPackingWithPcs($p->name, $p->pcs)])->values());
 allAvailablePacks.forEach(p => {
     if (!allPacks[String(p.id)]) {
-        allPacks[String(p.id)] = p.name;
+        allPacks[String(p.id)] = p.label || p.name;
     }
 });
 const packIds = Object.keys(allPacks);
@@ -442,7 +442,7 @@ function renderGroups() {
                                 <li><a class="dropdown-item small fw-bold text-primary" href="javascript:;" onclick="openStep2CreateSizeModal('${group.id}')"><i class="fa-solid fa-plus me-1"></i> Create New Size...</a></li>
                                 ${availablePacksToAdd.length > 0 ? '<li><hr class="dropdown-divider"></li>' : ''}
                                 ${availablePacksToAdd.map(p => `
-                                    <li><a class="dropdown-item small py-1" href="javascript:;" onclick="addPackSizeToGroupStep2('${group.id}', ${p.id})">${escapeHtml(p.name)}</a></li>
+                                    <li><a class="dropdown-item small py-1" href="javascript:;" onclick="addPackSizeToGroupStep2('${group.id}', ${p.id})">${escapeHtml(p.label || p.name)}</a></li>
                                 `).join('')}
                             </ul>
                         </div>
@@ -542,7 +542,7 @@ function renderGroups() {
                                                     title="Edit / change pack size"
                                                     onchange="editPackSizeInGroupStep2('${group.id}', '${pid}', this.value)">
                                                 ${allAvailablePacks.map(ap => `
-                                                    <option value="${ap.id}" ${String(ap.id) === String(pid) ? 'selected' : ''}>${escapeHtml(ap.name)}</option>
+                                                    <option value="${ap.id}" ${String(ap.id) === String(pid) ? 'selected' : ''}>${escapeHtml(ap.label || ap.name)}</option>
                                                 `).join('')}
                                             </select>
                                             ${groupPackIds.length > 1 ? `
@@ -827,9 +827,10 @@ function saveNewSizeStep2() {
         btn.textContent = origText;
         if (res && res.status && res.packing) {
             const pId = parseInt(res.packing.id, 10);
-            allPacks[String(pId)] = res.packing.name;
+            const pLabel = res.packing.label || res.packing.name;
+            allPacks[String(pId)] = pLabel;
             if (!allAvailablePacks.some(p => p.id === pId)) {
-                allAvailablePacks.push({ id: pId, name: res.packing.name });
+                allAvailablePacks.push({ id: pId, name: res.packing.name, pcs: res.packing.pcs, label: pLabel });
             }
             if (!packIds.includes(String(pId))) {
                 packIds.push(String(pId));

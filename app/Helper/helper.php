@@ -37,7 +37,18 @@ class Helper {
           $data["listdata"] = Helper::getshadecardlistbycatforajax($list->category_id);
           $ids = [$list->mid, 0];
           $data["shades"] = ShadeCard::whereIn("status",["1", "Active", 1])->where("category_id",$list->category_id)->get(['id', 'name', 'hexcode']);
-          $data["packings"] = BoxPacking::whereIn("status",["1", "Active", 1])->whereIN("maincategory_id",$ids)->orderby("maincategory_id", "desc")->get(['id', 'name']);
+          $data["packings"] = BoxPacking::whereIn("status",["1", "Active", 1])
+              ->whereIN("maincategory_id",$ids)
+              ->orderby("maincategory_id", "desc")
+              ->get(['id', 'name', 'pcs'])
+              ->map(function ($p) {
+                  return [
+                      'id'    => $p->id,
+                      'name'  => $p->name,
+                      'pcs'   => (int) ($p->pcs ?? 0),
+                      'label' => self::formatBoxPackingWithPcs($p->name, $p->pcs),
+                  ];
+              });
           return $data;
      }
  public static function getmaincat(){
@@ -87,7 +98,7 @@ class Helper {
                                         <tr  class="table-sticky">
                                             <th></th>';
                                             foreach(BoxPacking::whereIn("status",["1", "Active", 1])->whereIN("maincategory_id",$ids)->orderby("maincategory_id", "desc")->get() as $bxp){
-                                            $listop .= '<th> <input class="form-check-input checkAll'.$bxp->id.'" onClick="checkallitsrow('.$bxp->id.')" type="checkbox" id="checkAll" name="attribu">  '.$bxp->name.' </th>';
+                                            $listop .= '<th> <input class="form-check-input checkAll'.$bxp->id.'" onClick="checkallitsrow('.$bxp->id.')" type="checkbox" id="checkAll" name="attribu">  '.self::formatBoxPackingWithPcs($bxp->name, $bxp->pcs).' </th>';
                                             }
                                 $listop .= '</tr>';
       foreach($list as $gcr){
@@ -130,13 +141,46 @@ class Helper {
      }
      return self::$shadeCardCache[$id] ? self::$shadeCardCache[$id]->hexcode : '';
  }
+ public static function formatBoxPackingWithPcs(?string $name, $pcs = null): string
+ {
+     $cleanName = trim((string) $name);
+     $pcsInt = is_numeric($pcs) ? (int) $pcs : 0;
+     if ($cleanName === '') {
+         return $pcsInt > 0 ? ($pcsInt . ' ' . ($pcsInt === 1 ? 'pc' : 'pcs') . '/ box') : '';
+     }
+     if ($pcsInt <= 0) {
+         return $cleanName;
+     }
+     if (preg_match('/\b' . $pcsInt . '\s*(?:pc|pcs)\b/i', $cleanName)) {
+         return $cleanName;
+     }
+     $unit = $pcsInt === 1 ? 'pc' : 'pcs';
+     return "{$cleanName} ({$pcsInt} {$unit}/ box)";
+ }
  public static function getboxpackingnamebyid($id){
      if(empty($id)) return '';
      if (!array_key_exists($id, self::$boxPackingCache)) {
-         $list = BoxPacking::where("id", $id)->first();
-         self::$boxPackingCache[$id] = $list ? $list->name : '';
+         self::$boxPackingCache[$id] = BoxPacking::where("id", $id)->first();
      }
-     return self::$boxPackingCache[$id];
+     return self::$boxPackingCache[$id] ? self::$boxPackingCache[$id]->name : '';
+ }
+ public static function getboxpackingpcsbyid($id): ?int
+ {
+     if (empty($id)) return null;
+     if (!array_key_exists($id, self::$boxPackingCache)) {
+         self::$boxPackingCache[$id] = BoxPacking::where("id", $id)->first();
+     }
+     $pcs = self::$boxPackingCache[$id] ? self::$boxPackingCache[$id]->pcs : null;
+     return is_numeric($pcs) && (int) $pcs > 0 ? (int) $pcs : null;
+ }
+ public static function getboxpackinglabelbyid($id): string
+ {
+     if (empty($id)) return '';
+     if (!array_key_exists($id, self::$boxPackingCache)) {
+         self::$boxPackingCache[$id] = BoxPacking::where("id", $id)->first();
+     }
+     $bp = self::$boxPackingCache[$id];
+     return $bp ? self::formatBoxPackingWithPcs($bp->name, $bp->pcs) : '';
  }
  public static function getbrandname($bid){
      if(empty($bid)) return '';

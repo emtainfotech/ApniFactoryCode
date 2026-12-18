@@ -80,4 +80,12 @@ class GstPricingAndSizeManagementTest extends TestCase
         $this->assertStringContainsString('uploadProgressEta', $addNextView);
         $this->assertStringContainsString('skuEstimateSummaryPill', $addNextView);
     }
+
+    public function test_box_packing_pcs_label_formatting(): void
+    {
+        $this->assertSame('1 Ltr (6 pcs/ box)', \App\Helper\Helper::formatBoxPackingWithPcs('1 Ltr', 6));
+        $this->assertSame('20 Ltr (1 pc/ box)', \App\Helper\Helper::formatBoxPackingWithPcs('20 Ltr', 1));
+        $this->assertSame('1 Kg x 20 Pc', \App\Helper\Helper::formatBoxPackingWithPcs('1 Kg x 20 Pc', 20));
+        $this->assertSame('Custom Pack', \App\Helper\Helper::formatBoxPackingWithPcs('Custom Pack', 0));
+    }
 }
