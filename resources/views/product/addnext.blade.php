@@ -188,16 +188,19 @@
                     <div class="card border mt-4">
                         <div class="card-footer bg-white p-3">
                             <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-                                <div>
+                                <div class="d-flex flex-wrap align-items-center gap-2">
                                     <span id="gstGlobalNoticePill" class="badge bg-light-secondary text-secondary px-3 py-2 border">
                                         <i class="fa-solid fa-shield-halved me-1"></i> No GST-inclusive groups selected. Direct publishing enabled.
+                                    </span>
+                                    <span id="skuEstimateSummaryPill" class="badge bg-light-primary text-primary px-3 py-2 border border-primary">
+                                        <i class="fa-solid fa-clock me-1"></i> Calculating SKUs &amp; upload estimate...
                                     </span>
                                 </div>
                                 <div class="d-flex gap-2">
                                     <a href="{{ url('seller/product/add') }}" class="btn btn-outline-secondary">
                                         <i class="fa-solid fa-arrow-left me-1"></i> Back
                                     </a>
-                                    <button type="submit" class="btn btn-primary px-4 fw-bold shadow-sm">
+                                    <button type="submit" id="saveProductSubmitBtn" class="btn btn-primary px-4 fw-bold shadow-sm">
                                         <i class="fa-solid fa-floppy-disk me-1"></i> Save Product & Pricing
                                     </button>
                                 </div>
@@ -211,6 +214,51 @@
     </div>
 </div>
 <!--end page wrapper -->
+
+<!-- Upload & Multi-Shade SKU Save Progress Modal -->
+<div class="modal fade" id="uploadProgressModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-primary text-white py-3">
+                <h6 class="modal-title fw-bold mb-0">
+                    <i class="fa-solid fa-cloud-arrow-up me-2"></i> Saving Product &amp; Multi-Shade Pricing
+                </h6>
+            </div>
+            <div class="modal-body p-4">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span id="uploadProgressStage" class="fw-semibold text-dark small">Preparing upload...</span>
+                    <span id="uploadProgressPercent" class="badge bg-primary fs-6">0%</span>
+                </div>
+
+                <div class="progress mb-3" style="height: 16px; border-radius: 10px;">
+                    <div id="uploadProgressBar"
+                         class="progress-bar progress-bar-striped progress-bar-animated bg-success"
+                         role="progressbar"
+                         style="width: 0%;"
+                         aria-valuenow="0"
+                         aria-valuemin="0"
+                         aria-valuemax="100"></div>
+                </div>
+
+                <div class="row g-2 text-center bg-light rounded p-2 border small">
+                    <div class="col-6 border-end">
+                        <div class="text-muted">Shades &amp; Pack SKUs</div>
+                        <div id="uploadProgressSkus" class="fw-bold text-dark">0 / 0 saved</div>
+                    </div>
+                    <div class="col-6">
+                        <div class="text-muted">Expected Time Left</div>
+                        <div id="uploadProgressEta" class="fw-bold text-primary">Estimating...</div>
+                    </div>
+                </div>
+
+                <div id="uploadProgressError" class="alert alert-danger mt-3 mb-0 small d-none"></div>
+            </div>
+            <div class="modal-footer bg-light py-2 d-none" id="uploadProgressErrorFooter">
+                <button type="button" class="btn btn-secondary btn-sm" onclick="closeUploadProgressModal()">Close &amp; Retry</button>
+            </div>
+        </div>
+    </div>
+</div>
 
 <!-- Quick Create Size Modal (Step 2) -->
 <div class="modal fade" id="step2CreateSizeModal" tabindex="-1" aria-hidden="true">
@@ -599,6 +647,26 @@ function renderGroups() {
             globalNoticePill.innerHTML = '<i class="fa-solid fa-shield-halved me-1"></i> No GST-inclusive groups selected. Direct publishing enabled.';
         }
     }
+
+    updateSubmitEstimateSummary();
+}
+
+function updateSubmitEstimateSummary() {
+    const pill = document.getElementById('skuEstimateSummaryPill');
+    if (!pill) return;
+
+    let totalSkus = 0;
+    groups.forEach(g => {
+        const gPacks = (g.pack_ids && g.pack_ids.length > 0) ? g.pack_ids : packIds;
+        totalSkus += (g.shades ? g.shades.length : 0) * gPacks.length;
+    });
+
+    const imgInput = document.querySelector('input[name="images[]"]');
+    const imgCount = (imgInput && imgInput.files) ? imgInput.files.length : 0;
+    const batches = Math.max(1, Math.ceil(totalSkus / 150));
+    const estSeconds = Math.max(2, Math.round((imgCount * 1.2) + (batches * 0.6)));
+
+    pill.innerHTML = `<i class="fa-solid fa-clock me-1"></i> <strong>${totalSkus}</strong> SKUs &bull; Est. upload time: <strong>~${estSeconds} sec</strong>`;
 }
 
 // Group Actions
@@ -849,8 +917,60 @@ function escapeHtml(text) {
         .replace(/'/g, "&#039;");
 }
 
-// Form Submission Handler
-function handleFormSubmit(event) {
+let isSubmittingProduct = false;
+
+function setUploadProgressUI(percent, stageText, savedSkus, totalSkus, etaText) {
+    const pct = Math.max(0, Math.min(100, Math.round(percent)));
+    const bar = document.getElementById('uploadProgressBar');
+    const pctEl = document.getElementById('uploadProgressPercent');
+    const stageEl = document.getElementById('uploadProgressStage');
+    const skusEl = document.getElementById('uploadProgressSkus');
+    const etaEl = document.getElementById('uploadProgressEta');
+
+    if (bar) {
+        bar.style.width = pct + '%';
+        bar.setAttribute('aria-valuenow', pct);
+    }
+    if (pctEl) pctEl.textContent = pct + '%';
+    if (stageEl && stageText) stageEl.textContent = stageText;
+    if (skusEl) skusEl.textContent = `${savedSkus} / ${totalSkus} saved`;
+    if (etaEl && etaText) etaEl.textContent = etaText;
+}
+
+function showUploadProgressError(message) {
+    const errEl = document.getElementById('uploadProgressError');
+    const footerEl = document.getElementById('uploadProgressErrorFooter');
+    const bar = document.getElementById('uploadProgressBar');
+    if (errEl) {
+        errEl.textContent = message;
+        errEl.classList.remove('d-none');
+    }
+    if (footerEl) footerEl.classList.remove('d-none');
+    if (bar) {
+        bar.classList.remove('progress-bar-animated', 'bg-success');
+        bar.classList.add('bg-danger');
+    }
+    document.getElementById('uploadProgressEta').textContent = 'Failed';
+    isSubmittingProduct = false;
+    const submitBtn = document.getElementById('saveProductSubmitBtn');
+    if (submitBtn) submitBtn.disabled = false;
+}
+
+function closeUploadProgressModal() {
+    const el = document.getElementById('uploadProgressModal');
+    if (!el) return;
+    if (window.bootstrap && window.bootstrap.Modal) {
+        window.bootstrap.Modal.getOrCreateInstance(el).hide();
+    } else if (window.jQuery) {
+        window.jQuery(el).modal('hide');
+    }
+}
+
+// Chunked Asynchronous Submission Handler with Progress Loader & Live ETA
+async function handleFormSubmit(event) {
+    if (event) event.preventDefault();
+    if (isSubmittingProduct) return false;
+
     let hasError = false;
     let errorMessage = '';
 
@@ -872,7 +992,16 @@ function handleFormSubmit(event) {
         return false;
     }
 
-    // 2. Serialize Groups JSON into shade_groups_data
+    const imgInput = document.querySelector('input[name="images[]"]');
+    if (imgInput && imgInput.hasAttribute('required') && (!imgInput.files || imgInput.files.length === 0)) {
+        alert('Please select at least one product image.');
+        return false;
+    }
+
+    isSubmittingProduct = true;
+    const submitBtn = document.getElementById('saveProductSubmitBtn');
+    if (submitBtn) submitBtn.disabled = true;
+
     const cleanGroups = groups.map(g => ({
         group_id: g.id,
         name: g.name,
@@ -882,46 +1011,168 @@ function handleFormSubmit(event) {
         gst_rate: g.gst_rate || defaultTaxRate,
         packs: g.packs
     }));
-
     document.getElementById('shadeGroupsDataInput').value = JSON.stringify(cleanGroups);
 
-    // 3. Generate flat attributes for backward compatibility
-    const flatContainer = document.getElementById('hiddenFlatAttributesContainer');
-    flatContainer.innerHTML = '';
-
+    // Flatten SKU items for fast chunked saving
+    const skuItems = [];
     cleanGroups.forEach(grp => {
         const isGst = grp.is_gst_included ? 1 : 0;
         const gstRate = grp.gst_rate;
         const gName = grp.name;
         const gPackIds = (grp.pack_ids && grp.pack_ids.length > 0) ? grp.pack_ids.map(String) : packIds;
 
-        grp.shades.forEach(shadeId => {
+        (grp.shades || []).forEach(shadeId => {
             gPackIds.forEach(packId => {
-                const pData = grp.packs[packId] || {};
+                const pData = (grp.packs && grp.packs[packId]) ? grp.packs[packId] : {};
                 const sPrice = pData.seller_price || 0;
                 const dPrice = pData.price || calcDisplayPrice(sPrice, grp.is_gst_included, grp.gst_rate);
                 const mrp = pData.mrp || '';
 
-                flatContainer.innerHTML += `
-                    <input type="hidden" name="boxpacking[]" value="${packId}">
-                    <input type="hidden" name="color[]" value="${shadeId}">
-                    <input type="hidden" name="seller_price[]" value="${sPrice}">
-                    <input type="hidden" name="price[]" value="${dPrice}">
-                    <input type="hidden" name="is_gst_included[]" value="${isGst}">
-                    <input type="hidden" name="gst_rate[]" value="${gstRate}">
-                    <input type="hidden" name="group_name[]" value="${escapeHtml(gName)}">
-                    <input type="hidden" name="mrp[]" value="${mrp}">
-                `;
+                skuItems.push({
+                    pack_id: packId,
+                    color_id: shadeId,
+                    seller_price: sPrice,
+                    price: dPrice,
+                    is_gst_included: isGst,
+                    gst_rate: gstRate,
+                    group_name: gName,
+                    mrp: mrp
+                });
             });
         });
     });
 
-    return true;
+    const totalSkus = skuItems.length;
+    const chunkSize = 150;
+    const totalBatches = Math.max(1, Math.ceil(totalSkus / chunkSize));
+    const imgCount = (imgInput && imgInput.files) ? imgInput.files.length : 0;
+    const initEta = Math.max(2, Math.round((imgCount * 1.2) + (totalBatches * 0.6)));
+
+    // Reset & Open Progress Modal
+    const errEl = document.getElementById('uploadProgressError');
+    const footerEl = document.getElementById('uploadProgressErrorFooter');
+    const bar = document.getElementById('uploadProgressBar');
+    if (errEl) errEl.classList.add('d-none');
+    if (footerEl) footerEl.classList.add('d-none');
+    if (bar) {
+        bar.classList.remove('bg-danger');
+        bar.classList.add('progress-bar-animated', 'bg-success');
+    }
+
+    setUploadProgressUI(5, `Uploading product details & ${imgCount} image(s)...`, 0, totalSkus, `~${initEta} sec left`);
+    const modalEl = document.getElementById('uploadProgressModal');
+    if (window.bootstrap && window.bootstrap.Modal) {
+        window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    } else if (window.jQuery) {
+        window.jQuery(modalEl).modal('show');
+    }
+
+    const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}';
+
+    try {
+        // Step 1: Upload images + create Product record
+        const initFormData = new FormData();
+        initFormData.append('_token', token);
+        initFormData.append('previousdata', document.querySelector('input[name="previousdata"]')?.value || '{}');
+        initFormData.append('shade_groups_data', JSON.stringify(cleanGroups));
+        const showOnHomeEl = document.getElementById('show_on_home');
+        initFormData.append('show_on_home', (showOnHomeEl && showOnHomeEl.checked) ? '1' : '0');
+
+        const homeImgEl = document.getElementById('home_image');
+        if (homeImgEl && homeImgEl.files && homeImgEl.files[0]) {
+            initFormData.append('home_image', homeImgEl.files[0]);
+        }
+        if (imgInput && imgInput.files) {
+            Array.from(imgInput.files).forEach(file => {
+                initFormData.append('images[]', file);
+            });
+        }
+
+        const initRes = await fetch('{{ route('seller.product.ajax-init') }}', {
+            method: 'POST',
+            headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': token },
+            body: initFormData
+        });
+        const initData = await initRes.json();
+        if (!initRes.ok || !initData.status || !initData.product_id) {
+            throw new Error(initData.message || `Product creation failed (HTTP ${initRes.status}).`);
+        }
+
+        const productId = initData.product_id;
+        let savedSkus = 0;
+
+        setUploadProgressUI(20, 'Images saved! Saving shade & pack size pricing...', 0, totalSkus, `~${Math.max(1, Math.round(totalBatches * 0.6))} sec left`);
+
+        // Step 2: Save SKU pricing in fast batches with real-time ETA
+        const skuStartTime = Date.now();
+        for (let b = 0; b < totalSkus; b += chunkSize) {
+            const batchNum = Math.floor(b / chunkSize) + 1;
+            const chunk = skuItems.slice(b, b + chunkSize);
+
+            const batchRes = await fetch(`/seller/product/${productId}/ajax-save-skus`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': token
+                },
+                body: JSON.stringify({ skus: chunk, _token: token })
+            });
+            const batchData = await batchRes.json();
+            if (!batchRes.ok || !batchData.status) {
+                throw new Error(batchData.message || `Failed saving batch ${batchNum} of ${totalBatches}.`);
+            }
+
+            savedSkus += chunk.length;
+            const pct = 20 + ((savedSkus / Math.max(1, totalSkus)) * 72);
+            const elapsedSec = Math.max(0.1, (Date.now() - skuStartTime) / 1000);
+            const rate = savedSkus / elapsedSec;
+            const remainingSec = Math.max(0, Math.ceil((totalSkus - savedSkus) / Math.max(1, rate)));
+            const etaLabel = remainingSec > 0 ? `~${remainingSec} sec left` : 'Almost done...';
+
+            setUploadProgressUI(
+                pct,
+                `Saving batch ${batchNum} of ${totalBatches} (multiple shades & sizes)...`,
+                savedSkus,
+                totalSkus,
+                etaLabel
+            );
+        }
+
+        // Step 3: Finalize product & redirect
+        setUploadProgressUI(95, 'Finalizing product listing & review status...', totalSkus, totalSkus, '< 1 sec');
+        const finRes = await fetch(`/seller/product/${productId}/ajax-finalize`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': token
+            },
+            body: JSON.stringify({ _token: token })
+        });
+        const finData = await finRes.json();
+        if (!finRes.ok || !finData.status) {
+            throw new Error(finData.message || 'Finalization failed.');
+        }
+
+        setUploadProgressUI(100, 'Upload complete! Redirecting to Product List...', totalSkus, totalSkus, 'Done!');
+        setTimeout(() => {
+            window.location.href = finData.redirect_url || '/seller/product';
+        }, 350);
+    } catch (err) {
+        showUploadProgressError(err && err.message ? err.message : 'Upload interrupted. Please check your connection and try again.');
+    }
+
+    return false;
 }
 
 // Initial render
 document.addEventListener('DOMContentLoaded', function () {
     renderGroups();
+    const imgInput = document.querySelector('input[name="images[]"]');
+    if (imgInput) {
+        imgInput.addEventListener('change', updateSubmitEstimateSummary);
+    }
 });
 </script>
 @endsection

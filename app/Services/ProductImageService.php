@@ -307,22 +307,40 @@ class ProductImageService
             return false;
         }
 
-        $args = [$script, $filePath];
+        // Cache Python+rembg probe so shared hosting without rembg never spawns failing processes per image
+        $pythonBin = \Illuminate\Support\Facades\Cache::remember('product_image_rembg_python_bin', 3600, function () {
+            foreach (['python3', 'python'] as $bin) {
+                try {
+                    $probe = new Process([$bin, '-c', 'import rembg; print("OK")']);
+                    $probe->setTimeout(4);
+                    $probe->run();
+                    if ($probe->isSuccessful() && str_contains($probe->getOutput(), 'OK')) {
+                        return $bin;
+                    }
+                } catch (\Throwable $e) {
+                }
+            }
+            return '';
+        });
+
+        if (empty($pythonBin)) {
+            return false;
+        }
+
+        $args = [$pythonBin, $script, $filePath];
         if ($outputPath && $outputPath !== $filePath) {
             $args[] = $outputPath;
         }
 
-        foreach (['python', 'python3'] as $bin) {
-            try {
-                $process = new Process(array_merge([$bin], $args));
-                $process->setTimeout(60);
-                $process->run();
-                if ($process->isSuccessful() && str_contains($process->getOutput(), 'STATUS=processed')) {
-                    return true;
-                }
-            } catch (\Throwable $e) {
-                // Python binary or rembg not available on this host; fall through cleanly
+        try {
+            $process = new Process($args);
+            $process->setTimeout(30);
+            $process->run();
+            if ($process->isSuccessful() && str_contains($process->getOutput(), 'STATUS=processed')) {
+                return true;
             }
+        } catch (\Throwable $e) {
+            // Fall through cleanly to GD/Imagick
         }
 
         return false;
@@ -405,18 +423,32 @@ class ProductImageService
             return false;
         }
 
+        // Pre-downscale very large camera images before pixel scanning to keep memory/CPU fast
+        $maxWorkDim = 1200;
+        $workW = $origW;
+        $workH = $origH;
+        if ($origW > $maxWorkDim || $origH > $maxWorkDim) {
+            $ratio = min($maxWorkDim / $origW, $maxWorkDim / $origH);
+            $workW = max(1, (int) round($origW * $ratio));
+            $workH = max(1, (int) round($origH * $ratio));
+        }
+
         // Convert palette / transparent sources to RGBA and locate visible non-transparent bounds
-        $rgba = imagecreatetruecolor($origW, $origH);
+        $rgba = imagecreatetruecolor($workW, $workH);
         imagealphablending($rgba, false);
         imagesavealpha($rgba, true);
         $transparent = imagecolorallocatealpha($rgba, 0, 0, 0, 127);
         imagefill($rgba, 0, 0, $transparent);
-        imagecopy($rgba, $src, 0, 0, 0, 0, $origW, $origH);
+        if ($workW !== $origW || $workH !== $origH) {
+            imagecopyresampled($rgba, $src, 0, 0, 0, 0, $workW, $workH, $origW, $origH);
+        } else {
+            imagecopy($rgba, $src, 0, 0, 0, 0, $origW, $origH);
+        }
         imagedestroy($src);
 
-        self::stripOpaqueBorderWithGd($rgba, $origW, $origH);
+        self::stripOpaqueBorderWithGd($rgba, $workW, $workH);
 
-        [$cropX, $cropY, $cropW, $cropH] = self::detectNonTransparentBounds($rgba, $origW, $origH);
+        [$cropX, $cropY, $cropW, $cropH] = self::detectNonTransparentBounds($rgba, $workW, $workH);
 
         $canvasSize = self::CANVAS_SIZE;
         $margin = (int) round($canvasSize * self::PADDING_RATIO);

@@ -191,6 +191,9 @@ Route::group(['middleware' => ['auth']], function () {
 
 Route::delete('/product/filter/{id}', [ProductController::class, 'destroyFilter'])->name('product.filter.delete');
         Route::post('/seller/product/addnext', [ProductController::class,"store"])->name('product.store');
+        Route::post('/seller/product/ajax-init', [ProductController::class, 'ajaxStoreInit'])->name('seller.product.ajax-init');
+        Route::post('/seller/product/{id}/ajax-save-skus', [ProductController::class, 'ajaxStoreSkus'])->name('seller.product.ajax-save-skus')->whereNumber('id');
+        Route::post('/seller/product/{id}/ajax-finalize', [ProductController::class, 'ajaxStoreFinalize'])->name('seller.product.ajax-finalize')->whereNumber('id');
         Route::delete('/seller/product/{product}', [ProductController::class,"destroy"])->name('product.delete');
         Route::get('/seller/product/edit/{id}', [ProductController::class,"editview"])->name('product.edit');
         Route::post('/seller/product/edit/{id}', [ProductController::class,"update"]);

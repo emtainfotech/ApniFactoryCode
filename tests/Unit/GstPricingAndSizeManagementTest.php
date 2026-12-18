@@ -63,4 +63,21 @@ class GstPricingAndSizeManagementTest extends TestCase
         $this->assertStringContainsString('openEditGroupSizeModal', $editView);
         $this->assertStringContainsString('packing_id', $editView);
     }
+
+    public function test_chunked_product_upload_routes_and_progress_eta_ui_exist(): void
+    {
+        $routes = app('router')->getRoutes();
+        $this->assertNotNull($routes->getByName('seller.product.ajax-init'));
+        $this->assertNotNull($routes->getByName('seller.product.ajax-save-skus'));
+        $this->assertNotNull($routes->getByName('seller.product.ajax-finalize'));
+
+        $this->assertTrue(method_exists(ProductController::class, 'ajaxStoreInit'));
+        $this->assertTrue(method_exists(ProductController::class, 'ajaxStoreSkus'));
+        $this->assertTrue(method_exists(ProductController::class, 'ajaxStoreFinalize'));
+
+        $addNextView = file_get_contents(resource_path('views/product/addnext.blade.php'));
+        $this->assertStringContainsString('uploadProgressModal', $addNextView);
+        $this->assertStringContainsString('uploadProgressEta', $addNextView);
+        $this->assertStringContainsString('skuEstimateSummaryPill', $addNextView);
+    }
 }

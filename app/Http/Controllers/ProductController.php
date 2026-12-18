@@ -20,7 +20,9 @@ use App\Services\ProductImageService;
 class ProductController extends Controller
 {
  //  list / store destroy
-  public function store(Request $request){ 
+  private function createProductFromStep2Request(Request $request): array
+  {
+      @set_time_limit(180);
       $previousdata = json_decode($request->previousdata);
       $name = $previousdata->name ?? 'Untitled Product';
       $mid = $previousdata->maincategory ?? 0;
@@ -45,118 +47,310 @@ class ProductController extends Controller
             }
         }
       }
-        $proid = Product::orderBy('id','desc')->first();
-        $prid = empty($proid) ? 1 : $proid->id + 1;
+      $proid = Product::orderBy('id','desc')->first();
+      $prid = empty($proid) ? 1 : $proid->id + 1;
 
-        // Parse shade groups JSON if provided from Step 2
-        $shadeGroupsInput = $request->input('shade_groups_data');
-        $parsedGroups = null;
-        if (!empty($shadeGroupsInput)) {
-            $parsedGroups = is_string($shadeGroupsInput) ? json_decode($shadeGroupsInput, true) : (is_array($shadeGroupsInput) ? $shadeGroupsInput : null);
-        }
+      $shadeGroupsInput = $request->input('shade_groups_data');
+      $parsedGroups = null;
+      if (!empty($shadeGroupsInput)) {
+          $parsedGroups = is_string($shadeGroupsInput) ? json_decode($shadeGroupsInput, true) : (is_array($shadeGroupsInput) ? $shadeGroupsInput : null);
+      }
 
-        // Check if any group or attribute has GST included
-        $hasGstIncluded = false;
-        if (!empty($parsedGroups) && is_array($parsedGroups)) {
-            foreach ($parsedGroups as $grp) {
-                if (!empty($grp['is_gst_included']) && ((int)$grp['is_gst_included'] === 1 || $grp['is_gst_included'] === '1' || $grp['is_gst_included'] === true)) {
-                    $hasGstIncluded = true;
-                    break;
-                }
-            }
-        }
-        if (!$hasGstIncluded && $request->has('is_gst_included')) {
-            foreach ((array)$request->is_gst_included as $gstVal) {
-                if ((int)$gstVal === 1 || $gstVal === '1' || $gstVal === true) {
-                    $hasGstIncluded = true;
-                    break;
-                }
-            }
-        }
+      $hasGstIncluded = false;
+      if (!empty($parsedGroups) && is_array($parsedGroups)) {
+          foreach ($parsedGroups as $grp) {
+              if (!empty($grp['is_gst_included']) && ((int)$grp['is_gst_included'] === 1 || $grp['is_gst_included'] === '1' || $grp['is_gst_included'] === true)) {
+                  $hasGstIncluded = true;
+                  break;
+              }
+          }
+      }
+      if (!$hasGstIncluded && $request->has('is_gst_included')) {
+          foreach ((array)$request->is_gst_included as $gstVal) {
+              if ((int)$gstVal === 1 || $gstVal === '1' || $gstVal === true) {
+                  $hasGstIncluded = true;
+                  break;
+              }
+          }
+      }
 
-        // Auto-run pending migrations if column has not been added on live database yet
-        if (!\Illuminate\Support\Facades\Schema::hasColumn('products', 'home_image') ||
-            !\Illuminate\Support\Facades\Schema::hasColumn('products', 'show_on_home') ||
-            !\Illuminate\Support\Facades\Schema::hasColumn('products', 'has_gst_included') ||
-            !\Illuminate\Support\Facades\Schema::hasColumn('products', 'shade_groups')) {
-            try {
-                \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
-            } catch (\Throwable $e) {
-                // If migration fails, continue with fallback column checks
-            }
-        }
+      if (!\Illuminate\Support\Facades\Schema::hasColumn('products', 'home_image') ||
+          !\Illuminate\Support\Facades\Schema::hasColumn('products', 'show_on_home') ||
+          !\Illuminate\Support\Facades\Schema::hasColumn('products', 'has_gst_included') ||
+          !\Illuminate\Support\Facades\Schema::hasColumn('products', 'shade_groups')) {
+          try {
+              \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
+          } catch (\Throwable $e) {
+          }
+      }
 
-        $approvalStatus = $hasGstIncluded ? 'pending_review' : 'approved';
-        $productStatus = $hasGstIncluded ? 'Deactive' : 'Active';
+      $approvalStatus = $hasGstIncluded ? 'pending_review' : 'approved';
+      $productStatus = $hasGstIncluded ? 'Deactive' : 'Active';
 
-        $homeImage = null;
-        if ($request->hasFile('home_image')) {
-            $homeImage = ProductImageService::saveUploadedProductImage($request->file('home_image'), 'home_');
-        } elseif ($request->filled('home_image')) {
-            $homeImage = $request->input('home_image');
-        }
+      $homeImage = null;
+      if ($request->hasFile('home_image')) {
+          $homeImage = ProductImageService::saveUploadedProductImage($request->file('home_image'), 'home_');
+      } elseif ($request->filled('home_image')) {
+          $homeImage = $request->input('home_image');
+      }
 
-        $pary = array(
-                      "maincategory_id" => $mid,
-                      "category_id"     => $cid,
-                      "subcategory_id"  => 0,
-                      "name"            => $name,
-                      "slug"            => $slug,
-                      "title"           => $slug,
-                      "description"     => $description,
-                      "status"          => $productStatus,
-                      "approval_status" => $approvalStatus,
-                      "brand_id"        => $Brand,
-                      "product_id"      => $prid,
-                      "user_id"         => Auth::user()->id,
-                      "multipleimages"  => json_encode($images),
-                      "image"           => $img,
-                      "hsncode"         => $hsncode,
-                      "tax"             => $tax
-                      );
+      $pary = array(
+          "maincategory_id" => $mid,
+          "category_id"     => $cid,
+          "subcategory_id"  => 0,
+          "name"            => $name,
+          "slug"            => $slug,
+          "title"           => $slug,
+          "description"     => $description,
+          "status"          => $productStatus,
+          "approval_status" => $approvalStatus,
+          "brand_id"        => $Brand,
+          "product_id"      => $prid,
+          "user_id"         => Auth::user()->id,
+          "multipleimages"  => json_encode($images),
+          "image"           => $img,
+          "hsncode"         => $hsncode,
+          "tax"             => $tax
+      );
 
-        if (\Illuminate\Support\Facades\Schema::hasColumn('products', 'home_image')) {
-            $pary['home_image'] = $homeImage ?: $img;
-        }
-        if (\Illuminate\Support\Facades\Schema::hasColumn('products', 'show_on_home')) {
-            $pary['show_on_home'] = $request->has('show_on_home') ? ($request->show_on_home ? 1 : 0) : 1;
-        }
+      if (\Illuminate\Support\Facades\Schema::hasColumn('products', 'home_image')) {
+          $pary['home_image'] = $homeImage ?: $img;
+      }
+      if (\Illuminate\Support\Facades\Schema::hasColumn('products', 'show_on_home')) {
+          $pary['show_on_home'] = $request->has('show_on_home') ? ($request->show_on_home ? 1 : 0) : 1;
+      }
+      if (\Illuminate\Support\Facades\Schema::hasColumn('products', 'has_gst_included')) {
+          $pary['has_gst_included'] = $hasGstIncluded ? 1 : 0;
+      }
+      if (\Illuminate\Support\Facades\Schema::hasColumn('products', 'submitted_at')) {
+          $pary['submitted_at'] = $hasGstIncluded ? now() : null;
+      }
+      if (!empty($parsedGroups) && \Illuminate\Support\Facades\Schema::hasColumn('products', 'shade_groups')) {
+          $pary['shade_groups'] = json_encode($parsedGroups);
+      }
 
-        if (\Illuminate\Support\Facades\Schema::hasColumn('products', 'has_gst_included')) {
-            $pary['has_gst_included'] = $hasGstIncluded ? 1 : 0;
-        }
-        if (\Illuminate\Support\Facades\Schema::hasColumn('products', 'submitted_at')) {
-            $pary['submitted_at'] = $hasGstIncluded ? now() : null;
-        }
-        if (!empty($parsedGroups) && \Illuminate\Support\Facades\Schema::hasColumn('products', 'shade_groups')) {
-            $pary['shade_groups'] = json_encode($parsedGroups);
-        }
+      try {
+          $pid = Product::insertGetId($pary);
+      } catch (\Illuminate\Database\QueryException $e) {
+          if ($e->getCode() == '42S22' || str_contains($e->getMessage(), 'Unknown column')) {
+              foreach (['home_image', 'show_on_home', 'has_gst_included', 'submitted_at', 'shade_groups'] as $col) {
+                  if (str_contains($e->getMessage(), $col)) {
+                      unset($pary[$col]);
+                  }
+              }
+              $pid = Product::insertGetId($pary);
+          } else {
+              throw $e;
+          }
+      }
 
-        try {
-            $pid = Product::insertGetId($pary);
-        } catch (\Illuminate\Database\QueryException $e) {
-            if ($e->getCode() == '42S22' || str_contains($e->getMessage(), 'Unknown column')) {
-                // If any optional column is missing, strip it and retry safely
-                foreach (['home_image', 'show_on_home', 'has_gst_included', 'submitted_at', 'shade_groups'] as $col) {
-                    if (str_contains($e->getMessage(), $col)) {
-                        unset($pary[$col]);
-                    }
-                }
-                $pid = Product::insertGetId($pary);
-            } else {
-                throw $e;
-            }
-        }
-        
+      $pricingService = app(\App\Services\PaintPricingService::class);
+      $commissionRate = $pricingService->getEffectiveCommissionRate(Auth::id(), null, $cid, null, $mid);
+
+      return [
+          'pid'              => (int) $pid,
+          'tax'              => (float) ($tax ?: 18.00),
+          'has_gst_included' => $hasGstIncluded,
+          'parsed_groups'    => $parsedGroups,
+          'commission_rate'  => (float) $commissionRate,
+      ];
+  }
+
+  private function insertAttributeBatch(
+      int $productId,
+      array $skuItems,
+      float $commissionRate,
+      float $defaultTax,
+      \App\Services\PaintPricingService $pricingService
+  ): int {
+      if (empty($skuItems)) {
+          return 0;
+      }
+
+      $hasIsGstColumn = \Illuminate\Support\Facades\Schema::hasColumn('product_attributes', 'is_gst_included');
+      $hasGstRateColumn = \Illuminate\Support\Facades\Schema::hasColumn('product_attributes', 'gst_rate');
+      $hasGroupNameColumn = \Illuminate\Support\Facades\Schema::hasColumn('product_attributes', 'group_name');
+      $hasMrpColumn = \Illuminate\Support\Facades\Schema::hasColumn('product_attributes', 'mrp');
+
+      $packLitresCache = [];
+      $rowsToInsert = [];
+
+      foreach ($skuItems as $item) {
+          $packId = $item['pack_id'] ?? $item['quantity'] ?? 0;
+          $shadeId = $item['color_id'] ?? $item['color'] ?? null;
+          if (!$packId) {
+              continue;
+          }
+
+          $packKey = (string) $packId;
+          if (!array_key_exists($packKey, $packLitresCache)) {
+              $packLitresCache[$packKey] = $pricingService->parsePackLitres($packId);
+          }
+
+          $sellerPrice = (float) ($item['seller_price'] ?? 0);
+          $isGst = !empty($item['is_gst_included']) && ((int) $item['is_gst_included'] === 1 || $item['is_gst_included'] === '1' || $item['is_gst_included'] === true);
+          $gstRate = !empty($item['gst_rate']) ? (float) $item['gst_rate'] : $defaultTax;
+          $groupName = trim((string) ($item['group_name'] ?? 'Group 1'));
+
+          $customerPrice = $pricingService->calculateCustomerDisplayPrice(
+              $sellerPrice,
+              $commissionRate,
+              $isGst,
+              $gstRate
+          );
+          $mrp = isset($item['mrp']) && is_numeric($item['mrp']) ? round((float) $item['mrp'], 2) : null;
+
+          $patbu = [
+              'product_id'      => $productId,
+              'color'           => $shadeId,
+              'quantity'        => $packId,
+              'oldprice'        => $customerPrice,
+              'seller_price'    => $sellerPrice,
+              'commission_rate' => $commissionRate,
+              'pack_litres'     => $packLitresCache[$packKey],
+              'price'           => $customerPrice,
+              'status'          => '1',
+          ];
+
+          if ($hasGroupNameColumn) {
+              $patbu['group_name'] = $groupName;
+          }
+          if ($hasIsGstColumn) {
+              $patbu['is_gst_included'] = $isGst ? 1 : 0;
+          }
+          if ($hasGstRateColumn) {
+              $patbu['gst_rate'] = $gstRate;
+          }
+          if ($hasMrpColumn) {
+              $patbu['mrp'] = $mrp;
+          }
+
+          $rowsToInsert[] = $patbu;
+      }
+
+      foreach (array_chunk($rowsToInsert, 250) as $chunk) {
+          ProductAttributes::insert($chunk);
+      }
+
+      return count($rowsToInsert);
+  }
+
+  public function ajaxStoreInit(Request $request)
+  {
+      try {
+          $created = $this->createProductFromStep2Request($request);
+          return response()->json([
+              'status'           => true,
+              'product_id'       => $created['pid'],
+              'commission_rate'  => $created['commission_rate'],
+              'has_gst_included' => $created['has_gst_included'],
+          ]);
+      } catch (\Throwable $e) {
+          return response()->json([
+              'status'  => false,
+              'message' => 'Failed to initialize product upload: ' . $e->getMessage(),
+          ], 500);
+      }
+  }
+
+  public function ajaxStoreSkus(Request $request, $id)
+  {
+      @set_time_limit(120);
+      $product = Product::findOrFail($id);
+      if ((int) $product->user_id !== (int) Auth::id() && !Auth::user()->isAdmin()) {
+          return response()->json(['status' => false, 'message' => 'Unauthorized.'], 403);
+      }
+
+      $skus = $request->input('skus');
+      if (is_string($skus)) {
+          $skus = json_decode($skus, true);
+      }
+      if (!is_array($skus) || empty($skus)) {
+          return response()->json(['status' => true, 'inserted' => 0]);
+      }
+
+      $pricingService = app(\App\Services\PaintPricingService::class);
+      $commissionRate = $pricingService->getEffectiveCommissionRate(
+          $product->user_id,
+          null,
+          $product->category_id,
+          null,
+          $product->maincategory_id
+      );
+
+      $inserted = $this->insertAttributeBatch(
+          (int) $product->id,
+          $skus,
+          (float) $commissionRate,
+          (float) ($product->tax ?: 18.00),
+          $pricingService
+      );
+
+      return response()->json([
+          'status'   => true,
+          'inserted' => $inserted,
+      ]);
+  }
+
+  public function ajaxStoreFinalize(Request $request, $id)
+  {
+      $product = Product::findOrFail($id);
+      if ((int) $product->user_id !== (int) Auth::id() && !Auth::user()->isAdmin()) {
+          return response()->json(['status' => false, 'message' => 'Unauthorized.'], 403);
+      }
+
+      \Illuminate\Support\Facades\Cache::forget('admin_active_products_badge');
+
+      $hasGstIncluded = !empty($product->has_gst_included) && (int) $product->has_gst_included === 1;
+      if ($hasGstIncluded) {
+          $pricingService = app(\App\Services\PaintPricingService::class);
+          $commissionRate = $pricingService->getEffectiveCommissionRate(
+              $product->user_id,
+              null,
+              $product->category_id,
+              null,
+              $product->maincategory_id
+          );
+          $company = Company::where('user_id', Auth::id())->first();
+          \App\Models\ProductReviewHistory::create([
+              'product_id'      => $product->id,
+              'company_id'      => $company?->id,
+              'seller_user_id'  => Auth::id(),
+              'reviewer_id'     => null,
+              'action'          => 'submitted_for_gst_review',
+              'previous_status' => 'draft',
+              'new_status'      => 'pending_review',
+              'notes'           => 'Product submitted with GST-inclusive pricing. Routed to Admin Review Bucket for Display Price approval.',
+              'metadata'        => [
+                  'commission_rate' => $commissionRate,
+                  'shade_groups'    => $product->shade_groups,
+              ],
+          ]);
+          $msg = 'Product submitted successfully! Because GST is included, this product has been sent to the Admin Review Bucket for Display Price review and approval before publishing.';
+      } else {
+          $msg = 'Product successfully created and published.';
+      }
+
+      session()->flash('success', $msg);
+
+      return response()->json([
+          'status'       => true,
+          'message'      => $msg,
+          'redirect_url' => url('/seller/product'),
+      ]);
+  }
+
+  public function store(Request $request){ 
+        $created = $this->createProductFromStep2Request($request);
+        $pid = $created['pid'];
+        $tax = $created['tax'];
+        $hasGstIncluded = $created['has_gst_included'];
+        $parsedGroups = $created['parsed_groups'];
+        $commissionRate = $created['commission_rate'];
+
         $pricingService = app(\App\Services\PaintPricingService::class);
-        $commissionRate = $pricingService->getEffectiveCommissionRate(Auth::id(), null, $cid, null, $mid);
+        $skuItems = [];
 
-        $hasIsGstColumn = \Illuminate\Support\Facades\Schema::hasColumn('product_attributes', 'is_gst_included');
-        $hasGstRateColumn = \Illuminate\Support\Facades\Schema::hasColumn('product_attributes', 'gst_rate');
-        $hasGroupNameColumn = \Illuminate\Support\Facades\Schema::hasColumn('product_attributes', 'group_name');
-        $hasMrpColumn = \Illuminate\Support\Facades\Schema::hasColumn('product_attributes', 'mrp');
-
-        // 1. Group-based pricing insertion (Asian Paints Style)
         if (!empty($parsedGroups) && is_array($parsedGroups)) {
             foreach ($parsedGroups as $gIndex => $grp) {
                 $groupName = trim($grp['name'] ?? ('Group ' . ($gIndex + 1)));
@@ -167,99 +361,35 @@ class ProductController extends Controller
 
                 foreach ($shades as $shadeId) {
                     foreach ($packs as $packId => $packData) {
-                        $sellerPrice = (float)($packData['seller_price'] ?? 0);
-                        $customerPrice = $pricingService->calculateCustomerDisplayPrice(
-                            $sellerPrice,
-                            (float)$commissionRate,
-                            $isGroupGst,
-                            (float)$groupGstRate
-                        );
-                        $mrp = isset($packData['mrp']) && is_numeric($packData['mrp']) ? round((float)$packData['mrp'], 2) : null;
-                        $packLitres = $pricingService->parsePackLitres($packId);
-
-                        $patbu = array(
-                            "product_id"      => $pid,
-                            "color"           => $shadeId,
-                            "quantity"        => $packId,
-                            "oldprice"        => $customerPrice,
-                            "seller_price"    => $sellerPrice,
-                            "commission_rate" => $commissionRate,
-                            "pack_litres"     => $packLitres,
-                            "price"           => $customerPrice,
-                            "status"          => '1',
-                        );
-
-                        if ($hasGroupNameColumn) {
-                            $patbu['group_name'] = $groupName;
-                        }
-                        if ($hasIsGstColumn) {
-                            $patbu['is_gst_included'] = $isGroupGst ? 1 : 0;
-                        }
-                        if ($hasGstRateColumn) {
-                            $patbu['gst_rate'] = $groupGstRate;
-                        }
-                        if ($hasMrpColumn) {
-                            $patbu['mrp'] = $mrp;
-                        }
-
-                        ProductAttributes::insert($patbu);
+                        $skuItems[] = [
+                            'color_id'        => $shadeId,
+                            'pack_id'         => $packId,
+                            'seller_price'    => $packData['seller_price'] ?? 0,
+                            'mrp'             => $packData['mrp'] ?? null,
+                            'is_gst_included' => $isGroupGst ? 1 : 0,
+                            'gst_rate'        => $groupGstRate,
+                            'group_name'      => $groupName,
+                        ];
                     }
                 }
             }
         } elseif ($request->has('boxpacking')) {
-            // 2. Fallback: Flat array insertion
-            foreach($request->boxpacking as $key=>$bxpackg){
-                // Factory price
-                $sellerPrice = (float)($request->seller_price[$key] ?? ($request->price[$key] ?? 0));
-                
-                // GST Included
-                $isGstIncluded = !empty($request->is_gst_included[$key]) && ((int)$request->is_gst_included[$key] === 1 || $request->is_gst_included[$key] === '1');
-                $gstRate = !empty($request->gst_rate[$key]) ? (float)$request->gst_rate[$key] : (float)($tax ?: 18.00);
-                $groupName = $request->group_name[$key] ?? 'Group 1';
-
-                // Calculate Display Price using proper GST deduction (when GST included) + commission
-                $customerPrice = $pricingService->calculateCustomerDisplayPrice(
-                    $sellerPrice,
-                    (float)$commissionRate,
-                    $isGstIncluded,
-                    (float)$gstRate
-                );
-
-                // MRP (optional)
-                $mrp = isset($request->mrp[$key]) && is_numeric($request->mrp[$key]) ? round((float)$request->mrp[$key], 2) : null;
-
-                $packLitres = $pricingService->parsePackLitres($bxpackg);
-
-                $patbu = array(
-                                "product_id"      => $pid,
-                                "color"           => $request->color[$key] ?? null,
-                                "quantity"        => $bxpackg,
-                                "oldprice"        => $customerPrice,
-                                "seller_price"    => $sellerPrice,
-                                "commission_rate" => $commissionRate,
-                                "pack_litres"     => $packLitres,
-                                "price"           => $customerPrice,
-                                "status"          => '1',
-                            );
-
-                if ($hasGroupNameColumn) {
-                    $patbu['group_name'] = $groupName;
-                }
-                if ($hasIsGstColumn) {
-                    $patbu['is_gst_included'] = $isGstIncluded ? 1 : 0;
-                }
-                if ($hasGstRateColumn) {
-                    $patbu['gst_rate'] = $gstRate;
-                }
-                if ($hasMrpColumn) {
-                    $patbu['mrp'] = $mrp;
-                }
-
-                ProductAttributes::insert($patbu);            
+            foreach ($request->boxpacking as $key => $bxpackg) {
+                $skuItems[] = [
+                    'color_id'        => $request->color[$key] ?? null,
+                    'pack_id'         => $bxpackg,
+                    'seller_price'    => $request->seller_price[$key] ?? ($request->price[$key] ?? 0),
+                    'mrp'             => $request->mrp[$key] ?? null,
+                    'is_gst_included' => !empty($request->is_gst_included[$key]) ? 1 : 0,
+                    'gst_rate'        => !empty($request->gst_rate[$key]) ? (float)$request->gst_rate[$key] : (float)($tax ?: 18.00),
+                    'group_name'      => $request->group_name[$key] ?? 'Group 1',
+                ];
             }
         }
-        
-        // If GST Included, record in ProductReviewHistory
+
+        $this->insertAttributeBatch($pid, $skuItems, $commissionRate, $tax, $pricingService);
+        \Illuminate\Support\Facades\Cache::forget('admin_active_products_badge');
+
         if ($hasGstIncluded) {
             $company = Company::where('user_id', Auth::id())->first();
             \App\Models\ProductReviewHistory::create([
@@ -781,11 +911,17 @@ class ProductController extends Controller
         $pricingService = app(\App\Services\PaintPricingService::class);
         $commissionRate = $pricingService->getEffectiveCommissionRate(Auth::id(), null, $product->category_id, null, $product->maincategory_id);
 
+        $packLitresCache = [];
+        $rowsToInsert = [];
         foreach ($shadeIds as $colorId) {
             foreach ($packsData as $packId => $pData) {
                 $sellerPrice = (float)($pData['seller_price'] ?? 0);
                 if ($sellerPrice <= 0) {
                     continue;
+                }
+                $packKey = (string)$packId;
+                if (!array_key_exists($packKey, $packLitresCache)) {
+                    $packLitresCache[$packKey] = $pricingService->parsePackLitres($packId);
                 }
                 $displayPrice = $pricingService->calculateCustomerDisplayPrice(
                     $sellerPrice,
@@ -795,7 +931,7 @@ class ProductController extends Controller
                 );
                 $mrp = !empty($pData['mrp']) && is_numeric($pData['mrp']) ? (float)$pData['mrp'] : null;
 
-                ProductAttributes::create([
+                $rowsToInsert[] = [
                     'product_id'      => $product->id,
                     'color'           => $colorId,
                     'quantity'        => $packId,
@@ -804,13 +940,16 @@ class ProductController extends Controller
                     'price'           => $displayPrice,
                     'oldprice'        => $displayPrice,
                     'commission_rate' => $commissionRate,
-                    'pack_litres'     => $pricingService->parsePackLitres($packId),
+                    'pack_litres'     => $packLitresCache[$packKey],
                     'is_gst_included' => $isGst,
                     'gst_rate'        => $gstRate,
                     'mrp'             => $mrp,
                     'status'          => '1',
-                ]);
+                ];
             }
+        }
+        foreach (array_chunk($rowsToInsert, 250) as $chunk) {
+            ProductAttributes::insert($chunk);
         }
 
         $newGroups = $pricingService->formatShadeGroupsForProduct($product);
