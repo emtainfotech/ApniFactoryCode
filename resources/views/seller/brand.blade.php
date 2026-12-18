@@ -168,17 +168,42 @@
             <div class="card-body p-4">
                 <h5 class="card-title mb-0">{{ $title }} List</h5>
                 <hr />
+                <style>
+                    .brand-list-table {
+                        width: 100% !important;
+                        table-layout: fixed;
+                    }
+                    .brand-list-table th,
+                    .brand-list-table td {
+                        white-space: normal !important;
+                        word-wrap: break-word;
+                        overflow-wrap: break-word;
+                        vertical-align: middle;
+                    }
+                    .brand-cat-badges {
+                        display: flex;
+                        flex-wrap: wrap;
+                        gap: 4px;
+                        max-width: 100%;
+                    }
+                    .brand-cat-badges .badge {
+                        white-space: normal;
+                        text-align: left;
+                        line-height: 1.25;
+                        font-weight: 500;
+                    }
+                </style>
                 <div class="table-responsive">
-                    <table id="example2" class="table table-striped table-bordered align-middle" style="width:100%">
+                    <table id="example2" class="table table-striped table-bordered align-middle brand-list-table" style="width:100%; min-width: 760px;">
                         <thead>
                             <tr>
-                                <th style="width: 60px;">S.no</th>
-                                <th style="width: 150px;">Image</th>
-                                <th style="width: 180px;">Name</th>
-                                <th style="width: 160px;">Status</th>
-                                <th style="width: 160px;">Main Category</th>
-                                <th>Categories</th>
-                                <th style="width: 110px;">Actions</th>
+                                <th style="width: 5%;">S.no</th>
+                                <th style="width: 13%;">Image</th>
+                                <th style="width: 18%;">Name</th>
+                                <th style="width: 14%;">Status</th>
+                                <th style="width: 13%;">Main Category</th>
+                                <th style="width: 27%;">Categories</th>
+                                <th style="width: 10%;" class="text-center">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -198,14 +223,14 @@
                                                  onerror="this.onerror=null;this.src='{{ asset('img/Apni-Factory-3.png') }}';"
                                                  alt="{{ $lt->name }}"
                                                  class="rounded border"
-                                                 style="width: 72px; height: 72px; object-fit: contain; background: #fafafa;" />
+                                                 style="width: 64px; height: 64px; object-fit: contain; background: #fafafa;" />
                                             <form action="{{ route('seller.brand.update-image') }}" method="POST" enctype="multipart/form-data" class="brand-image-form mt-1">
                                                 @csrf
                                                 @method('PUT')
                                                 <input type="hidden" name="old_image_name" value="{{ $lt->image }}">
                                                 <input type="hidden" name="brand_name" value="{{ $lt->name }}">
                                                 <input type="hidden" name="mid" value="{{ $lt->mid }}">
-                                                <label for="file-{{ $key }}" class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size: 11px; cursor: pointer;">
+                                                <label for="file-{{ $key }}" class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size: 11px; cursor: pointer; white-space: nowrap;">
                                                     <i class="fa fa-camera me-1"></i><span>Change Image</span>
                                                 </label>
                                                 <input type="file"
@@ -218,7 +243,10 @@
                                         </div>
                                     </td>
                                     <td>
-                                        <strong>{{ $lt->name }}</strong>
+                                        <strong class="d-block">{{ $lt->name }}</strong>
+                                        @if(!empty($lt->trademarkno))
+                                            <div class="small text-muted">TM: {{ $lt->trademarkno }}</div>
+                                        @endif
                                         @if(!empty($lt->adminresponse))
                                             <div class="small text-info mt-1">{{ $lt->adminresponse }}</div>
                                         @endif
@@ -230,24 +258,28 @@
                                                 ? 'bg-primary'
                                                 : ($brandType === 'Processing' ? 'bg-warning text-dark' : 'bg-danger');
                                         @endphp
-                                        <span class="badge {{ $typeBadgeClass }}">{{ $brandType === 'Unregistred' ? 'Unregistered' : $brandType }}</span> /
-                                        @if($isActive)
-                                            <span class="badge bg-success">Active</span>
-                                        @else
-                                            <span class="badge bg-danger">Deactive</span>
-                                        @endif
+                                        <div class="d-flex flex-wrap gap-1 align-items-center">
+                                            <span class="badge {{ $typeBadgeClass }}">{{ $brandType === 'Unregistred' ? 'Unregistered' : $brandType }}</span>
+                                            @if($isActive)
+                                                <span class="badge bg-success">Active</span>
+                                            @else
+                                                <span class="badge bg-danger">Deactive</span>
+                                            @endif
+                                        </div>
                                     </td>
                                     <td>{{ Helper::getmaincatname($lt->mid) }}</td>
                                     <td>
-                                        @forelse($categoryNames as $catName)
-                                            <span class="badge bg-light text-dark border me-1 mb-1">{{ $catName }}</span>
-                                        @empty
-                                            <span class="text-muted">—</span>
-                                        @endforelse
+                                        <div class="brand-cat-badges">
+                                            @forelse($categoryNames as $catName)
+                                                <span class="badge bg-light text-dark border">{{ $catName }}</span>
+                                            @empty
+                                                <span class="text-muted">—</span>
+                                            @endforelse
+                                        </div>
                                     </td>
                                     <td class="text-center">
                                         <button type="button"
-                                                class="btn btn-sm btn-outline-primary btn-edit-brand"
+                                                class="btn btn-sm btn-primary btn-edit-brand text-nowrap"
                                                 data-name="{{ $lt->name }}"
                                                 data-mid="{{ $lt->mid }}"
                                                 data-categories="{{ $lt->categories }}"
