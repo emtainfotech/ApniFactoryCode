@@ -45,35 +45,108 @@ class AppController extends Controller
             return json_encode(["status"=>true,"code"=>100,"msg"=>"Successfully Show","data"=>$brrmn]);
     }
      public function search(Request $request){ 
-         $search = $request->get('word');
-         $category  = Category::select(['id', 'name', 'image','maincategory_id as relatedid'])->whereIn("status", ["Active", "active", "1"])->where("title","like","%{$search}%")->get()->map(function ($category) {
-                         $category->{'screen'} = 'category';
-                         return $category;
-                        });
-         $company  = Company::select(['id', 'name', 'photo as image', 'user_id'])->whereIn("status", ["Active", "active", "1"])->where("name","like","%{$search}%")->get()->map(function ($company) {
-                         $company->{'screen'} = 'company';
-                         $categid = Product::select(['category_id as cat'])->where("user_id",$company->user_id)->first();
-                         if(!empty($categid)){
-                              $company->{'relatedid'} = $categid->cat;
-                         }else{
-                             $company->{'relatedid'} = 0;
-                         }
-                         unset($company->user_id);
-                         return $company;
-                        });
-         $product  = Product::select(['id', 'name', 'image', 'user_id'])->whereIn("status", ["Active", "active", "1"])->where(function($q) use ($search) { $q->where("name","like","%{$search}%")->orWhere("description","like","%{$search}%"); })->get();
-         $shadecard = ShadeCard::where("name","like","%{$search}%")->pluck('id');
-         $productattribute = ProductAttributes::select('product_id')->whereIn("color",$shadecard)->groupby('product_id')->pluck('product_id');
-         $productbyshade  = Product::select(['id', 'name', 'image', 'user_id'])->whereIn("status", ["Active", "active", "1"])->whereIn("id",$productattribute)->get();
+         $search = trim((string) ($request->get('word') ?: $request->get('search') ?: $request->get('query') ?: ''));
+         if ($search === '') {
+             return json_encode(["status"=>true,"code"=>100,"msg"=>"Successfully Show","data"=>[]]);
+         }
 
-         $allSearchProdIds = $product->pluck('id')->merge($productbyshade->pluck('id'))->unique()->values()->toArray();
+         $category = Category::select(['id', 'name', 'image', 'maincategory_id as relatedid'])
+             ->whereIn("status", ["Active", "active", "1"])
+             ->where(function ($q) use ($search) {
+                 $q->where("name", "like", "%{$search}%")
+                   ->orWhere("title", "like", "%{$search}%");
+             })
+             ->get()
+             ->map(function ($cat) {
+                 $cat->{'screen'} = 'category';
+                 return $cat;
+             });
+
+         $matchingCompanies = Company::select(['id', 'name', 'photo as image', 'user_id', 'city', 'state'])
+             ->whereIn("status", ["Active", "active", "1"])
+             ->where("name", "like", "%{$search}%")
+             ->get();
+
+         $company = $matchingCompanies->map(function ($compItem) {
+             $compCopy = clone $compItem;
+             $compCopy->{'screen'} = 'company';
+             $categid = Product::select(['category_id as cat'])
+                 ->whereIn("status", ["Active", "active", "1"])
+                 ->where("user_id", $compCopy->user_id)
+                 ->first();
+             if (!empty($categid)) {
+                 $compCopy->{'relatedid'} = (int) $categid->cat;
+             } else {
+                 $compCopy->{'relatedid'} = (int) (Brand::where("company_id", $compCopy->id)->value('category_id') ?: 0);
+             }
+             unset($compCopy->user_id, $compCopy->city, $compCopy->state);
+             return $compCopy;
+         });
+
+         // Search registered/active brands by brand name so searching ABSON / Xtra prime / SHINEL finds them directly
+         $matchingBrandsRaw = Brand::whereIn("status", ["Active", "active", "1"])
+             ->where("name", "like", "%{$search}%")
+             ->get();
+         $matchingBrandIds = $matchingBrandsRaw->pluck('id')->unique()->values()->toArray();
+         $brandCompanyIds = $matchingBrandsRaw->pluck('company_id')->filter()->unique()->values()->toArray();
+         $brandCompaniesMap = empty($brandCompanyIds)
+             ? collect()
+             : Company::whereIn('id', $brandCompanyIds)->get(['id', 'name', 'photo'])->keyBy('id');
+
+         $brandSearchResults = $matchingBrandsRaw
+             ->unique(fn ($b) => ((int) $b->company_id) . '|' . strtolower(trim((string) $b->name)))
+             ->map(function ($b) use ($brandCompaniesMap) {
+                 $comp = $brandCompaniesMap->get($b->company_id);
+                 $compName = $comp ? trim((string) $comp->name) : '';
+                 return (object) [
+                     'id'           => (int) $b->company_id,
+                     'name'         => $compName !== '' ? "{$b->name} ({$compName})" : (string) $b->name,
+                     'image'        => ($b->image && $b->image !== 'brand/default.png') ? $b->image : ($comp->photo ?? ''),
+                     'relatedid'    => (int) ($b->category_id ?: 0),
+                     'screen'       => 'company',
+                     'company_id'   => (int) $b->company_id,
+                     'company_name' => $compName,
+                     'brand_id'     => (int) $b->id,
+                 ];
+             })
+             ->values();
+
+         $matchingCompanyUserIds = $matchingCompanies->pluck('user_id')->filter()->unique()->values()->toArray();
+
+         $product = Product::select(['id', 'name', 'image', 'user_id', 'brand_id', 'category_id'])
+             ->whereIn("status", ["Active", "active", "1"])
+             ->where(function ($q) use ($search, $matchingBrandIds, $matchingCompanyUserIds) {
+                 $q->where("name", "like", "%{$search}%")
+                   ->orWhere("description", "like", "%{$search}%");
+                 if (!empty($matchingBrandIds)) {
+                     $q->orWhereIn("brand_id", $matchingBrandIds);
+                 }
+                 if (!empty($matchingCompanyUserIds)) {
+                     $q->orWhereIn("user_id", $matchingCompanyUserIds);
+                 }
+             })
+             ->get();
+
+         $shadecard = ShadeCard::where("name", "like", "%{$search}%")->pluck('id');
+         $productattribute = $shadecard->isEmpty()
+             ? collect()
+             : ProductAttributes::select('product_id')->whereIn("color", $shadecard)->groupby('product_id')->pluck('product_id');
+         $productbyshade = $productattribute->isEmpty()
+             ? collect()
+             : Product::select(['id', 'name', 'image', 'user_id', 'brand_id', 'category_id'])
+                 ->whereIn("status", ["Active", "active", "1"])
+                 ->whereIn("id", $productattribute)
+                 ->get();
+
+         $allMatchedProducts = $product->concat($productbyshade)->unique('id')->values();
+         $allSearchProdIds = $allMatchedProducts->pluck('id')->values()->toArray();
          $firstAttrs = empty($allSearchProdIds)
              ? collect()
              : ProductAttributes::whereIn('product_id', $allSearchProdIds)->groupBy('product_id')->selectRaw('product_id, MIN(id) as attr_id')->pluck('attr_id', 'product_id');
-         $allSearchUserIds = $product->pluck('user_id')->merge($productbyshade->pluck('user_id'))->filter()->unique()->values()->toArray();
+         $allSearchUserIds = $allMatchedProducts->pluck('user_id')->filter()->unique()->values()->toArray();
          $searchCompaniesByUser = $this->resolveCompaniesByUserId($allSearchUserIds);
 
-         $mapSearchProduct = function ($p) use ($firstAttrs, $searchCompaniesByUser) {
+         $mappedProducts = $allMatchedProducts->map(function ($p) use ($firstAttrs, $searchCompaniesByUser) {
              $comp = isset($searchCompaniesByUser[(int)$p->user_id]) ? $searchCompaniesByUser[(int)$p->user_id] : null;
              $p->{'screen'} = 'product';
              $p->{'relatedid'} = $firstAttrs->get($p->id, 0);
@@ -81,16 +154,16 @@ class AppController extends Controller
              $p->{'company_name'} = $comp ? (string)$comp->name : '';
              $p->{'company_city'} = $comp ? ($this->cleanLocationValue($comp->city) ?: 'India') : 'India';
              $p->{'company_state'} = $comp ? $this->cleanLocationValue($comp->state) : '';
-             unset($p->user_id);
+             unset($p->user_id, $p->brand_id, $p->category_id);
              return $p;
-         };
-         $product = $product->map($mapSearchProduct);
-         $productbyshade = $productbyshade->map($mapSearchProduct);
-         $mergedCollection = collect();
-         // Merge the results, some of which might be empty
-         $mergedCollection = $mergedCollection
-             ->merge($category)->merge($company)->merge($product)->merge($productbyshade);
-         return json_encode(["status"=>true,"code"=>100,"msg"=>"Successfully Show","data"=>$mergedCollection]);
+         });
+
+         $mergedCollection = collect()
+             ->merge($category)
+             ->merge($company)
+             ->merge($brandSearchResults)
+             ->merge($mappedProducts);
+         return json_encode(["status"=>true,"code"=>100,"msg"=>"Successfully Show","data"=>$mergedCollection->values()]);
      }
      public function homescreen(Request $request){ 
          $rmn['company'] = array();
@@ -734,8 +807,34 @@ class AppController extends Controller
                 ->get(['id', 'name', 'image', 'maincategory_id'])
                 ->toArray();
 
-        $rmn['Brand'] = collect($rmnBrand)->unique('name')->values()->toArray();
-        $rmn['all_brands'] = collect($allBrandsRaw)->unique('name')->values()->toArray();
+        $attachCategoryIds = static function ($brandsCollection) use ($allBrandsRaw) {
+            $catsByName = [];
+            foreach ($allBrandsRaw as $rb) {
+                $key = strtolower(trim((string) ($rb->name ?? '')));
+                if ($key === '') {
+                    continue;
+                }
+                if (!isset($catsByName[$key])) {
+                    $catsByName[$key] = [];
+                }
+                if (!empty($rb->category_id)) {
+                    $catsByName[$key][] = (int) $rb->category_id;
+                }
+            }
+            return collect($brandsCollection)
+                ->unique('name')
+                ->values()
+                ->map(function ($b) use ($catsByName) {
+                    $arr = is_array($b) ? $b : $b->toArray();
+                    $key = strtolower(trim((string) ($arr['name'] ?? '')));
+                    $arr['category_ids'] = array_values(array_unique($catsByName[$key] ?? (!empty($arr['category_id']) ? [(int) $arr['category_id']] : [])));
+                    return $arr;
+                })
+                ->toArray();
+        };
+
+        $rmn['Brand'] = $attachCategoryIds($rmnBrand);
+        $rmn['all_brands'] = $attachCategoryIds($allBrandsRaw);
         $rmn['categories'] = $companyCategories;
         $rmn['products'] = $companyProducts;
         $rmn['bannerimage'] = empty($comp) ? '' : ($comp->photo ?: '');
@@ -953,16 +1052,46 @@ class AppController extends Controller
               }
           }
 
-          // 2. When inside a Company storefront (Swiggy store mode), list ONLY that company's active categories
+          // 2. When inside a Company storefront (Swiggy store mode), list ONLY that company's active product categories AND registered brand categories
           if ($scopedUid > 0) {
               $companyProdQuery = Product::whereIn("status", ["Active", "active", "1"])
                   ->where("user_id", $scopedUid);
-              $catIds = (clone $companyProdQuery)->distinct()->pluck('category_id')->toArray();
+              $prodCatIds = (clone $companyProdQuery)->distinct()->pluck('category_id')->toArray();
 
-              // Categories where current $bid specifically has active products, so same-brand stays highlighted cleanly
-              $brandCatIds = $bid > 0
-                  ? (clone $companyProdQuery)->where("brand_id", $bid)->distinct()->pluck('category_id')->flip()
-                  : collect();
+              $brandCatIdsFromBrands = $resolvedCmpId > 0
+                  ? Brand::whereIn("status", ["Active", "active", "1"])
+                      ->where("company_id", $resolvedCmpId)
+                      ->distinct()
+                      ->pluck('category_id')
+                      ->toArray()
+                  : [];
+
+              $catIds = collect($prodCatIds)
+                  ->merge($brandCatIdsFromBrands)
+                  ->filter()
+                  ->unique()
+                  ->values()
+                  ->toArray();
+
+              // Matching sibling brand IDs for current $bid (same company + brand name across categories)
+              $selectedBrandObj = $bid > 0 ? Brand::find($bid) : null;
+              $matchingBrandIds = ($selectedBrandObj && !empty($selectedBrandObj->company_id) && trim((string) $selectedBrandObj->name) !== '')
+                  ? Brand::where('company_id', $selectedBrandObj->company_id)
+                      ->where('name', $selectedBrandObj->name)
+                      ->pluck('id')
+                      ->toArray()
+                  : ($bid > 0 ? [$bid] : []);
+
+              // Categories where current $bid specifically has active products OR registered brand entries
+              $brandCatIds = collect();
+              if ($bid > 0) {
+                  $fromProds = (clone $companyProdQuery)->whereIn("brand_id", $matchingBrandIds)->distinct()->pluck('category_id');
+                  $fromBrands = Brand::whereIn("status", ["Active", "active", "1"])
+                      ->whereIn("id", $matchingBrandIds)
+                      ->distinct()
+                      ->pluck('category_id');
+                  $brandCatIds = $fromProds->merge($fromBrands)->filter()->unique()->flip();
+              }
 
               $categories = empty($catIds)
                   ? collect()
@@ -1031,39 +1160,30 @@ class AppController extends Controller
 
           $query = Product::whereIn("status", ["Active", "active", "1"]);
 
-          // Check if scoped company actually has products in this category/subcategory
+          // Enforce strict single-company isolation whenever a company/brand scope is requested.
+          // Never drop user_id filter and leak products from unrelated factories.
           if ($scopedUserId > 0) {
-              $hasCompanyProds = (clone $query)->where("user_id", $scopedUserId)
-                  ->when($scid > 0, fn($q) => $q->where(fn($sq) => $sq->where("subcategory_id", $scid)->orWhere("sid", $scid)))
-                  ->when($scid <= 0 && $cid > 0, fn($q) => $q->where("category_id", $cid))
-                  ->exists();
-              if ($hasCompanyProds) {
-                  $query->where("user_id", $scopedUserId);
-              }
+              $query->where("user_id", $scopedUserId);
+          } elseif ($cmpid > 0) {
+              $query->whereRaw('1 = 0');
           }
 
-          // Check if brand actually has products in this category/subcategory
+          // Enforce strict brand filtering across all category sibling rows sharing the same brand name & company
           if ($bid > 0) {
-              $hasBrandProds = (clone $query)->where("brand_id", $bid)
-                  ->when($scid > 0, fn($q) => $q->where(fn($sq) => $sq->where("subcategory_id", $scid)->orWhere("sid", $scid)))
-                  ->when($scid <= 0 && $cid > 0, fn($q) => $q->where("category_id", $cid))
-                  ->exists();
-              if ($hasBrandProds) {
-                  $query->where("brand_id", $bid);
-              }
+              $selectedBrand = Brand::find($bid);
+              $matchingBrandIds = ($selectedBrand && !empty($selectedBrand->company_id) && trim((string) $selectedBrand->name) !== '')
+                  ? Brand::where('company_id', $selectedBrand->company_id)
+                      ->where('name', $selectedBrand->name)
+                      ->pluck('id')
+                      ->toArray()
+                  : [$bid];
+              $query->whereIn("brand_id", !empty($matchingBrandIds) ? $matchingBrandIds : [$bid]);
           }
 
           if ($scid > 0) {
-              $hasSubcatProds = (clone $query)->where(function ($q) use ($scid) {
+              $query->where(function ($q) use ($scid) {
                   $q->where("subcategory_id", $scid)->orWhere("sid", $scid);
-              })->exists();
-              if ($hasSubcatProds) {
-                  $query->where(function ($q) use ($scid) {
-                      $q->where("subcategory_id", $scid)->orWhere("sid", $scid);
-                  });
-              } elseif ($cid > 0) {
-                  $query->where("category_id", $cid);
-              }
+              });
           } elseif ($cid > 0) {
               $query->where("category_id", $cid);
           }
