@@ -168,11 +168,12 @@ class ProductController extends Controller
                 foreach ($shades as $shadeId) {
                     foreach ($packs as $packId => $packData) {
                         $sellerPrice = (float)($packData['seller_price'] ?? 0);
-                        if (isset($packData['price']) && is_numeric($packData['price']) && (float)$packData['price'] > 0) {
-                            $customerPrice = round((float)$packData['price'], 2);
-                        } else {
-                            $customerPrice = round($sellerPrice * (1 + ($commissionRate / 100)), 2);
-                        }
+                        $customerPrice = $pricingService->calculateCustomerDisplayPrice(
+                            $sellerPrice,
+                            (float)$commissionRate,
+                            $isGroupGst,
+                            (float)$groupGstRate
+                        );
                         $mrp = isset($packData['mrp']) && is_numeric($packData['mrp']) ? round((float)$packData['mrp'], 2) : null;
                         $packLitres = $pricingService->parsePackLitres($packId);
 
@@ -216,12 +217,13 @@ class ProductController extends Controller
                 $gstRate = !empty($request->gst_rate[$key]) ? (float)$request->gst_rate[$key] : (float)($tax ?: 18.00);
                 $groupName = $request->group_name[$key] ?? 'Group 1';
 
-                // Display price (user-edited or calculated)
-                if (isset($request->price[$key]) && is_numeric($request->price[$key]) && (float)$request->price[$key] > 0) {
-                    $customerPrice = round((float)$request->price[$key], 2);
-                } else {
-                    $customerPrice = round($sellerPrice * (1 + ($commissionRate / 100)), 2);
-                }
+                // Calculate Display Price using proper GST deduction (when GST included) + commission
+                $customerPrice = $pricingService->calculateCustomerDisplayPrice(
+                    $sellerPrice,
+                    (float)$commissionRate,
+                    $isGstIncluded,
+                    (float)$gstRate
+                );
 
                 // MRP (optional)
                 $mrp = isset($request->mrp[$key]) && is_numeric($request->mrp[$key]) ? round((float)$request->mrp[$key], 2) : null;
@@ -420,8 +422,14 @@ class ProductController extends Controller
             ->orderBy('id', 'desc')
             ->get();
 
-        // Pass all box packings
-        $data['boxPackings'] = BoxPacking::all();
+        // Pass all active box packings (plus any pack IDs already used on this product)
+        $usedPackIds = $allAttributes->pluck('quantity')->unique()->filter()->values()->all();
+        $data['boxPackings'] = BoxPacking::where(function ($q) use ($usedPackIds) {
+            $q->whereIn('status', ['1', 'Active', 1]);
+            if (!empty($usedPackIds)) {
+                $q->orWhereIn('id', $usedPackIds);
+            }
+        })->orderBy('name', 'asc')->get();
 
         return view('product.edit',$data);
   }
@@ -465,9 +473,13 @@ class ProductController extends Controller
 
         foreach ($packsData as $packId => $pData) {
             $factoryPrice = (float)($pData['seller_price'] ?? 0);
-            $displayPrice = !empty($pData['price']) && is_numeric($pData['price']) 
-                ? round((float)$pData['price'], 2)
-                : round($factoryPrice * (1 + ($commissionRate / 100)), 2);
+            $displayPrice = $pricingService->calculateCustomerDisplayPrice(
+                $factoryPrice,
+                (float)$commissionRate,
+                (bool)$isGstIncluded,
+                (float)$gstRate
+            );
+            $packsData[$packId]['price'] = $displayPrice;
             $mrp = !empty($pData['mrp']) && is_numeric($pData['mrp']) ? round((float)$pData['mrp'], 2) : null;
 
             foreach ($shadeIds as $shadeId) {
@@ -611,9 +623,12 @@ class ProductController extends Controller
 
         foreach ($packs as $packId => $pData) {
             $sellerPrice = (float)($pData['seller_price'] ?? 0);
-            $displayPrice = !empty($pData['price']) && is_numeric($pData['price']) 
-                ? (float)$pData['price'] 
-                : round($sellerPrice * (1 + ($commissionRate / 100)), 2);
+            $displayPrice = $pricingService->calculateCustomerDisplayPrice(
+                $sellerPrice,
+                (float)$commissionRate,
+                (bool)$isGst,
+                (float)$gstRate
+            );
             $mrp = !empty($pData['mrp']) ? (float)$pData['mrp'] : null;
 
             ProductAttributes::updateOrCreate(
@@ -769,9 +784,15 @@ class ProductController extends Controller
         foreach ($shadeIds as $colorId) {
             foreach ($packsData as $packId => $pData) {
                 $sellerPrice = (float)($pData['seller_price'] ?? 0);
-                $displayPrice = !empty($pData['price']) && is_numeric($pData['price']) 
-                    ? (float)$pData['price'] 
-                    : round($sellerPrice * (1 + ($commissionRate / 100)), 2);
+                if ($sellerPrice <= 0) {
+                    continue;
+                }
+                $displayPrice = $pricingService->calculateCustomerDisplayPrice(
+                    $sellerPrice,
+                    (float)$commissionRate,
+                    (bool)$isGst,
+                    (float)$gstRate
+                );
                 $mrp = !empty($pData['mrp']) && is_numeric($pData['mrp']) ? (float)$pData['mrp'] : null;
 
                 ProductAttributes::create([
@@ -837,6 +858,176 @@ class ProductController extends Controller
         ]);
 
         return back()->with('success', "New shade group '{$groupName}' created successfully!");
+    }
+
+    /**
+     * Seller Action: Add, Edit/Swap, or Remove a Pack Size column on an existing Shade Group.
+     */
+    public function manageGroupSize(Request $request, $id)
+    {
+        $product = Product::findOrFail($id);
+        if ($product->user_id != Auth::id() && !Auth::user()->isAdmin()) {
+            abort(403, 'Unauthorized.');
+        }
+
+        $action = $request->input('action');
+        $groupName = trim((string) $request->input('group_name'));
+        $groupId = $request->input('group_id');
+
+        $pricingService = app(\App\Services\PaintPricingService::class);
+        $groups = $pricingService->formatShadeGroupsForProduct($product);
+
+        $targetGroup = null;
+        $targetIndex = null;
+        foreach ($groups as $idx => $g) {
+            if (($groupId && ($g['group_id'] ?? '') === $groupId) || strcasecmp($g['name'], $groupName) === 0) {
+                $targetGroup = $g;
+                $targetIndex = $idx;
+                break;
+            }
+        }
+
+        if (!$targetGroup) {
+            return back()->with('error', "Shade group '{$groupName}' not found.");
+        }
+
+        $shadeIds = (array) ($targetGroup['shades'] ?? []);
+        if (empty($shadeIds)) {
+            return back()->with('error', "Please assign at least one shade to '{$groupName}' first.");
+        }
+
+        $commissionRate = $pricingService->getEffectiveCommissionRate(
+            $product->user_id,
+            null,
+            $product->category_id,
+            null,
+            $product->maincategory_id
+        );
+        $isGst = !empty($targetGroup['is_gst_included']) ? 1 : 0;
+        $gstRate = !empty($targetGroup['gst_rate']) ? (float) $targetGroup['gst_rate'] : (float) ($product->tax ?: 18.00);
+
+        if ($action === 'add_size') {
+            $newPackId = (int) $request->input('new_pack_id');
+            if ($newPackId <= 0 || !BoxPacking::find($newPackId)) {
+                return back()->with('error', 'Please select a valid pack size.');
+            }
+            if (isset($targetGroup['packs'][$newPackId])) {
+                return back()->with('error', 'This size already exists in the selected shade group.');
+            }
+
+            $sellerPrice = max(0, (float) $request->input('seller_price', 0));
+            $mrp = $request->filled('mrp') && is_numeric($request->input('mrp'))
+                ? round((float) $request->input('mrp'), 2)
+                : null;
+            $displayPrice = $pricingService->calculateCustomerDisplayPrice($sellerPrice, (float) $commissionRate, (bool) $isGst, $gstRate);
+            $packLitres = $pricingService->parsePackLitres($newPackId);
+
+            foreach ($shadeIds as $shadeId) {
+                ProductAttributes::updateOrCreate(
+                    [
+                        'product_id' => $product->id,
+                        'color'      => $shadeId,
+                        'quantity'   => $newPackId,
+                    ],
+                    [
+                        'group_name'      => $targetGroup['name'],
+                        'seller_price'    => $sellerPrice,
+                        'price'           => $displayPrice,
+                        'oldprice'        => $mrp ?: $displayPrice,
+                        'commission_rate' => $commissionRate,
+                        'pack_litres'     => $packLitres,
+                        'is_gst_included' => $isGst,
+                        'gst_rate'        => $gstRate,
+                        'mrp'             => $mrp,
+                        'status'          => '1',
+                    ]
+                );
+            }
+
+            $packName = Helper::getboxpackingnamebyid($newPackId);
+            $groups[$targetIndex]['packs'][$newPackId] = [
+                'pack_id'      => $newPackId,
+                'pack_name'    => $packName,
+                'seller_price' => $sellerPrice,
+                'price'        => $displayPrice,
+                'mrp'          => $mrp,
+            ];
+            $msg = "Added size '{$packName}' to '{$targetGroup['name']}'.";
+        } elseif ($action === 'edit_size') {
+            $oldPackId = (int) $request->input('old_pack_id');
+            $newPackId = (int) $request->input('new_pack_id');
+            if ($oldPackId <= 0 || $newPackId <= 0 || !BoxPacking::find($newPackId)) {
+                return back()->with('error', 'Please select a valid replacement pack size.');
+            }
+            if ($oldPackId === $newPackId) {
+                return back()->with('warning', 'The selected size is already assigned.');
+            }
+            if (isset($targetGroup['packs'][$newPackId])) {
+                return back()->with('error', 'Target size already exists in this shade group. Remove or update it directly instead.');
+            }
+
+            $newPackLitres = $pricingService->parsePackLitres($newPackId);
+            ProductAttributes::where('product_id', $product->id)
+                ->whereIn('color', $shadeIds)
+                ->where('quantity', $oldPackId)
+                ->update([
+                    'quantity'    => $newPackId,
+                    'pack_litres' => $newPackLitres,
+                ]);
+
+            $oldPackData = $groups[$targetIndex]['packs'][$oldPackId] ?? ['seller_price' => 0, 'price' => 0, 'mrp' => null];
+            unset($groups[$targetIndex]['packs'][$oldPackId]);
+            $newPackName = Helper::getboxpackingnamebyid($newPackId);
+            $oldPackData['pack_id'] = $newPackId;
+            $oldPackData['pack_name'] = $newPackName;
+            $groups[$targetIndex]['packs'][$newPackId] = $oldPackData;
+            $msg = "Updated size to '{$newPackName}' in '{$targetGroup['name']}'.";
+        } elseif ($action === 'remove_size') {
+            $packId = (int) $request->input('pack_id');
+            if (count($targetGroup['packs'] ?? []) <= 1) {
+                return back()->with('error', 'At least one size must remain in a shade group.');
+            }
+
+            ProductAttributes::where('product_id', $product->id)
+                ->whereIn('color', $shadeIds)
+                ->where('quantity', $packId)
+                ->delete();
+
+            $packName = Helper::getboxpackingnamebyid($packId);
+            unset($groups[$targetIndex]['packs'][$packId]);
+            $msg = "Removed size '{$packName}' from '{$targetGroup['name']}'.";
+        } else {
+            return back()->with('error', 'Unsupported size action.');
+        }
+
+        if (\Illuminate\Support\Facades\Schema::hasColumn('products', 'shade_groups')) {
+            $product->update([
+                'shade_groups' => array_map(function ($g) {
+                    return [
+                        'group_id'        => $g['group_id'] ?? '',
+                        'name'            => $g['name'],
+                        'shades'          => (array) $g['shades'],
+                        'is_gst_included' => $g['is_gst_included'],
+                        'gst_rate'        => $g['gst_rate'],
+                        'packs'           => $g['packs'],
+                    ];
+                }, $groups),
+            ]);
+        }
+
+        \App\Models\ProductReviewHistory::create([
+            'product_id'      => $product->id,
+            'company_id'      => $product->user?->company?->id ?? 0,
+            'seller_user_id'  => Auth::id(),
+            'reviewer_id'     => Auth::user()->isAdmin() ? Auth::id() : null,
+            'action'          => 'seller_updated_group_sizes',
+            'previous_status' => $product->approval_status,
+            'new_status'      => $product->approval_status,
+            'notes'           => $msg,
+            'metadata'        => $request->only(['action', 'group_name', 'old_pack_id', 'new_pack_id', 'pack_id']),
+        ]);
+
+        return back()->with('success', $msg);
     }
      public function productdetail(Request $request){ 
          $rt=array();$rmn["sellerdetail"]=array();

@@ -147,7 +147,21 @@ class ProductResource extends Resource
                                                 ->placeholder('Select a BoxPacking')
                                                 ->options(fn () => \Illuminate\Support\Facades\Cache::remember('filament_boxpackings_pluck', 300, fn() => BoxPacking::pluck('name', 'id')))
                                                 ->searchable()
-                                                ->label('BoxPacking')
+                                                ->label('BoxPacking / Size')
+                                                ->createOptionForm([
+                                                    TextInput::make('name')->label('Size Name')->placeholder('e.g. 4 Ltr (4 pcs)')->required(),
+                                                    TextInput::make('pcs')->label('Pcs / Box')->numeric()->default(1)->required(),
+                                                ])
+                                                ->createOptionUsing(function (array $data) {
+                                                    $packing = BoxPacking::create([
+                                                        'name' => trim($data['name']),
+                                                        'pcs' => (int) ($data['pcs'] ?? 1),
+                                                        'maincategory_id' => 0,
+                                                        'status' => '1',
+                                                    ]);
+                                                    \Illuminate\Support\Facades\Cache::forget('filament_boxpackings_pluck');
+                                                    return $packing->id;
+                                                })
                                                 ->reactive(),
                                             
                                                Select::make('color')

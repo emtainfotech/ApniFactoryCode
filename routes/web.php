@@ -17,6 +17,7 @@ use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\PaintPricingController;
+use App\Http\Controllers\BoxPackingController;
 /*
 |--------------------------------------------------------------------------
 | Web Routes
@@ -181,6 +182,9 @@ Route::group(['middleware' => ['auth']], function () {
             $data['step1Groups'] = !empty($request->input('selected_groups_json')) 
                 ? (is_string($request->input('selected_groups_json')) ? json_decode($request->input('selected_groups_json'), true) : $request->input('selected_groups_json')) 
                 : [];
+            $data['allBoxPackings'] = \App\Models\BoxPacking::whereIn('status', ['1', 'Active', 1])
+                ->orderBy('name', 'asc')
+                ->get(['id', 'name', 'pcs']);
 
             return view('product.addnext', $data);
         });
@@ -194,6 +198,8 @@ Route::delete('/product/filter/{id}', [ProductController::class, 'destroyFilter'
         Route::post('/seller/product/{id}/add-shade-to-group', [ProductController::class, 'addShadeToGroup'])->name('seller.product.add-shade-to-group')->whereNumber('id');
         Route::post('/seller/product/{id}/remove-shade-from-group', [ProductController::class, 'removeShadeFromGroup'])->name('seller.product.remove-shade-from-group')->whereNumber('id');
         Route::post('/seller/product/{id}/create-shade-group', [ProductController::class, 'createShadeGroup'])->name('seller.product.create-shade-group')->whereNumber('id');
+        Route::post('/seller/product/{id}/manage-group-size', [ProductController::class, 'manageGroupSize'])->name('seller.product.manage-group-size')->whereNumber('id');
+        Route::post('/seller/boxpacking/quick-create', [BoxPackingController::class, 'quickStore'])->name('seller.boxpacking.quick-create');
         Route::post('/seller/addproductattribute', [ProductAttributesController::class,"store"])->name('product.addproductattribute');
         
         // Paint & Universal Smart Pricing Routes (Product-wise and Category-wise)

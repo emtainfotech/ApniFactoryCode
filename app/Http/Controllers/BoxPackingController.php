@@ -39,6 +39,61 @@ class BoxPackingController extends Controller
     }
 
     /**
+     * Quick-create a pack size (BoxPacking) directly from Seller Add/Edit Product forms.
+     */
+    public function quickStore(Request $request)
+    {
+        $validated = $request->validate([
+            'name'            => 'required|string|max:100',
+            'pcs'             => 'nullable|integer|min:1|max:10000',
+            'maincategory_id' => 'nullable|integer',
+        ]);
+
+        $name = trim((string) $validated['name']);
+        $pcs = !empty($validated['pcs']) ? (int) $validated['pcs'] : 1;
+        $mainCatId = !empty($validated['maincategory_id']) ? (int) $validated['maincategory_id'] : 0;
+
+        $existing = BoxPacking::whereRaw('LOWER(name) = ?', [strtolower($name)])->first();
+        if ($existing) {
+            if (!in_array((string) $existing->status, ['1', 'Active', 'active'], true)) {
+                $existing->update(['status' => '1']);
+            }
+            \Illuminate\Support\Facades\Cache::forget('filament_boxpackings_pluck');
+
+            return response()->json([
+                'status'  => true,
+                'created' => false,
+                'message' => 'Size already exists and is now selected.',
+                'packing' => [
+                    'id'   => (int) $existing->id,
+                    'name' => (string) $existing->name,
+                    'pcs'  => (int) ($existing->pcs ?: 1),
+                ],
+            ]);
+        }
+
+        $packing = BoxPacking::create([
+            'name'            => $name,
+            'pcs'             => $pcs,
+            'maincategory_id' => $mainCatId,
+            'status'          => '1',
+        ]);
+
+        \Illuminate\Support\Facades\Cache::forget('filament_boxpackings_pluck');
+
+        return response()->json([
+            'status'  => true,
+            'created' => true,
+            'message' => "Size '{$packing->name}' created successfully.",
+            'packing' => [
+                'id'   => (int) $packing->id,
+                'name' => (string) $packing->name,
+                'pcs'  => (int) ($packing->pcs ?: 1),
+            ],
+        ]);
+    }
+
+    /**
      * Display the specified resource.
      *
      * @param  \App\Models\BoxPacking  $boxPacking

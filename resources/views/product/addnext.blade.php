@@ -125,9 +125,9 @@
                         <div class="small">
                             <strong>Pricing & Admin Review Guidelines:</strong>
                             <ul class="mb-0 mt-1 ps-3">
-                                <li><strong>Factory Price:</strong> Base manufacturing rate you receive for all shades in this group.</li>
-                                <li><strong>Display Price (Blocked / Non-Editable):</strong> Display price is strictly locked and cannot be edited. It calculates automatically as <code>Factory Price + {{ number_format($effectiveCommission, 2) }}%</code> commission.</li>
-                                <li><strong>GST Included:</strong> If GST is included, specify <strong>How much GST (%)</strong> (e.g. 18%, 28%, 12%, 5%). Products with GST included land in the Admin Review Bucket for approval.</li>
+                                <li><strong>Factory Price:</strong> Base manufacturing rate you enter for all shades in this group.</li>
+                                <li><strong>GST Included in Factory Price:</strong> If checked, enter <strong>How much GST (%)</strong> (e.g. 5%, 12%, 18%, 28%). The system deducts that GST using the proper GST formula (<code>Factory Price &divide; (1 + GST%/100)</code>) and then adds <strong>{{ number_format($effectiveCommission, 2) }}%</strong> commission.</li>
+                                <li><strong>Display Price (Locked / Non-Editable):</strong> Calculated automatically as <code>Ex-GST Base + {{ number_format($effectiveCommission, 2) }}%</code> commission.</li>
                             </ul>
                         </div>
                     </div>
@@ -212,10 +212,44 @@
 </div>
 <!--end page wrapper -->
 
+<!-- Quick Create Size Modal (Step 2) -->
+<div class="modal fade" id="step2CreateSizeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-sm modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-light py-2">
+                <h6 class="modal-title fw-bold mb-0"><i class="fa-solid fa-box-open me-1 text-primary"></i> Create New Size</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="step2NewSizeGroupId" value="">
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Size / Pack Name <span class="text-danger">*</span></label>
+                    <input type="text" id="step2NewSizeName" class="form-control form-control-sm" placeholder="e.g. 4 Ltr (4 pcs)">
+                </div>
+                <div>
+                    <label class="form-label small fw-semibold">Pcs / Box</label>
+                    <input type="number" min="1" id="step2NewSizePcs" class="form-control form-control-sm" value="1">
+                </div>
+                <div id="step2NewSizeError" class="text-danger small mt-2 d-none"></div>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary btn-sm" id="step2NewSizeSaveBtn" onclick="saveNewSizeStep2()">Save &amp; Add Size</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
 // State Management for Shade Groups
 const allShades = @json(array_values($selectedShadeMap));
 const allPacks = @json($selectedPackMap); // { pack_id: "Pack Name" }
+const allAvailablePacks = @json(($allBoxPackings ?? collect())->map(fn($p) => ['id' => (int)$p->id, 'name' => (string)$p->name])->values());
+allAvailablePacks.forEach(p => {
+    if (!allPacks[String(p.id)]) {
+        allPacks[String(p.id)] = p.name;
+    }
+});
 const packIds = Object.keys(allPacks);
 const commissionRate = parseFloat("{{ $effectiveCommission }}") || 33.33;
 const defaultTaxRate = parseFloat("{{ $defaultTax }}") || 18.00;
@@ -274,11 +308,48 @@ function getAssignedShadeIds(excludeGroupId = null) {
     return assigned;
 }
 
-// Helper: Calculate Display Price strictly from factory price
-function calcDisplayPrice(factoryPrice) {
+// Helper: Extract Ex-GST Base Price using proper GST formula: entered / (1 + gst%/100)
+function calcExGstBase(factoryPrice, isGstIncluded = false, gstRate = 0) {
     const val = parseFloat(factoryPrice);
     if (isNaN(val) || val <= 0) return '';
-    return (val * (1 + (commissionRate / 100))).toFixed(2);
+    const g = parseFloat(gstRate) || 0;
+    if (isGstIncluded && g > 0) {
+        return (val / (1 + (g / 100))).toFixed(2);
+    }
+    return val.toFixed(2);
+}
+
+// Helper: Calculate Display Price (deducting GST properly first if included, then adding commission)
+function calcDisplayPrice(factoryPrice, isGstIncluded = false, gstRate = 0) {
+    const val = parseFloat(factoryPrice);
+    if (isNaN(val) || val <= 0) return '';
+    const g = parseFloat(gstRate) || 0;
+    const base = (isGstIncluded && g > 0) ? (val / (1 + (g / 100))) : val;
+    return (base * (1 + (commissionRate / 100))).toFixed(2);
+}
+
+// Recalculate all packs in a group when GST toggle or GST % changes
+function recalculateGroupPackPrices(grp) {
+    if (!grp) return;
+    const gPackIds = (grp.pack_ids && grp.pack_ids.length > 0) ? grp.pack_ids.map(String) : [];
+    gPackIds.forEach(pid => {
+        if (!grp.packs[pid]) {
+            grp.packs[pid] = { seller_price: '', price: '', mrp: '' };
+        }
+        const sp = grp.packs[pid].seller_price;
+        const dp = calcDisplayPrice(sp, grp.is_gst_included, grp.gst_rate);
+        grp.packs[pid].price = dp;
+
+        const dispInput = document.getElementById(`disp_${grp.id}_${pid}`);
+        if (dispInput) {
+            dispInput.value = dp;
+        }
+        const exGstEl = document.getElementById(`exgst_${grp.id}_${pid}`);
+        if (exGstEl) {
+            const base = calcExGstBase(sp, grp.is_gst_included, grp.gst_rate);
+            exGstEl.textContent = (grp.is_gst_included && base) ? `Ex-GST Base: ₹${base}` : '';
+        }
+    });
 }
 
 // Render All Groups
@@ -296,6 +367,7 @@ function renderGroups() {
         const otherAssigned = getAssignedShadeIds(group.id);
         const availableToAdd = allShades.filter(s => !otherAssigned.has(s.id) && !group.shades.includes(s.id));
         const groupPackIds = (group.pack_ids && group.pack_ids.length > 0) ? group.pack_ids.map(String) : packIds;
+        const availablePacksToAdd = allAvailablePacks.filter(p => !groupPackIds.includes(String(p.id)));
 
         html += `
         <div class="card border group-card mb-4 shadow-sm" id="card_${group.id}">
@@ -312,7 +384,21 @@ function renderGroups() {
                         </div>
                     </div>
                     
-                    <div class="d-flex align-items-center gap-3">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <!-- Add Size Dropdown -->
+                        <div class="dropdown">
+                            <button class="btn btn-outline-secondary btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                <i class="fa-solid fa-ruler-combined me-1"></i> Add Size
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end shadow" style="max-height: 260px; overflow-y: auto;">
+                                <li><a class="dropdown-item small fw-bold text-primary" href="javascript:;" onclick="openStep2CreateSizeModal('${group.id}')"><i class="fa-solid fa-plus me-1"></i> Create New Size...</a></li>
+                                ${availablePacksToAdd.length > 0 ? '<li><hr class="dropdown-divider"></li>' : ''}
+                                ${availablePacksToAdd.map(p => `
+                                    <li><a class="dropdown-item small py-1" href="javascript:;" onclick="addPackSizeToGroupStep2('${group.id}', ${p.id})">${escapeHtml(p.name)}</a></li>
+                                `).join('')}
+                            </ul>
+                        </div>
+
                         <!-- GST Included Checkbox & Rate Input -->
                         <div class="d-flex align-items-center gap-2 bg-light px-3 py-1.5 rounded border">
                             <div class="form-check mb-0">
@@ -324,10 +410,10 @@ function renderGroups() {
                             </div>
                             
                             <div id="gstRateBox_${group.id}" class="d-flex align-items-center gap-1 ms-2" style="${group.is_gst_included ? '' : 'display: none !important;'}">
-                                <label class="small text-muted mb-0">Rate:</label>
-                                <div class="input-group input-group-sm" style="width: 85px;">
+                                <label class="small text-muted mb-0">GST %:</label>
+                                <div class="input-group input-group-sm" style="width: 90px;">
                                     <input type="number" step="0.01" min="0" max="100" class="form-control form-control-sm text-center fw-bold" 
-                                        value="${group.gst_rate || defaultTaxRate}" onchange="updateGroupGstRate('${group.id}', this.value)">
+                                        value="${group.gst_rate || defaultTaxRate}" oninput="updateGroupGstRate('${group.id}', this.value)">
                                     <span class="input-group-text p-1">%</span>
                                 </div>
                             </div>
@@ -343,9 +429,9 @@ function renderGroups() {
 
                 <!-- GST Notice Banner if checked -->
                 ${group.is_gst_included ? `
-                    <div class="alert alert-warning py-1 px-3 mt-2 mb-0 small border-warning d-flex align-items-center gap-2">
-                        <i class="fa-solid fa-triangle-exclamation text-warning"></i>
-                        <span><strong>GST Included:</strong> All packings in this group will be routed to Admin Review Bucket for Display Price approval with <strong>${group.gst_rate}%</strong> GST.</span>
+                    <div class="alert alert-warning py-1.5 px-3 mt-2 mb-0 small border-warning d-flex align-items-center gap-2">
+                        <i class="fa-solid fa-calculator text-warning"></i>
+                        <span><strong>GST (${group.gst_rate}%) Included in Factory Price:</strong> Deducting GST via <code>Price &divide; ${(1 + (parseFloat(group.gst_rate || defaultTaxRate) / 100)).toFixed(2)}</code>, then adding <strong>${commissionRate}%</strong> commission to compute Display Price.</span>
                     </div>
                 ` : ''}
 
@@ -399,10 +485,22 @@ function renderGroups() {
                     <table class="table table-bordered align-middle mb-0 text-center" style="width: 100%;">
                         <thead class="table-dark">
                             <tr>
-                                <th style="width: 220px; text-align: left;" class="ps-3">Pricing Tier</th>
+                                <th style="width: 230px; text-align: left;" class="ps-3">Pricing Tier</th>
                                 ${groupPackIds.map(pid => `
-                                    <th style="min-width: 120px;">
-                                        <div class="fw-bold">${escapeHtml(allPacks[pid] || 'Pack #' + pid)}</div>
+                                    <th style="min-width: 150px;">
+                                        <div class="d-flex align-items-center justify-content-center gap-1">
+                                            <select class="form-select form-select-sm bg-dark text-white border-secondary py-0 px-1 fw-bold"
+                                                    style="font-size: 0.78rem; max-width: 135px;"
+                                                    title="Edit / change pack size"
+                                                    onchange="editPackSizeInGroupStep2('${group.id}', '${pid}', this.value)">
+                                                ${allAvailablePacks.map(ap => `
+                                                    <option value="${ap.id}" ${String(ap.id) === String(pid) ? 'selected' : ''}>${escapeHtml(ap.name)}</option>
+                                                `).join('')}
+                                            </select>
+                                            ${groupPackIds.length > 1 ? `
+                                                <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1" style="line-height: 1.1;" onclick="removePackSizeFromGroupStep2('${group.id}', '${pid}')" title="Remove size column">&times;</button>
+                                            ` : ''}
+                                        </div>
                                     </th>
                                 `).join('')}
                             </tr>
@@ -412,10 +510,11 @@ function renderGroups() {
                             <tr class="table-light">
                                 <td class="text-start ps-3 fw-bold text-dark">
                                     <span class="badge bg-secondary me-1 tier-badge">1. Factory Price</span>
-                                    <div class="small text-muted fw-normal">Base manufacturing rate you receive</div>
+                                    <div class="small text-muted fw-normal">${group.is_gst_included ? `Enter GST-incl. price (${group.gst_rate}% GST)` : 'Base manufacturing rate'}</div>
                                 </td>
                                 ${groupPackIds.map(pid => {
                                     const pVal = group.packs[pid] ? group.packs[pid].seller_price : '';
+                                    const exGstVal = group.is_gst_included ? calcExGstBase(pVal, group.is_gst_included, group.gst_rate) : '';
                                     return `
                                         <td>
                                             <div class="input-group input-group-sm">
@@ -425,6 +524,7 @@ function renderGroups() {
                                                     placeholder="0.00" 
                                                     oninput="handleFactoryPriceChange('${group.id}', '${pid}', this.value)" required>
                                             </div>
+                                            <div class="small text-success fw-semibold mt-1" id="exgst_${group.id}_${pid}" style="font-size: 11px;">${exGstVal ? 'Ex-GST Base: ₹' + exGstVal : ''}</div>
                                         </td>
                                     `;
                                 }).join('')}
@@ -434,11 +534,12 @@ function renderGroups() {
                             <tr style="background-color: #f8f9fa;">
                                 <td class="text-start ps-3 fw-bold text-primary">
                                     <span class="badge bg-primary me-1 tier-badge">2. Display Price</span>
-                                    <span class="badge bg-light text-secondary border ms-1" style="font-size:0.68rem;"><i class="fa-solid fa-lock me-1"></i>Blocked</span>
-                                    <div class="small text-muted fw-normal">+${commissionRate}% comm. (Auto-calculated)</div>
+                                    <span class="badge bg-light text-secondary border ms-1" style="font-size:0.68rem;"><i class="fa-solid fa-lock me-1"></i>Locked</span>
+                                    <div class="small text-muted fw-normal">${group.is_gst_included ? `Ex-GST + ${commissionRate}% comm.` : `+${commissionRate}% comm. (Auto)`}</div>
                                 </td>
                                 ${groupPackIds.map(pid => {
-                                    const dVal = group.packs[pid] ? group.packs[pid].price : '';
+                                    const dVal = calcDisplayPrice(group.packs[pid] ? group.packs[pid].seller_price : '', group.is_gst_included, group.gst_rate);
+                                    if (group.packs[pid]) group.packs[pid].price = dVal;
                                     return `
                                         <td>
                                             <div class="input-group input-group-sm">
@@ -492,7 +593,7 @@ function renderGroups() {
     if (globalNoticePill) {
         if (hasAnyGst) {
             globalNoticePill.className = 'badge bg-light-warning text-dark px-3 py-2 border border-warning';
-            globalNoticePill.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-warning me-1"></i> <strong>GST Included marked in groups:</strong> Product will be sent to Admin Review Bucket for display price approval.';
+            globalNoticePill.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-warning me-1"></i> <strong>GST Included marked in groups:</strong> GST deducted automatically & sent to Admin Review Bucket.';
         } else {
             globalNoticePill.className = 'badge bg-light-secondary text-secondary px-3 py-2 border';
             globalNoticePill.innerHTML = '<i class="fa-solid fa-shield-halved me-1"></i> No GST-inclusive groups selected. Direct publishing enabled.';
@@ -553,10 +654,10 @@ function toggleGroupGst(groupId, isChecked) {
     const grp = groups.find(g => g.id === groupId);
     if (grp) {
         grp.is_gst_included = isChecked;
-        const rateBox = document.getElementById('gstRateBox_' + groupId);
-        if (rateBox) {
-            rateBox.style.display = isChecked ? 'flex' : 'none';
+        if (!grp.gst_rate || grp.gst_rate <= 0) {
+            grp.gst_rate = defaultTaxRate;
         }
+        recalculateGroupPackPrices(grp);
         renderGroups();
     }
 }
@@ -564,8 +665,125 @@ function toggleGroupGst(groupId, isChecked) {
 function updateGroupGstRate(groupId, rateVal) {
     const grp = groups.find(g => g.id === groupId);
     if (grp) {
-        grp.gst_rate = parseFloat(rateVal) || defaultTaxRate;
+        const parsed = parseFloat(rateVal);
+        grp.gst_rate = isNaN(parsed) ? 0 : parsed;
+        recalculateGroupPackPrices(grp);
     }
+}
+
+function addPackSizeToGroupStep2(groupId, newPackId) {
+    newPackId = parseInt(newPackId, 10);
+    const grp = groups.find(g => g.id === groupId);
+    if (!grp || !newPackId) return;
+    if (!grp.pack_ids.includes(newPackId)) {
+        grp.pack_ids.push(newPackId);
+    }
+    if (!grp.packs[String(newPackId)]) {
+        grp.packs[String(newPackId)] = { seller_price: '', price: '', mrp: '' };
+    }
+    renderGroups();
+}
+
+function editPackSizeInGroupStep2(groupId, oldPackId, newPackId) {
+    oldPackId = parseInt(oldPackId, 10);
+    newPackId = parseInt(newPackId, 10);
+    const grp = groups.find(g => g.id === groupId);
+    if (!grp || oldPackId === newPackId) return;
+    if (grp.pack_ids.includes(newPackId)) {
+        alert('This size is already present in the group.');
+        renderGroups();
+        return;
+    }
+    grp.pack_ids = grp.pack_ids.map(pid => pid === oldPackId ? newPackId : pid);
+    const prevPackData = grp.packs[String(oldPackId)] || { seller_price: '', price: '', mrp: '' };
+    delete grp.packs[String(oldPackId)];
+    grp.packs[String(newPackId)] = prevPackData;
+    renderGroups();
+}
+
+function removePackSizeFromGroupStep2(groupId, packId) {
+    packId = parseInt(packId, 10);
+    const grp = groups.find(g => g.id === groupId);
+    if (!grp || grp.pack_ids.length <= 1) return;
+    grp.pack_ids = grp.pack_ids.filter(pid => pid !== packId);
+    delete grp.packs[String(packId)];
+    renderGroups();
+}
+
+function openStep2CreateSizeModal(groupId) {
+    document.getElementById('step2NewSizeGroupId').value = groupId || '';
+    document.getElementById('step2NewSizeName').value = '';
+    document.getElementById('step2NewSizePcs').value = '1';
+    const err = document.getElementById('step2NewSizeError');
+    if (err) { err.textContent = ''; err.classList.add('d-none'); }
+    const el = document.getElementById('step2CreateSizeModal');
+    if (window.bootstrap && window.bootstrap.Modal) {
+        window.bootstrap.Modal.getOrCreateInstance(el).show();
+    } else if (window.jQuery) {
+        window.jQuery(el).modal('show');
+    }
+}
+
+function saveNewSizeStep2() {
+    const nameEl = document.getElementById('step2NewSizeName');
+    const pcsEl = document.getElementById('step2NewSizePcs');
+    const errEl = document.getElementById('step2NewSizeError');
+    const btn = document.getElementById('step2NewSizeSaveBtn');
+    const groupId = document.getElementById('step2NewSizeGroupId').value;
+
+    const name = (nameEl.value || '').trim();
+    const pcs = parseInt(pcsEl.value || '1', 10) || 1;
+    if (!name) {
+        errEl.textContent = 'Please enter a size name.';
+        errEl.classList.remove('d-none');
+        return;
+    }
+
+    btn.disabled = true;
+    const origText = btn.textContent;
+    btn.textContent = 'Saving...';
+
+    const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}';
+    fetch('{{ route('seller.boxpacking.quick-create') }}', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'X-CSRF-TOKEN': token
+        },
+        body: JSON.stringify({ name: name, pcs: pcs, maincategory_id: {{ (int)($formdata['maincategory'] ?? 0) }} })
+    })
+    .then(r => r.json())
+    .then(res => {
+        btn.disabled = false;
+        btn.textContent = origText;
+        if (res && res.status && res.packing) {
+            const pId = parseInt(res.packing.id, 10);
+            allPacks[String(pId)] = res.packing.name;
+            if (!allAvailablePacks.some(p => p.id === pId)) {
+                allAvailablePacks.push({ id: pId, name: res.packing.name });
+            }
+            if (!packIds.includes(String(pId))) {
+                packIds.push(String(pId));
+            }
+            addPackSizeToGroupStep2(groupId, pId);
+            const el = document.getElementById('step2CreateSizeModal');
+            if (window.bootstrap && window.bootstrap.Modal) {
+                window.bootstrap.Modal.getOrCreateInstance(el).hide();
+            } else if (window.jQuery) {
+                window.jQuery(el).modal('hide');
+            }
+        } else {
+            errEl.textContent = (res && res.message) || 'Could not create size.';
+            errEl.classList.remove('d-none');
+        }
+    })
+    .catch(() => {
+        btn.disabled = false;
+        btn.textContent = origText;
+        errEl.textContent = 'Network error while saving size.';
+        errEl.classList.remove('d-none');
+    });
 }
 
 function addShadeToGroup(groupId, shadeId) {
@@ -590,7 +808,7 @@ function removeShadeFromGroup(groupId, shadeId) {
     renderGroups();
 }
 
-// Pricing Input Handlers: Auto-calculates blocked display price
+// Pricing Input Handlers: Auto-calculates blocked display price using GST deduction + commission
 function handleFactoryPriceChange(groupId, packId, val) {
     const grp = groups.find(g => g.id === groupId);
     if (!grp) return;
@@ -600,13 +818,17 @@ function handleFactoryPriceChange(groupId, packId, val) {
     }
     grp.packs[packId].seller_price = val;
 
-    // Auto-calculate Display Price directly below Factory Price (Locked / Non-editable)
-    const displayVal = calcDisplayPrice(val);
+    const displayVal = calcDisplayPrice(val, grp.is_gst_included, grp.gst_rate);
     grp.packs[packId].price = displayVal;
 
     const dispInput = document.getElementById(`disp_${groupId}_${packId}`);
     if (dispInput) {
         dispInput.value = displayVal;
+    }
+    const exGstEl = document.getElementById(`exgst_${groupId}_${packId}`);
+    if (exGstEl) {
+        const base = calcExGstBase(val, grp.is_gst_included, grp.gst_rate);
+        exGstEl.textContent = (grp.is_gst_included && base) ? `Ex-GST Base: ₹${base}` : '';
     }
 }
 
@@ -677,7 +899,7 @@ function handleFormSubmit(event) {
             gPackIds.forEach(packId => {
                 const pData = grp.packs[packId] || {};
                 const sPrice = pData.seller_price || 0;
-                const dPrice = pData.price || calcDisplayPrice(sPrice);
+                const dPrice = pData.price || calcDisplayPrice(sPrice, grp.is_gst_included, grp.gst_rate);
                 const mrp = pData.mrp || '';
 
                 flatContainer.innerHTML += `

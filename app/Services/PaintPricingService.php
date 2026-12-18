@@ -117,6 +117,44 @@ class PaintPricingService
     }
 
     /**
+     * Extract base Ex-GST factory price using the proper GST back-calculation formula:
+     *   Base = EnteredPrice / (1 + gstRate / 100)
+     */
+    public function extractBaseFactoryPrice(float $enteredFactoryPrice, bool $isGstIncluded = false, float $gstRate = 0.0): float
+    {
+        if ($enteredFactoryPrice <= 0) {
+            return 0.0;
+        }
+        if ($isGstIncluded && $gstRate > 0) {
+            return round($enteredFactoryPrice / (1 + ($gstRate / 100)), 2);
+        }
+        return round($enteredFactoryPrice, 2);
+    }
+
+    /**
+     * Calculate customer Display Price:
+     * If GST is included in entered Factory Price, deduct GST using proper GST formula first,
+     * then apply platform commission on the ex-GST base price.
+     *
+     * Formula: round((enteredPrice / (1 + gstRate/100)) * (1 + commissionRate/100), 2)
+     */
+    public function calculateCustomerDisplayPrice(
+        float $enteredFactoryPrice,
+        float $commissionRate,
+        bool $isGstIncluded = false,
+        float $gstRate = 0.0
+    ): float {
+        if ($enteredFactoryPrice <= 0) {
+            return 0.0;
+        }
+        $basePrice = ($isGstIncluded && $gstRate > 0)
+            ? ($enteredFactoryPrice / (1 + ($gstRate / 100)))
+            : $enteredFactoryPrice;
+
+        return round($basePrice * (1 + ($commissionRate / 100)), 2);
+    }
+
+    /**
      * Update all products' display prices when an admin changes a category/maincategory commission rate.
      * Formula: Display Price = round(Factory Price * (1 + new_commission / 100), 2)
      */
@@ -175,7 +213,14 @@ class PaintPricingService
                 }
 
                 if ($factoryPrice > 0) {
-                    $newDisplayPrice = round((float)$factoryPrice * (1 + ($effectiveRate / 100)), 2);
+                    $isGstAttr = !empty($attr->is_gst_included) && ((int) $attr->is_gst_included === 1 || $attr->is_gst_included === '1');
+                    $gstAttrRate = !empty($attr->gst_rate) ? (float) $attr->gst_rate : (float) ($product->tax ?: 18.00);
+                    $newDisplayPrice = $this->calculateCustomerDisplayPrice(
+                        (float) $factoryPrice,
+                        (float) $effectiveRate,
+                        $isGstAttr,
+                        $gstAttrRate
+                    );
 
                     $attrUpdates = [
                         'price' => $newDisplayPrice,

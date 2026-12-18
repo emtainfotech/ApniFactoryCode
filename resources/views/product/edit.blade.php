@@ -272,13 +272,33 @@
                                 <div class="col-md-4">
                                     <label class="form-label small fw-bold">GST Included?</label>
                                     <div class="form-check mt-1">
-                                        <input class="form-check-input" type="checkbox" name="is_gst_included" value="1" id="new_grp_gst">
-                                        <label class="form-check-label small" for="new_grp_gst">Yes, include GST (Sends to Review Bucket)</label>
+                                        <input class="form-check-input" type="checkbox" name="is_gst_included" value="1" id="new_grp_gst" onchange="toggleNewGroupGst(this.checked)">
+                                        <label class="form-check-label small" for="new_grp_gst">Yes, Factory Price includes GST</label>
                                     </div>
                                 </div>
-                                <div class="col-md-4">
-                                    <label class="form-label small fw-bold">GST Rate (%)</label>
-                                    <input type="number" step="0.01" name="gst_rate" class="form-control form-control-sm" value="{{ $detail->tax ?: 18 }}" placeholder="18">
+                                <div class="col-md-4" id="new_grp_gst_rate_wrap" style="display: none;">
+                                    <label class="form-label small fw-bold">How much GST (%)?</label>
+                                    <div class="input-group input-group-sm">
+                                        <input type="number" step="0.01" min="0" max="100" name="gst_rate" id="new_grp_gst_rate" class="form-control form-control-sm" value="{{ $detail->tax ?: 18 }}" placeholder="18" oninput="recalcNewGroupAll()">
+                                        <span class="input-group-text">%</span>
+                                    </div>
+                                </div>
+                                <div class="col-12">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <label class="form-label small fw-bold mb-0">Select Pack Sizes for New Group:</label>
+                                        <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" style="font-size:0.75rem;" onclick="openEditQuickCreateSizeModal('new_group')">
+                                            <i class="fa-solid fa-plus me-1"></i> Create New Size
+                                        </button>
+                                    </div>
+                                    <div class="d-flex flex-wrap gap-2 p-2 bg-white rounded border" id="newGroupPackCheckboxes">
+                                        @foreach($boxPackings as $bp)
+                                            @php $isInitChecked = in_array((int)$bp->id, array_map('intval', $distinctPackIds), true); @endphp
+                                            <div class="form-check form-check-inline mb-0">
+                                                <input class="form-check-input new-grp-pack-toggle" type="checkbox" value="{{ $bp->id }}" id="new_grp_pack_chk_{{ $bp->id }}" {{ $isInitChecked ? 'checked' : '' }} onchange="toggleNewGroupPackCol('{{ $bp->id }}', this.checked)">
+                                                <label class="form-check-label small" for="new_grp_pack_chk_{{ $bp->id }}">{{ $bp->name }}</label>
+                                            </div>
+                                        @endforeach
+                                    </div>
                                 </div>
                                 <div class="col-12">
                                     <label class="form-label small fw-bold">Assign Shades (Only unassigned shades shown):</label>
@@ -301,21 +321,24 @@
                                 <div class="col-12">
                                     <label class="form-label small fw-bold">Base Factory Prices for Pack Sizes:</label>
                                     <div class="table-responsive">
-                                        <table class="table table-sm table-bordered bg-white text-center mb-0">
+                                        <table class="table table-sm table-bordered bg-white text-center mb-0" id="newGroupMatrixTable">
                                             <thead class="table-light">
                                                 <tr>
                                                     <th>Tier</th>
-                                                    @foreach($distinctPackIds as $pid)
-                                                        <th>{{ Helper::getboxpackingnamebyid($pid) }}</th>
+                                                    @foreach($boxPackings as $bp)
+                                                        @php $isInitCol = in_array((int)$bp->id, array_map('intval', $distinctPackIds), true); @endphp
+                                                        <th class="new-grp-col-{{ $bp->id }}" style="{{ $isInitCol ? '' : 'display:none;' }}">{{ $bp->name }}</th>
                                                     @endforeach
                                                 </tr>
                                             </thead>
                                             <tbody>
                                                 <tr>
                                                     <td class="text-start ps-2 fw-bold text-dark">Factory Price (₹)</td>
-                                                    @foreach($distinctPackIds as $pid)
-                                                        <td>
-                                                            <input type="number" step="0.01" min="0" name="packs[{{ $pid }}][seller_price]" id="new_grp_fact_{{ $pid }}" oninput="calcNewGroupDisplayPrice('{{ $pid }}')" class="form-control form-control-sm text-end" placeholder="0.00">
+                                                    @foreach($boxPackings as $bp)
+                                                        @php $isInitCol = in_array((int)$bp->id, array_map('intval', $distinctPackIds), true); @endphp
+                                                        <td class="new-grp-col-{{ $bp->id }}" style="{{ $isInitCol ? '' : 'display:none;' }}">
+                                                            <input type="number" step="0.01" min="0" name="packs[{{ $bp->id }}][seller_price]" id="new_grp_fact_{{ $bp->id }}" oninput="calcNewGroupDisplayPrice('{{ $bp->id }}')" class="form-control form-control-sm text-end new-grp-fact-input" data-pack-id="{{ $bp->id }}" placeholder="0.00" {{ $isInitCol ? '' : 'disabled' }}>
+                                                            <div class="small text-success mt-1" id="new_grp_exgst_{{ $bp->id }}" style="font-size:10px;"></div>
                                                         </td>
                                                     @endforeach
                                                 </tr>
@@ -324,17 +347,19 @@
                                                         Display Price (₹)
                                                         <div class="small text-muted fw-normal" style="font-size: 10px;">(Locked)</div>
                                                     </td>
-                                                    @foreach($distinctPackIds as $pid)
-                                                        <td>
-                                                            <input type="number" step="0.01" min="0" name="packs[{{ $pid }}][price]" id="new_grp_disp_{{ $pid }}" class="form-control form-control-sm text-end text-primary fw-bold" placeholder="Auto" readonly tabindex="-1" style="background-color: #e9ecef !important; cursor: not-allowed; color: #495057 !important;">
+                                                    @foreach($boxPackings as $bp)
+                                                        @php $isInitCol = in_array((int)$bp->id, array_map('intval', $distinctPackIds), true); @endphp
+                                                        <td class="new-grp-col-{{ $bp->id }}" style="{{ $isInitCol ? '' : 'display:none;' }}">
+                                                            <input type="number" step="0.01" min="0" name="packs[{{ $bp->id }}][price]" id="new_grp_disp_{{ $bp->id }}" class="form-control form-control-sm text-end text-primary fw-bold" placeholder="Auto" readonly tabindex="-1" style="background-color: #e9ecef !important; cursor: not-allowed; color: #495057 !important;" {{ $isInitCol ? '' : 'disabled' }}>
                                                         </td>
                                                     @endforeach
                                                 </tr>
                                                 <tr>
                                                     <td class="text-start ps-2 text-muted">MRP (₹)</td>
-                                                    @foreach($distinctPackIds as $pid)
-                                                        <td>
-                                                            <input type="number" step="0.01" min="0" name="packs[{{ $pid }}][mrp]" class="form-control form-control-sm text-end text-muted" placeholder="Optional">
+                                                    @foreach($boxPackings as $bp)
+                                                        @php $isInitCol = in_array((int)$bp->id, array_map('intval', $distinctPackIds), true); @endphp
+                                                        <td class="new-grp-col-{{ $bp->id }}" style="{{ $isInitCol ? '' : 'display:none;' }}">
+                                                            <input type="number" step="0.01" min="0" name="packs[{{ $bp->id }}][mrp]" id="new_grp_mrp_{{ $bp->id }}" class="form-control form-control-sm text-end text-muted" placeholder="Optional" {{ $isInitCol ? '' : 'disabled' }}>
                                                         </td>
                                                     @endforeach
                                                 </tr>
@@ -388,19 +413,23 @@
                                         </div>
                                     </div>
 
-                                    <div class="d-flex align-items-center gap-3">
+                                    <div class="d-flex flex-wrap align-items-center gap-2">
+                                        <button type="button" class="btn btn-outline-primary btn-sm fw-semibold" onclick="openAddGroupSizeModal('{{ $groupId }}', '{{ addslashes($groupName) }}', @json(array_map('intval', $groupPackIds)))">
+                                            <i class="fa-solid fa-plus me-1"></i> Add Size
+                                        </button>
+
                                         <!-- GST Included & Rate -->
                                         <div class="d-flex align-items-center gap-2 bg-light px-3 py-1.5 rounded border">
                                             <div class="form-check mb-0">
-                                                <input class="form-check-input" type="checkbox" name="is_gst_included" value="1" id="edit_gst_{{ $groupId }}" {{ $isGst ? 'checked' : '' }} onchange="document.getElementById('edit_gst_rate_{{ $groupId }}').style.display = this.checked ? 'flex' : 'none'">
+                                                <input class="form-check-input" type="checkbox" name="is_gst_included" value="1" id="edit_gst_{{ $groupId }}" {{ $isGst ? 'checked' : '' }} onchange="toggleEditGroupGst('{{ $groupId }}', this.checked)">
                                                 <label class="form-check-label small fw-bold text-dark" for="edit_gst_{{ $groupId }}">
                                                     GST Included?
                                                 </label>
                                             </div>
                                             <div id="edit_gst_rate_{{ $groupId }}" class="d-flex align-items-center gap-1 ms-2" style="{{ $isGst ? '' : 'display: none !important;' }}">
-                                                <label class="small text-muted mb-0">Rate:</label>
-                                                <div class="input-group input-group-sm" style="width: 85px;">
-                                                    <input type="number" step="0.01" min="0" max="100" name="gst_rate" class="form-control form-control-sm text-center fw-bold" value="{{ $gstRate }}">
+                                                <label class="small text-muted mb-0">GST %:</label>
+                                                <div class="input-group input-group-sm" style="width: 88px;">
+                                                    <input type="number" step="0.01" min="0" max="100" name="gst_rate" id="edit_gst_rate_input_{{ $groupId }}" class="form-control form-control-sm text-center fw-bold" value="{{ $gstRate }}" oninput="recalcEditGroupAll('{{ $groupId }}')">
                                                     <span class="input-group-text p-1">%</span>
                                                 </div>
                                             </div>
@@ -464,8 +493,16 @@
                                             <tr>
                                                 <th style="width: 200px; text-align: left;" class="ps-3">Pricing Tier</th>
                                                 @foreach($groupPackIds as $pid)
-                                                    <th style="min-width: 120px;">
-                                                        <div class="fw-bold">{{ Helper::getboxpackingnamebyid($pid) }}</div>
+                                                    <th style="min-width: 145px;">
+                                                        <div class="fw-bold mb-1">{{ Helper::getboxpackingnamebyid($pid) }}</div>
+                                                        <div class="d-flex justify-content-center gap-1">
+                                                            <button type="button" class="btn btn-xs btn-outline-light py-0 px-1" style="font-size: 11px;" onclick="openEditGroupSizeModal('{{ $groupId }}', '{{ addslashes($groupName) }}', '{{ $pid }}', '{{ addslashes(Helper::getboxpackingnamebyid($pid)) }}', @json(array_map('intval', $groupPackIds)))" title="Edit / change pack size">
+                                                                <i class="fa-solid fa-pen"></i> Edit Size
+                                                            </button>
+                                                            @if(count($groupPackIds) > 1)
+                                                                <button type="button" class="btn btn-xs btn-outline-danger py-0 px-1" style="font-size: 11px;" onclick="submitRemoveGroupSize('{{ $groupId }}', '{{ addslashes($groupName) }}', '{{ $pid }}', '{{ addslashes(Helper::getboxpackingnamebyid($pid)) }}')" title="Remove size from group">&times;</button>
+                                                            @endif
+                                                        </div>
                                                     </th>
                                                 @endforeach
                                             </tr>
@@ -481,6 +518,9 @@
                                                     @php
                                                         $pData = $packs[$pid] ?? [];
                                                         $sellerP = isset($pData['seller_price']) ? $pData['seller_price'] : ($pData['price'] ?? '');
+                                                        $exGstInit = ($isGst && is_numeric($sellerP) && (float)$sellerP > 0 && $gstRate > 0)
+                                                            ? number_format((float)$sellerP / (1 + ($gstRate / 100)), 2, '.', '')
+                                                            : '';
                                                     @endphp
                                                     <td>
                                                         <div class="input-group input-group-sm">
@@ -488,11 +528,14 @@
                                                             <input type="number" step="0.01" min="0" 
                                                                 name="packs[{{ $pid }}][seller_price]" 
                                                                 id="fact_edit_{{ $groupId }}_{{ $pid }}"
+                                                                data-edit-pack-for="{{ $groupId }}"
+                                                                data-pack-id="{{ $pid }}"
                                                                 class="form-control form-control-sm text-end fw-semibold" 
                                                                 value="{{ $sellerP }}" 
                                                                 oninput="calcEditDisplayPrice('{{ $groupId }}', '{{ $pid }}')" 
                                                                 placeholder="0.00" required>
                                                         </div>
+                                                        <div class="small text-success fw-semibold mt-1" id="exgst_edit_{{ $groupId }}_{{ $pid }}" style="font-size: 11px;">{{ $exGstInit ? 'Ex-GST: ₹' . $exGstInit : '' }}</div>
                                                     </td>
                                                 @endforeach
                                             </tr>
@@ -678,18 +721,21 @@
                             <input type="hidden" name="productid" value="{{$detail->id}}">
                             <div class="row g-2 align-items-end">
                                 <div class="col-md-2 col-6">
-                                    <label class="form-label small fw-semibold mb-1">Select Packing <span class="text-danger">*</span></label>
-                                    <select class="form-select form-select-sm" name="packingid" id="new_packingid" required>
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <label class="form-label small fw-semibold mb-0">Packing <span class="text-danger">*</span></label>
+                                        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" style="font-size:11px;" onclick="openEditQuickCreateSizeModal('new_sku')">+ New Size</button>
+                                    </div>
+                                    <select class="form-select form-select-sm pack-size-select" name="packingid" id="new_packingid" required>
                                         <option value="">Choose Packing</option>
-                                        @foreach(Helper::getboxpacking() as $boxpck)
+                                        @foreach($boxPackings as $boxpck)
                                             <option value="{{$boxpck->id}}">{{$boxpck->name}}</option>
                                         @endforeach
                                     </select>
                                 </div>
-                                <div class="col-md-3 col-6">
-                                    <label class="form-label small fw-semibold mb-1">Select Color / Shade <span class="text-danger">*</span></label>
+                                <div class="col-md-2 col-6">
+                                    <label class="form-label small fw-semibold mb-1">Color / Shade <span class="text-danger">*</span></label>
                                     <select class="form-select form-select-sm" name="colorid" id="new_colorid" required>
-                                        <option value="">Choose Color / Shade</option>
+                                        <option value="">Choose Shade</option>
                                         @foreach($shadecard as $colr)
                                             <option value="{{$colr->id}}" data-hex="{{ $colr->hexcode }}">{{$colr->name}} {{ $colr->hexcode ? "({$colr->hexcode})" : '' }}</option>
                                         @endforeach
@@ -701,6 +747,7 @@
                                         <span class="input-group-text">₹</span>
                                         <input type="number" step="0.01" min="0" name="seller_price" id="new_factory_price" class="form-control" placeholder="0.00" required oninput="calculateNewDisplayPrice()">
                                     </div>
+                                    <div class="small text-success fw-semibold" id="new_exgst_hint" style="font-size: 10px;"></div>
                                 </div>
                                 <div class="col-md-2 col-6">
                                     <label class="form-label small fw-semibold mb-1">Display Price (₹) <span class="text-muted">(Locked)</span></label>
@@ -713,14 +760,20 @@
                                     <label class="form-label small fw-semibold mb-1">MRP (₹)</label>
                                     <input type="number" step="0.01" min="0" name="mrp" id="new_mrp" class="form-control form-control-sm" placeholder="Optional">
                                 </div>
-                                <div class="col-md-2 col-6 d-flex align-items-center gap-2">
-                                    <div class="form-check mb-0">
-                                        <input type="checkbox" name="is_gst_included" id="new_gst_included" value="1" class="form-check-input">
-                                        <label class="form-check-label small" for="new_gst_included">Incl. GST</label>
+                                <div class="col-md-3 col-6">
+                                    <div class="d-flex flex-wrap align-items-center gap-2">
+                                        <div class="form-check mb-0">
+                                            <input type="checkbox" name="is_gst_included" id="new_gst_included" value="1" class="form-check-input" onchange="toggleNewSkuGstRate(this.checked)">
+                                            <label class="form-check-label small" for="new_gst_included">Incl. GST</label>
+                                        </div>
+                                        <div id="new_gst_rate_wrap" class="input-group input-group-sm" style="width: 82px; display: none;">
+                                            <input type="number" step="0.01" min="0" max="100" name="gst_rate" id="new_gst_rate" class="form-control form-control-sm text-center" value="{{ $detail->tax ?: 18 }}" oninput="calculateNewDisplayPrice()">
+                                            <span class="input-group-text p-1">%</span>
+                                        </div>
+                                        <button type="submit" class="btn btn-primary btn-sm px-3 fw-bold flex-grow-1">
+                                            <i class="fa fa-plus me-1"></i> Add SKU
+                                        </button>
                                     </div>
-                                    <button type="submit" class="btn btn-primary btn-sm px-3 fw-bold flex-grow-1">
-                                        <i class="fa fa-plus me-1"></i> Add SKU
-                                    </button>
                                 </div>
                             </div>
                         </form>
@@ -817,9 +870,11 @@
                                 @endphp
                                 <tr data-row-id="{{ $bxp->id }}" data-pack-id="{{ $bxp->quantity }}" data-pack-name="{{ $packName }}">
                                     <td>
-                                        <span class="badge bg-light text-dark border px-2 py-1 fw-bold">
-                                            {{ $packName }}
-                                        </span>
+                                        <select class="form-select form-select-sm pack-size-select fw-semibold" id="packing_id{{$bxp->id}}" style="min-width: 135px;">
+                                            @foreach($boxPackings as $bpOpt)
+                                                <option value="{{ $bpOpt->id }}" {{ (int)$bxp->quantity === (int)$bpOpt->id ? 'selected' : '' }}>{{ $bpOpt->name }}</option>
+                                            @endforeach
+                                        </select>
                                     </td>
                                     <td>
                                         <div class="d-flex align-items-center gap-2">
@@ -847,18 +902,27 @@
                                         </span>
                                     </td>
                                     <td>
+                                        @php
+                                            $exGstRowHint = ($isGst === 1 && is_numeric($factPrice) && (float)$factPrice > 0 && $gRate > 0)
+                                                ? number_format((float)$factPrice / (1 + ($gRate / 100)), 2, '.', '')
+                                                : '';
+                                        @endphp
                                         <div class="input-group input-group-sm">
                                             <span class="input-group-text">₹</span>
                                             <input type="number" step="0.01" min="0" value="{{ $factPrice }}" name="seller_price" id="factory_price{{$bxp->id}}" class="form-control factory-price-input" oninput="calculateDisplayPrice('{{$bxp->id}}')" placeholder="Factory Price">
                                         </div>
+                                        <div class="small text-success fw-semibold mt-1" id="exgst_row_{{$bxp->id}}" style="font-size: 10px;">{{ $exGstRowHint ? 'Ex-GST: ₹' . $exGstRowHint : '' }}</div>
                                     </td>
                                     <td class="text-center">
-                                        <div class="form-check d-flex justify-content-center align-items-center gap-1 mb-0">
-                                            <input type="checkbox" class="form-check-input gst-checkbox" id="gst_included{{$bxp->id}}" value="1" {{ $isGst === 1 ? 'checked' : '' }}>
-                                            <label class="form-check-label small text-muted" for="gst_included{{$bxp->id}}">
-                                                Incl. GST ({{ $gRate }}%)
-                                            </label>
-                                            <input type="hidden" id="gst_rate{{$bxp->id}}" value="{{ $gRate }}">
+                                        <div class="d-flex flex-column align-items-center gap-1">
+                                            <div class="form-check mb-0">
+                                                <input type="checkbox" class="form-check-input gst-checkbox" id="gst_included{{$bxp->id}}" value="1" {{ $isGst === 1 ? 'checked' : '' }} onchange="toggleRowGstRate('{{$bxp->id}}', this.checked)">
+                                                <label class="form-check-label small text-muted" for="gst_included{{$bxp->id}}">Incl. GST</label>
+                                            </div>
+                                            <div id="gst_rate_wrap{{$bxp->id}}" class="input-group input-group-sm" style="width: 82px; {{ $isGst === 1 ? '' : 'display:none;' }}">
+                                                <input type="number" step="0.01" min="0" max="100" id="gst_rate{{$bxp->id}}" class="form-control form-control-sm text-center" value="{{ $gRate }}" oninput="calculateDisplayPrice('{{$bxp->id}}')">
+                                                <span class="input-group-text p-1">%</span>
+                                            </div>
                                         </div>
                                     </td>
                                     <td>
@@ -929,61 +993,449 @@
     <input type="hidden" name="color_id" id="removeShadeColorId">
 </form>
 
+<!-- Hidden Form for Remove Size -->
+<form id="removeGroupSizeForm" method="POST" action="{{ route('seller.product.manage-group-size', $detail->id) }}" style="display:none;">
+    @csrf
+    <input type="hidden" name="action" value="remove_size">
+    <input type="hidden" name="group_id" id="rmSizeGroupId">
+    <input type="hidden" name="group_name" id="rmSizeGroupName">
+    <input type="hidden" name="pack_id" id="rmSizePackId">
+</form>
+
+<!-- Modal: Add Size to Existing Shade Group -->
+<div class="modal fade" id="addGroupSizeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form method="POST" action="{{ route('seller.product.manage-group-size', $detail->id) }}">
+                @csrf
+                <input type="hidden" name="action" value="add_size">
+                <input type="hidden" name="group_id" id="addSizeGroupId">
+                <input type="hidden" name="group_name" id="addSizeGroupName">
+
+                <div class="modal-header bg-light py-2">
+                    <h6 class="modal-title fw-bold mb-0"><i class="fa-solid fa-plus-circle text-primary me-1"></i> Add Pack Size to <span id="addSizeGroupLabel">Group</span></h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="form-label small fw-semibold mb-0">Select Size / Packing <span class="text-danger">*</span></label>
+                            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" style="font-size:12px;" onclick="openEditQuickCreateSizeModal('add_group_size')">+ Create New Size</button>
+                        </div>
+                        <select class="form-select form-select-sm pack-size-select" name="new_pack_id" id="addGroupNewPackId" required>
+                            <option value="">Choose Size</option>
+                            @foreach($boxPackings as $bpOpt)
+                                <option value="{{ $bpOpt->id }}">{{ $bpOpt->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Factory Price (₹)</label>
+                            <input type="number" step="0.01" min="0" name="seller_price" class="form-control form-control-sm" placeholder="0.00" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">MRP (₹)</label>
+                            <input type="number" step="0.01" min="0" name="mrp" class="form-control form-control-sm" placeholder="Optional">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-sm px-3">Add Size to Group</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Edit / Swap Pack Size in Existing Shade Group -->
+<div class="modal fade" id="editGroupSizeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form method="POST" action="{{ route('seller.product.manage-group-size', $detail->id) }}">
+                @csrf
+                <input type="hidden" name="action" value="edit_size">
+                <input type="hidden" name="group_id" id="editSizeGroupId">
+                <input type="hidden" name="group_name" id="editSizeGroupName">
+                <input type="hidden" name="old_pack_id" id="editSizeOldPackId">
+
+                <div class="modal-header bg-light py-2">
+                    <h6 class="modal-title fw-bold mb-0"><i class="fa-solid fa-pen-to-square text-primary me-1"></i> Edit Size (<span id="editSizeOldLabel">Size</span>)</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-2">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="form-label small fw-semibold mb-0">Change To Size <span class="text-danger">*</span></label>
+                            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" style="font-size:12px;" onclick="openEditQuickCreateSizeModal('edit_group_size')">+ Create New Size</button>
+                        </div>
+                        <select class="form-select form-select-sm pack-size-select" name="new_pack_id" id="editGroupNewPackId" required>
+                            @foreach($boxPackings as $bpOpt)
+                                <option value="{{ $bpOpt->id }}">{{ $bpOpt->name }}</option>
+                            @endforeach
+                        </select>
+                        <small class="text-muted">Applies to all shades in <strong id="editSizeGroupLabel">Group</strong> while preserving their existing pricing.</small>
+                    </div>
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-success btn-sm px-3">Save New Size</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Quick Create BoxPacking Size -->
+<div class="modal fade" id="editQuickCreateSizeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-sm modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-light py-2">
+                <h6 class="modal-title fw-bold mb-0"><i class="fa-solid fa-box-open me-1 text-primary"></i> Create New Size</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editQuickSizeTarget" value="">
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Size / Pack Name <span class="text-danger">*</span></label>
+                    <input type="text" id="editQuickSizeName" class="form-control form-control-sm" placeholder="e.g. 4 Ltr (4 pcs)">
+                </div>
+                <div>
+                    <label class="form-label small fw-semibold">Pcs / Box</label>
+                    <input type="number" min="1" id="editQuickSizePcs" class="form-control form-control-sm" value="1">
+                </div>
+                <div id="editQuickSizeErr" class="text-danger small mt-2 d-none"></div>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary btn-sm" id="editQuickSizeSaveBtn" onclick="saveEditQuickCreateSize()">Create Size</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
     const categoryCommissionRate = parseFloat("{{ $commissionRate ?? 0 }}") || 0;
+    const defaultProductTax = parseFloat("{{ $defaultTax ?? 18 }}") || 18;
 
-    // Auto-calculate Display Price in Group Matrix (Row 2 just below Row 1)
+    // Proper GST back-calculation + commission helper:
+    // Base Ex-GST = isGst ? entered / (1 + gstRate/100) : entered
+    // Display = round(Base * (1 + commissionRate/100), 2)
+    function computeGstAndCommissionPricing(enteredPrice, isGstIncluded, gstRate) {
+        const val = parseFloat(enteredPrice);
+        if (isNaN(val) || val <= 0) {
+            return { exGst: '', display: '' };
+        }
+        const gstPct = parseFloat(gstRate) || 0;
+        const base = (isGstIncluded && gstPct > 0) ? (val / (1 + (gstPct / 100))) : val;
+        const disp = base * (1 + (categoryCommissionRate / 100));
+        return {
+            exGst: base.toFixed(2),
+            display: (Math.round(disp * 100) / 100).toFixed(2)
+        };
+    }
+
+    function showBsModal(id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (window.bootstrap && window.bootstrap.Modal) {
+            window.bootstrap.Modal.getOrCreateInstance(el).show();
+        } else if (window.jQuery && typeof window.jQuery(el).modal === 'function') {
+            window.jQuery(el).modal('show');
+        }
+    }
+
+    function hideBsModal(id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (window.bootstrap && window.bootstrap.Modal) {
+            window.bootstrap.Modal.getOrCreateInstance(el).hide();
+        } else if (window.jQuery && typeof window.jQuery(el).modal === 'function') {
+            window.jQuery(el).modal('hide');
+        }
+    }
+
+    // Group Matrix: GST toggle & Display Price calculation
+    function toggleEditGroupGst(groupId, isChecked) {
+        const wrap = document.getElementById('edit_gst_rate_' + groupId);
+        if (wrap) {
+            wrap.style.setProperty('display', isChecked ? 'flex' : 'none', isChecked ? '' : 'important');
+        }
+        recalcEditGroupAll(groupId);
+    }
+
+    function recalcEditGroupAll(groupId) {
+        document.querySelectorAll(`[data-edit-pack-for="${groupId}"]`).forEach(inp => {
+            const packId = inp.getAttribute('data-pack-id');
+            if (packId) calcEditDisplayPrice(groupId, packId);
+        });
+    }
+
     function calcEditDisplayPrice(groupId, packId) {
         const factInput = document.getElementById(`fact_edit_${groupId}_${packId}`);
         const dispInput = document.getElementById(`disp_edit_${groupId}_${packId}`);
+        const exGstEl = document.getElementById(`exgst_edit_${groupId}_${packId}`);
+        const gstChk = document.getElementById(`edit_gst_${groupId}`);
+        const gstRateEl = document.getElementById(`edit_gst_rate_input_${groupId}`);
         if (!factInput || !dispInput) return;
 
-        const val = parseFloat(factInput.value);
-        if (!isNaN(val) && val > 0) {
-            const calculated = val * (1 + (categoryCommissionRate / 100));
-            dispInput.value = (Math.round(calculated * 100) / 100).toFixed(2);
+        const isGst = !!(gstChk && gstChk.checked);
+        const gstRate = gstRateEl ? gstRateEl.value : defaultProductTax;
+        const res = computeGstAndCommissionPricing(factInput.value, isGst, gstRate);
+
+        dispInput.value = res.display;
+        if (exGstEl) {
+            exGstEl.textContent = (isGst && res.exGst) ? ('Ex-GST: ₹' + res.exGst) : '';
         }
     }
 
-    // Auto-calculate Display Price for New Group Modal (Locked / Non-editable)
+    // New Shade Group: Pack Size Toggles, GST toggle & Display Price calculation
+    function toggleNewGroupPackCol(packId, isChecked) {
+        document.querySelectorAll('.new-grp-col-' + packId).forEach(cell => {
+            cell.style.display = isChecked ? '' : 'none';
+            cell.querySelectorAll('input').forEach(inp => {
+                inp.disabled = !isChecked;
+            });
+        });
+    }
+
+    function toggleNewGroupGst(isChecked) {
+        const wrap = document.getElementById('new_grp_gst_rate_wrap');
+        if (wrap) wrap.style.display = isChecked ? '' : 'none';
+        recalcNewGroupAll();
+    }
+
+    function recalcNewGroupAll() {
+        document.querySelectorAll('.new-grp-fact-input').forEach(inp => {
+            const pid = inp.getAttribute('data-pack-id');
+            if (pid && !inp.disabled) calcNewGroupDisplayPrice(pid);
+        });
+    }
+
     function calcNewGroupDisplayPrice(packId) {
         const factInput = document.getElementById(`new_grp_fact_${packId}`);
         const dispInput = document.getElementById(`new_grp_disp_${packId}`);
+        const exGstEl = document.getElementById(`new_grp_exgst_${packId}`);
+        const gstChk = document.getElementById('new_grp_gst');
+        const gstRateEl = document.getElementById('new_grp_gst_rate');
         if (!factInput || !dispInput) return;
 
-        const val = parseFloat(factInput.value);
-        if (!isNaN(val) && val > 0) {
-            const calculated = val * (1 + (categoryCommissionRate / 100));
-            dispInput.value = (Math.round(calculated * 100) / 100).toFixed(2);
-        } else {
-            dispInput.value = '';
+        const isGst = !!(gstChk && gstChk.checked);
+        const gstRate = gstRateEl ? gstRateEl.value : defaultProductTax;
+        const res = computeGstAndCommissionPricing(factInput.value, isGst, gstRate);
+
+        dispInput.value = res.display;
+        if (exGstEl) {
+            exGstEl.textContent = (isGst && res.exGst) ? ('Ex-GST: ₹' + res.exGst) : '';
         }
     }
 
-    // Individual variant display price
+    // Individual Variant Row: GST toggle & Display Price calculation
+    function toggleRowGstRate(id, isChecked) {
+        const wrap = document.getElementById('gst_rate_wrap' + id);
+        if (wrap) wrap.style.display = isChecked ? '' : 'none';
+        calculateDisplayPrice(id);
+    }
+
     function calculateDisplayPrice(id) {
         const factoryInput = document.getElementById('factory_price' + id);
         const displayInput = document.getElementById('display_price' + id);
+        const gstChk = document.getElementById('gst_included' + id);
+        const gstRateEl = document.getElementById('gst_rate' + id);
+        const exGstEl = document.getElementById('exgst_row_' + id);
         if (!factoryInput || !displayInput) return;
 
-        const factVal = parseFloat(factoryInput.value);
-        if (!isNaN(factVal) && factVal > 0) {
-            const calculated = factVal * (1 + (categoryCommissionRate / 100));
-            displayInput.value = (Math.round(calculated * 100) / 100).toFixed(2);
+        const isGst = !!(gstChk && gstChk.checked);
+        const gstRate = gstRateEl ? gstRateEl.value : defaultProductTax;
+        const res = computeGstAndCommissionPricing(factoryInput.value, isGst, gstRate);
+
+        displayInput.value = res.display;
+        if (exGstEl) {
+            exGstEl.textContent = (isGst && res.exGst) ? ('Ex-GST: ₹' + res.exGst) : '';
         }
     }
 
-    // Add variant row display price
+    // Top Quick-Add SKU Form: GST toggle & Display Price calculation
+    function toggleNewSkuGstRate(isChecked) {
+        const wrap = document.getElementById('new_gst_rate_wrap');
+        if (wrap) wrap.style.display = isChecked ? '' : 'none';
+        calculateNewDisplayPrice();
+    }
+
     function calculateNewDisplayPrice() {
         const factoryInput = document.getElementById('new_factory_price');
         const displayInput = document.getElementById('new_display_price');
+        const gstChk = document.getElementById('new_gst_included');
+        const gstRateEl = document.getElementById('new_gst_rate');
+        const exGstHint = document.getElementById('new_exgst_hint');
         if (!factoryInput || !displayInput) return;
 
-        const factVal = parseFloat(factoryInput.value);
-        if (!isNaN(factVal) && factVal > 0) {
-            const calculated = factVal * (1 + (categoryCommissionRate / 100));
-            displayInput.value = (Math.round(calculated * 100) / 100).toFixed(2);
+        const isGst = !!(gstChk && gstChk.checked);
+        const gstRate = gstRateEl ? gstRateEl.value : defaultProductTax;
+        const res = computeGstAndCommissionPricing(factoryInput.value, isGst, gstRate);
+
+        displayInput.value = res.display;
+        if (exGstHint) {
+            exGstHint.textContent = (isGst && res.exGst) ? ('Ex-GST Base: ₹' + res.exGst) : '';
         }
+    }
+
+    // Group Size Management Modals
+    function openAddGroupSizeModal(groupId, groupName, existingPackIds) {
+        document.getElementById('addSizeGroupId').value = groupId;
+        document.getElementById('addSizeGroupName').value = groupName;
+        document.getElementById('addSizeGroupLabel').textContent = groupName;
+
+        const select = document.getElementById('addGroupNewPackId');
+        const existingSet = new Set((existingPackIds || []).map(Number));
+        Array.from(select.options).forEach(opt => {
+            if (!opt.value) return;
+            opt.disabled = existingSet.has(parseInt(opt.value, 10));
+        });
+        select.value = '';
+        showBsModal('addGroupSizeModal');
+    }
+
+    function openEditGroupSizeModal(groupId, groupName, oldPackId, oldPackName, existingPackIds) {
+        document.getElementById('editSizeGroupId').value = groupId;
+        document.getElementById('editSizeGroupName').value = groupName;
+        document.getElementById('editSizeGroupLabel').textContent = groupName;
+        document.getElementById('editSizeOldPackId').value = oldPackId;
+        document.getElementById('editSizeOldLabel').textContent = oldPackName;
+
+        const select = document.getElementById('editGroupNewPackId');
+        const existingSet = new Set((existingPackIds || []).map(Number));
+        Array.from(select.options).forEach(opt => {
+            const val = parseInt(opt.value, 10);
+            opt.disabled = existingSet.has(val) && val !== parseInt(oldPackId, 10);
+        });
+        select.value = String(oldPackId);
+        showBsModal('editGroupSizeModal');
+    }
+
+    function submitRemoveGroupSize(groupId, groupName, packId, packName) {
+        if (!confirm(`Remove size '${packName}' from '${groupName}'?`)) return;
+        document.getElementById('rmSizeGroupId').value = groupId;
+        document.getElementById('rmSizeGroupName').value = groupName;
+        document.getElementById('rmSizePackId').value = packId;
+        document.getElementById('removeGroupSizeForm').submit();
+    }
+
+    function openEditQuickCreateSizeModal(targetContext) {
+        document.getElementById('editQuickSizeTarget').value = targetContext || '';
+        document.getElementById('editQuickSizeName').value = '';
+        document.getElementById('editQuickSizePcs').value = '1';
+        const err = document.getElementById('editQuickSizeErr');
+        if (err) { err.textContent = ''; err.classList.add('d-none'); }
+        showBsModal('editQuickCreateSizeModal');
+    }
+
+    function appendNewSizeColumnToNewGroup(pId, pName) {
+        const chkWrap = document.getElementById('newGroupPackCheckboxes');
+        if (chkWrap && !document.getElementById('new_grp_pack_chk_' + pId)) {
+            const div = document.createElement('div');
+            div.className = 'form-check form-check-inline mb-0';
+            div.innerHTML = `<input class="form-check-input new-grp-pack-toggle" type="checkbox" value="${pId}" id="new_grp_pack_chk_${pId}" checked onchange="toggleNewGroupPackCol('${pId}', this.checked)"><label class="form-check-label small" for="new_grp_pack_chk_${pId}"></label>`;
+            div.querySelector('label').textContent = pName;
+            chkWrap.appendChild(div);
+        } else if (document.getElementById('new_grp_pack_chk_' + pId)) {
+            document.getElementById('new_grp_pack_chk_' + pId).checked = true;
+            toggleNewGroupPackCol(pId, true);
+        }
+
+        const tbl = document.getElementById('newGroupMatrixTable');
+        if (tbl && !document.getElementById('new_grp_fact_' + pId)) {
+            const th = document.createElement('th');
+            th.className = 'new-grp-col-' + pId;
+            th.textContent = pName;
+            tbl.querySelector('thead tr').appendChild(th);
+
+            const bodyRows = tbl.querySelectorAll('tbody tr');
+            const tdFact = document.createElement('td');
+            tdFact.className = 'new-grp-col-' + pId;
+            tdFact.innerHTML = `<input type="number" step="0.01" min="0" name="packs[${pId}][seller_price]" id="new_grp_fact_${pId}" oninput="calcNewGroupDisplayPrice('${pId}')" class="form-control form-control-sm text-end new-grp-fact-input" data-pack-id="${pId}" placeholder="0.00"><div class="small text-success mt-1" id="new_grp_exgst_${pId}" style="font-size:10px;"></div>`;
+            bodyRows[0].appendChild(tdFact);
+
+            const tdDisp = document.createElement('td');
+            tdDisp.className = 'new-grp-col-' + pId;
+            tdDisp.innerHTML = `<input type="number" step="0.01" min="0" name="packs[${pId}][price]" id="new_grp_disp_${pId}" class="form-control form-control-sm text-end text-primary fw-bold" placeholder="Auto" readonly tabindex="-1" style="background-color: #e9ecef !important; cursor: not-allowed; color: #495057 !important;">`;
+            bodyRows[1].appendChild(tdDisp);
+
+            const tdMrp = document.createElement('td');
+            tdMrp.className = 'new-grp-col-' + pId;
+            tdMrp.innerHTML = `<input type="number" step="0.01" min="0" name="packs[${pId}][mrp]" id="new_grp_mrp_${pId}" class="form-control form-control-sm text-end text-muted" placeholder="Optional">`;
+            bodyRows[2].appendChild(tdMrp);
+        }
+    }
+
+    function saveEditQuickCreateSize() {
+        const nameEl = document.getElementById('editQuickSizeName');
+        const pcsEl = document.getElementById('editQuickSizePcs');
+        const errEl = document.getElementById('editQuickSizeErr');
+        const btn = document.getElementById('editQuickSizeSaveBtn');
+        const ctxTarget = document.getElementById('editQuickSizeTarget').value;
+
+        const name = (nameEl.value || '').trim();
+        const pcs = parseInt(pcsEl.value || '1', 10) || 1;
+        if (!name) {
+            errEl.textContent = 'Please enter a size name.';
+            errEl.classList.remove('d-none');
+            return;
+        }
+
+        btn.disabled = true;
+        const origText = btn.textContent;
+        btn.textContent = 'Saving...';
+        const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}';
+
+        fetch('{{ route('seller.boxpacking.quick-create') }}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': token
+            },
+            body: JSON.stringify({
+                name: name,
+                pcs: pcs,
+                maincategory_id: {{ (int)($detail->maincategory_id ?? 0) }}
+            })
+        })
+        .then(r => r.json())
+        .then(res => {
+            btn.disabled = false;
+            btn.textContent = origText;
+            if (res && res.status && res.packing) {
+                const pId = String(res.packing.id);
+                const pName = res.packing.name;
+                document.querySelectorAll('select.pack-size-select').forEach(sel => {
+                    if (!Array.from(sel.options).some(o => o.value === pId)) {
+                        const opt = new Option(pName, pId);
+                        sel.add(opt);
+                    }
+                });
+                appendNewSizeColumnToNewGroup(pId, pName);
+
+                if (ctxTarget === 'add_group_size') {
+                    document.getElementById('addGroupNewPackId').value = pId;
+                } else if (ctxTarget === 'edit_group_size') {
+                    document.getElementById('editGroupNewPackId').value = pId;
+                } else if (ctxTarget === 'new_sku') {
+                    document.getElementById('new_packingid').value = pId;
+                }
+                hideBsModal('editQuickCreateSizeModal');
+            } else {
+                errEl.textContent = (res && res.message) || 'Failed to create size.';
+                errEl.classList.remove('d-none');
+            }
+        })
+        .catch(() => {
+            btn.disabled = false;
+            btn.textContent = origText;
+            errEl.textContent = 'Connection error while creating size.';
+            errEl.classList.remove('d-none');
+        });
     }
 
     // Submit Add Shade to Group
@@ -1052,7 +1504,7 @@
         alert("Copied base prices across " + appliedCount + " variant shade rows! Click [Update] on rows or submit to save.");
     }
 
-    // AJAX: Update single attribute variant pricing with robust validation and feedback
+    // AJAX: Update single attribute variant pricing + packing size with robust validation and feedback
     function updateattributeprice(id) {
         const btn = (typeof event !== 'undefined' && event) ? (event.currentTarget || event.target) : null;
         let origHtml = '';
@@ -1062,16 +1514,19 @@
             btn.disabled = true;
         }
 
+        const packingSelect = document.getElementById('packing_id' + id);
         const factoryInput = document.getElementById('factory_price' + id);
         const displayInput = document.getElementById('display_price' + id);
         const gstCheckbox = document.getElementById('gst_included' + id);
         const gstRateInput = document.getElementById('gst_rate' + id);
         const mrpInput = document.getElementById('mrp' + id);
 
+        const packingId = packingSelect ? packingSelect.value : null;
         const factoryVal = factoryInput ? factoryInput.value.trim() : '';
-        let displayVal = displayInput ? displayInput.value.trim() : '';
         const isGst = gstCheckbox && gstCheckbox.checked ? 1 : 0;
-        const gstRate = gstRateInput ? gstRateInput.value : 18;
+        const gstRate = gstRateInput ? gstRateInput.value : defaultProductTax;
+        const computed = computeGstAndCommissionPricing(factoryVal, isGst === 1, gstRate);
+        let displayVal = computed.display || (displayInput ? displayInput.value.trim() : '');
         const mrpVal = mrpInput ? mrpInput.value.trim() : '';
 
         if (!factoryVal || parseFloat(factoryVal) <= 0) {
@@ -1080,9 +1535,8 @@
             return;
         }
 
-        if (!displayVal || parseFloat(displayVal) <= 0) {
-            displayVal = (parseFloat(factoryVal) * (1 + (categoryCommissionRate / 100))).toFixed(2);
-            if (displayInput) displayInput.value = displayVal;
+        if (displayInput && displayVal) {
+            displayInput.value = displayVal;
         }
 
         const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}';
@@ -1096,6 +1550,7 @@
             },
             body: JSON.stringify({
                 aid: id,
+                packing_id: packingId,
                 seller_price: factoryVal,
                 price: displayVal,
                 is_gst_included: isGst,

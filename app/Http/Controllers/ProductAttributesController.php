@@ -40,15 +40,35 @@ class ProductAttributesController extends Controller
          ? (float)$rawSellerPrice 
          : (float)($attr->seller_price ?: $attr->price);
 
-     // Calculate display price according to commission structure
-     if ($rawDisplayPrice !== null && $rawDisplayPrice !== '' && (float)$rawDisplayPrice > 0) {
-         $displayPrice = round((float)$rawDisplayPrice, 2);
-     } else {
-         $displayPrice = round($sellerPrice * (1 + ($commissionRate / 100)), 2);
-     }
-
      $isGstIncluded = $request->boolean('is_gst_included') || $request->input('is_gst_included') == '1' || $request->input('is_gst_included') === 1 ? 1 : 0;
-     $gstRate = $request->input('gst_rate') !== null ? (float)$request->input('gst_rate') : ($product->tax ?? 18.00);
+     $gstRate = $request->input('gst_rate') !== null && $request->input('gst_rate') !== ''
+         ? (float)$request->input('gst_rate')
+         : (float)($attr->gst_rate ?: ($product?->tax ?? 18.00));
+
+     // Calculate display price using proper GST deduction (when GST included) + commission
+     $displayPrice = $pricingService->calculateCustomerDisplayPrice(
+         $sellerPrice,
+         (float)$commissionRate,
+         (bool)$isGstIncluded,
+         (float)$gstRate
+     );
+
+     // Optional size (BoxPacking) update
+     $newPackingId = $request->input('packing_id');
+     if ($newPackingId !== null && $newPackingId !== '' && (int)$newPackingId !== (int)$attr->quantity) {
+         $newPackingInt = (int)$newPackingId;
+         $duplicate = ProductAttributes::where('product_id', $attr->product_id)
+             ->where('color', $attr->color)
+             ->where('quantity', $newPackingInt)
+             ->where('id', '!=', $attr->id)
+             ->exists();
+         if ($duplicate) {
+             return response()->json([
+                 'status' => false,
+                 'message' => 'A variant with this Shade and Pack Size already exists on this product.',
+             ], 422);
+         }
+     }
      $mrp = $request->input('mrp', null);
      if ($mrp !== null && $mrp !== '') {
          $mrp = (float)$mrp;
@@ -57,6 +77,10 @@ class ProductAttributesController extends Controller
      }
 
      $updateData = ['price' => $displayPrice];
+     if ($newPackingId !== null && $newPackingId !== '' && (int)$newPackingId !== (int)$attr->quantity) {
+         $updateData['quantity'] = (int)$newPackingId;
+         $updateData['pack_litres'] = $pricingService->parsePackLitres((int)$newPackingId);
+     }
      if (Schema::hasColumn('product_attributes', 'seller_price')) {
          $updateData['seller_price'] = $sellerPrice;
      }
@@ -153,11 +177,30 @@ class ProductAttributesController extends Controller
     {
         $color = $request->colorid;
         $packing = $request->packingid;
-        $sellerPrice = $request->input('seller_price', $request->input('price'));
-        $displayPrice = $request->input('price');
-        $mrp = $request->input('mrp', $displayPrice);
         $proid = $request->productid;
+        $sellerPrice = (float) $request->input('seller_price', $request->input('price', 0));
         $isGstIncluded = $request->boolean('is_gst_included') || $request->input('is_gst_included') == '1' || $request->input('is_gst_included') === 1 ? 1 : 0;
+
+        $product = Product::find($proid);
+        $pricingService = app(\App\Services\PaintPricingService::class);
+        $commissionRate = $pricingService->getEffectiveCommissionRate(
+            $product?->user_id ?? auth()->id(),
+            null,
+            $product?->category_id,
+            null,
+            $product?->maincategory_id
+        );
+        $gstRate = $request->filled('gst_rate') ? (float) $request->input('gst_rate') : (float) ($product?->tax ?: 18.00);
+
+        $displayPrice = $pricingService->calculateCustomerDisplayPrice(
+            $sellerPrice,
+            (float) $commissionRate,
+            (bool) $isGstIncluded,
+            $gstRate
+        );
+        $mrp = $request->filled('mrp') && is_numeric($request->input('mrp'))
+            ? round((float) $request->input('mrp'), 2)
+            : $displayPrice;
 
         $pray = array(
             "product_id" => $proid,
@@ -165,6 +208,9 @@ class ProductAttributesController extends Controller
             "quantity" => $packing,
             "oldprice" => $mrp ?: $displayPrice,
             "price" => $displayPrice,
+            "commission_rate" => $commissionRate,
+            "pack_litres" => $pricingService->parsePackLitres($packing),
+            "status" => '1',
         );
 
         if (Schema::hasColumn('product_attributes', 'seller_price')) {
@@ -172,6 +218,9 @@ class ProductAttributesController extends Controller
         }
         if (Schema::hasColumn('product_attributes', 'is_gst_included')) {
             $pray['is_gst_included'] = $isGstIncluded;
+        }
+        if (Schema::hasColumn('product_attributes', 'gst_rate')) {
+            $pray['gst_rate'] = $gstRate;
         }
         if (Schema::hasColumn('product_attributes', 'mrp')) {
             $pray['mrp'] = $mrp;

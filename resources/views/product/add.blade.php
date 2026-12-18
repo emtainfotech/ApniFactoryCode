@@ -215,6 +215,34 @@
 </div>
 <!--end page wrapper -->
 
+<!-- Quick Create Size Modal (Step 1) -->
+<div class="modal fade" id="quickCreateSizeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-sm modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-light py-2">
+                <h6 class="modal-title fw-bold mb-0"><i class="fa-solid fa-box-open me-1 text-primary"></i> Add New Size</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="quickSizeTargetGroupId" value="">
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Size / Pack Name <span class="text-danger">*</span></label>
+                    <input type="text" id="quickSizeName" class="form-control form-control-sm" placeholder="e.g. 4 Ltr (4 pcs)">
+                </div>
+                <div>
+                    <label class="form-label small fw-semibold">Pcs / Box</label>
+                    <input type="number" min="1" id="quickSizePcs" class="form-control form-control-sm" value="1">
+                </div>
+                <div id="quickSizeError" class="text-danger small mt-2 d-none"></div>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary btn-sm" id="quickSizeSaveBtn" onclick="saveQuickSizeStep1()">Save & Select</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
 let categoryShades = [];
 let categoryPackings = [];
@@ -355,6 +383,86 @@ function clearAllPacksForGroup(groupId) {
     }
 }
 
+function openQuickCreateSizeModal(groupId) {
+    document.getElementById('quickSizeTargetGroupId').value = groupId || '';
+    document.getElementById('quickSizeName').value = '';
+    document.getElementById('quickSizePcs').value = '1';
+    const err = document.getElementById('quickSizeError');
+    if (err) { err.textContent = ''; err.classList.add('d-none'); }
+    const el = document.getElementById('quickCreateSizeModal');
+    if (window.bootstrap && window.bootstrap.Modal) {
+        window.bootstrap.Modal.getOrCreateInstance(el).show();
+    } else if (window.jQuery) {
+        window.jQuery(el).modal('show');
+    }
+}
+
+function saveQuickSizeStep1() {
+    const nameInput = document.getElementById('quickSizeName');
+    const pcsInput = document.getElementById('quickSizePcs');
+    const errEl = document.getElementById('quickSizeError');
+    const btn = document.getElementById('quickSizeSaveBtn');
+    const targetGroupId = document.getElementById('quickSizeTargetGroupId').value;
+
+    const name = (nameInput.value || '').trim();
+    const pcs = parseInt(pcsInput.value || '1', 10) || 1;
+    if (!name) {
+        errEl.textContent = 'Please enter a size name.';
+        errEl.classList.remove('d-none');
+        return;
+    }
+
+    btn.disabled = true;
+    const origText = btn.textContent;
+    btn.textContent = 'Saving...';
+
+    const token = $('meta[name="csrf-token"]').attr('content') || '{{ csrf_token() }}';
+    fetch('{{ route('seller.boxpacking.quick-create') }}', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'X-CSRF-TOKEN': token
+        },
+        body: JSON.stringify({
+            name: name,
+            pcs: pcs,
+            maincategory_id: $('#maincategoryid').val() || 0
+        })
+    })
+    .then(r => r.json())
+    .then(res => {
+        btn.disabled = false;
+        btn.textContent = origText;
+        if (res && res.status && res.packing) {
+            const exists = categoryPackings.some(p => parseInt(p.id, 10) === parseInt(res.packing.id, 10));
+            if (!exists) {
+                categoryPackings.push({ id: parseInt(res.packing.id, 10), name: res.packing.name });
+            }
+            const grp = step1Groups.find(g => g.id === targetGroupId);
+            if (grp && !grp.pack_ids.includes(parseInt(res.packing.id, 10))) {
+                grp.pack_ids.push(parseInt(res.packing.id, 10));
+            }
+            renderStep1Groups();
+            const el = document.getElementById('quickCreateSizeModal');
+            if (window.bootstrap && window.bootstrap.Modal) {
+                window.bootstrap.Modal.getOrCreateInstance(el).hide();
+            } else if (window.jQuery) {
+                window.jQuery(el).modal('hide');
+            }
+        } else {
+            errEl.textContent = (res && res.message) || 'Could not create size.';
+            errEl.classList.remove('d-none');
+        }
+    })
+    .catch(() => {
+        btn.disabled = false;
+        btn.textContent = origText;
+        errEl.textContent = 'Error connecting to server.';
+        errEl.classList.remove('d-none');
+    });
+}
+
 function toggleShadePicker(groupId) {
     activePickerGroupId = (activePickerGroupId === groupId ? null : groupId);
     renderStep1Groups();
@@ -475,7 +583,10 @@ function renderStep1Groups() {
                         </label>
                         <div>
                             <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none me-2" onclick="selectAllPacksForGroup('${group.id}')">Select All</button>
-                            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-danger" onclick="clearAllPacksForGroup('${group.id}')">Clear</button>
+                            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-danger me-2" onclick="clearAllPacksForGroup('${group.id}')">Clear</button>
+                            <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" style="font-size:0.75rem;" onclick="openQuickCreateSizeModal('${group.id}')">
+                                <i class="fa-solid fa-plus me-1"></i>New Size
+                            </button>
                         </div>
                     </div>
                     <div class="d-flex flex-wrap gap-2 p-2 bg-light rounded border">
