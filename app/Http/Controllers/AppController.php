@@ -570,6 +570,8 @@ class AppController extends Controller
         $isValidImg = static fn ($val): bool => !empty($val)
             && !in_array(strtolower(trim((string) $val)), ['default.png', 'product/default.png', 'default.jpg', 'product/default.jpg', 'null'], true);
 
+        $catToMainMap = Category::pluck('maincategory_id', 'id')->toArray();
+
         $rows = Product::whereIn("status", ["Active", "active", "1"])
             ->whereIn("user_id", $activeUserIds)
             ->orderByDesc('id')
@@ -587,7 +589,7 @@ class AppController extends Controller
             $imgUrl = Helper::imageUrl($rawImg);
             $cid = (int) ($row->category_id ?? 0);
             $scid = (int) ($row->subcategory_id ?: $row->sid ?: 0);
-            $mid = (int) ($row->maincategory_id ?? 0);
+            $mid = (int) (($cid > 0 && !empty($catToMainMap[$cid])) ? $catToMainMap[$cid] : ($row->maincategory_id ?? 0));
 
             if ($cid > 0) {
                 $byCat[$cid][] = $imgUrl;
