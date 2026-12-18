@@ -51,10 +51,56 @@
     </div>
     </div>
 
+    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 bg-white dark:bg-gray-900 p-3 rounded-lg border border-gray-200 dark:border-gray-700">
+        <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-primary-50 text-primary-700 dark:bg-primary-900/40 dark:text-primary-300 border border-primary-200 dark:border-primary-700">
+                Selected: {{ count($this->selectedBrandIds) }} / {{ count($allBrandsByCompany) }}
+            </span>
+
+            <input type="text"
+                   wire:model.defer="bulkAdminResponse"
+                   placeholder="Bulk admin remark (optional)..."
+                   class="rounded-lg border-gray-300 py-1.5 px-2.5 text-xs bg-white text-gray-900 shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:bg-gray-800 dark:border-gray-600 dark:text-white w-52">
+
+            <button type="button"
+                    wire:click="bulkApproveSelectedBrands"
+                    wire:loading.attr="disabled"
+                    wire:target="bulkApproveSelectedBrands"
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-success-600 hover:bg-success-500 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-success-500 transition-colors">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <span>Approve &amp; Register Selected</span>
+            </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <select wire:model="bulkBrandType"
+                    class="rounded-lg border-gray-300 py-1.5 px-2.5 text-xs bg-white text-gray-900 shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:bg-gray-800 dark:border-gray-600 dark:text-white">
+                <option value="Registered">Registered</option>
+                <option value="Processing">Processing</option>
+                <option value="Unregistred">Unregistered</option>
+            </select>
+            <button type="button"
+                    wire:click="bulkUpdateSelectedBrandsStatus"
+                    wire:loading.attr="disabled"
+                    wire:target="bulkUpdateSelectedBrandsStatus"
+                    class="inline-flex items-center px-3 py-1.5 text-xs font-semibold text-white bg-primary-600 hover:bg-primary-500 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors">
+                Apply Status to Selected
+            </button>
+        </div>
+    </div>
+
     <div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
         <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700 text-sm text-left">
             <thead class="bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 font-semibold">
                 <tr>
+                    <th class="px-3 py-3 w-10 text-center">
+                        <input type="checkbox"
+                               wire:model="selectAllBrands"
+                               title="Select all visible brands"
+                               class="rounded border-gray-300 text-primary-600 shadow-sm focus:border-primary-500 focus:ring-primary-500">
+                    </th>
                     <th class="px-4 py-3">Brand Name</th>
                     <th class="px-4 py-3">Trademark No</th>
                     <th class="px-4 py-3">Category Name</th>
@@ -68,6 +114,12 @@
             <tbody class="divide-y divide-gray-200 dark:divide-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100">
                 @foreach($allBrandsByCompany as $brand)
                     <tr class="{{ $brand->id === $currentRecord->id ? 'bg-amber-50/50 dark:bg-amber-900/20' : '' }}">
+                        <td class="px-3 py-3 text-center">
+                            <input type="checkbox"
+                                   value="{{ $brand->id }}"
+                                   wire:model="selectedBrandIds"
+                                   class="rounded border-gray-300 text-primary-600 shadow-sm focus:border-primary-500 focus:ring-primary-500">
+                        </td>
                         <td class="px-4 py-3 font-medium">
                             <input type="text" 
                                    wire:model.defer="allBrandsData.{{ $brand->id }}.name" 
@@ -154,9 +206,9 @@
             </tbody>
 
             <!-- NEW FOOTER ROW: Create section styled clearly to contrast existing data -->
-         <form wire:submit.prevent="addNewBrandInline" enctype="multipart/form-data">  
 <tfoot class="bg-blue-50/40 dark:bg-blue-950/20 border-t-2 border-gray-300 dark:border-gray-600">
     <tr>
+        <td class="px-3 py-4 text-center text-xs font-semibold text-primary-600">+</td>
         <!-- New Brand Name Field -->
         <td class="px-4 py-4">
             <input type="text" 
@@ -209,7 +261,6 @@
         </td>
     </tr>
 </tfoot>
-</form>
         </table>
     </div>
 </div>

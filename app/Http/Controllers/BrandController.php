@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\Brand;
 use App\Models\Company;
 use App\Models\Category;
+use App\Models\Product;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Auth;
 use DB;
 class BrandController extends Controller
@@ -18,6 +20,20 @@ class BrandController extends Controller
      public function __construct()
     {
         $this->middleware('auth')->except('logout');
+    }
+
+    private function storeBrandLogo($file): string
+    {
+        $targetDir = storage_path('app/public/brand');
+        if (!file_exists($targetDir)) {
+            @mkdir($targetDir, 0775, true);
+        }
+
+        $ext = strtolower($file->getClientOriginalExtension() ?: 'jpg');
+        $fname = time() . '_' . uniqid() . '.' . $ext;
+        $file->move($targetDir, $fname);
+
+        return 'brand/' . $fname;
     }
   public function updateImage(Request $request)
     {
@@ -34,15 +50,7 @@ class BrandController extends Controller
         }
 
         $file = $request->file('brand_image');
-        $targetDir = storage_path('app/public/brand');
-        if (!file_exists($targetDir)) {
-            @mkdir($targetDir, 0775, true);
-        }
-
-        $ext = strtolower($file->getClientOriginalExtension() ?: 'jpg');
-        $fname = time() . '_' . uniqid() . '.' . $ext;
-        $file->move($targetDir, $fname);
-        $images = 'brand/' . $fname;
+        $images = $this->storeBrandLogo($file);
 
         $userId = Auth::id();
         $oldImageName = trim((string) $request->input('old_image_name', ''));
@@ -57,18 +65,23 @@ class BrandController extends Controller
             $baseQuery->where('mid', $mid);
         }
 
+        $updateFields = [
+            'image'         => $images,
+            'type'          => 'Processing',
+            'adminresponse' => 'Brand image updated by seller - pending admin approval',
+        ];
         $updatedRowsCount = 0;
 
         // Narrow by previous image first so multiple logos under one brand stay distinct when intended
         if ($oldImageName !== '' && !in_array($oldImageName, ['brand/default.png', 'default.png', 'null'], true)) {
             $updatedRowsCount = (clone $baseQuery)
                 ->where('image', $oldImageName)
-                ->update(['image' => $images]);
+                ->update($updateFields);
         }
 
         // Fall back to matching the seller's brand rows (handles null, empty, default.png, or brand_name-scoped updates)
         if ($updatedRowsCount === 0 && $brandName !== '') {
-            $updatedRowsCount = (clone $baseQuery)->update(['image' => $images]);
+            $updatedRowsCount = (clone $baseQuery)->update($updateFields);
         } elseif ($updatedRowsCount === 0 && $mid !== null && $mid !== '') {
             $updatedRowsCount = Brand::where('user_id', $userId)
                 ->where('mid', $mid)
@@ -78,15 +91,17 @@ class BrandController extends Controller
                       ->orWhere('image', 'brand/default.png')
                       ->orWhere('image', 'default.png');
                 })
-                ->update(['image' => $images]);
+                ->update($updateFields);
         }
 
         if ($updatedRowsCount === 0) {
             return redirect()->back()->with('error', 'No matching brand record was found to update for your account.');
         }
 
+        Cache::forget('admin_processing_brands_badge');
+
         $label = $updatedRowsCount === 1 ? 'entry' : 'entries';
-        return redirect()->back()->with('success', "Brand image updated successfully ({$updatedRowsCount} {$label} updated).");
+        return redirect()->back()->with('success', "Brand image updated successfully ({$updatedRowsCount} {$label}) and sent to Admin Panel for approval.");
     }
     public function index(Request $request)
     {
@@ -100,6 +115,16 @@ class BrandController extends Controller
             ? Category::where('status', 1)->where('maincategory_id', $maincatid)->orderby('name', 'asc')->get()
             : Category::where('status', 1)->orderby('name', 'asc')->get();
 
+        $data['allCategoriesByMainCat'] = Category::whereIn('status', [1, '1', 'Active'])
+            ->orderby('name', 'asc')
+            ->get(['id', 'name', 'maincategory_id'])
+            ->groupBy('maincategory_id')
+            ->map(function ($items) {
+                return $items->map(function ($cat) {
+                    return ['id' => (int) $cat->id, 'name' => (string) $cat->name];
+                })->values();
+            });
+
         $query = Brand::select(
                 'mid',
                 'user_id',
@@ -107,7 +132,9 @@ class BrandController extends Controller
                 'image',
                 'status',
                 'adminresponse',
-                DB::raw('MAX(type) as type'),
+                DB::raw('MAX(trademarkno) as trademarkno'),
+                DB::raw('GROUP_CONCAT(id) as brand_ids'),
+                DB::raw("CASE WHEN SUM(CASE WHEN type = 'Processing' THEN 1 ELSE 0 END) > 0 THEN 'Processing' WHEN SUM(CASE WHEN type IN ('Unregistred', 'Unregistered') THEN 1 ELSE 0 END) > 0 THEN 'Unregistred' ELSE MAX(type) END as type"),
                 DB::raw('GROUP_CONCAT(category_id) as categories')
             )
             ->where('user_id', $userId);
@@ -180,13 +207,7 @@ class BrandController extends Controller
         if ($request->hasFile('image')) {
             $file = $request->file('image');
             if ($file && $file->isValid()) {
-                $targetDir = storage_path('app/public/brand');
-                if (!file_exists($targetDir)) {
-                    @mkdir($targetDir, 0775, true);
-                }
-                $fname = time() . '_' . uniqid() . '.' . strtolower($file->getClientOriginalExtension() ?: 'jpg');
-                $file->move($targetDir, $fname);
-                $images = 'brand/' . $fname;
+                $images = $this->storeBrandLogo($file);
             }
         }
 
@@ -216,11 +237,129 @@ class BrandController extends Controller
             return back()->withInput()->with('warning', 'This brand already exists for all selected sub-categories.');
         }
 
+        Cache::forget('admin_processing_brands_badge');
+
         $msg = "Brand added successfully ({$addedCount} " . ($addedCount === 1 ? 'category' : 'categories') . ").";
         if ($nt > 0) {
             $msg .= " ({$nt} duplicate skipped.)";
         }
         return back()->with('success', $msg);
+    }
+
+    /**
+     * Allow a seller to edit brand details (name, main category, sub-categories,
+     * trademark number, and/or logo). Any edit sends the brand back to Admin
+     * with type='Processing' for re-approval.
+     */
+    public function editDetails(Request $request)
+    {
+        $request->validate([
+            'original_name' => 'required|string|max:100',
+            'original_mid'  => 'required|integer',
+            'maincategory'  => 'required|integer',
+            'category'      => 'required|array|min:1',
+            'category.*'    => 'integer',
+            'name'          => 'required|string|max:100',
+            'tno'           => 'nullable|string|max:100',
+            'image'         => 'nullable|image|mimes:jpeg,png,jpg,gif,webp,svg|max:4096',
+        ], [
+            'maincategory.required' => 'Please select a main category.',
+            'category.required'     => 'Please select at least one sub category.',
+            'name.required'         => 'Please enter a brand name.',
+            'image.image'           => 'The brand logo must be a valid image file.',
+        ]);
+
+        $userId = Auth::id();
+        $originalName = trim((string) $request->input('original_name'));
+        $originalMid = (int) $request->input('original_mid');
+        $rawBrandIds = array_values(array_unique(array_filter(array_map('intval', explode(',', (string) $request->input('brand_ids', ''))))));
+
+        $existingQuery = Brand::where('user_id', $userId);
+        if (!empty($rawBrandIds)) {
+            $existingQuery->whereIn('id', $rawBrandIds);
+        } else {
+            $existingQuery->where('name', $originalName)->where('mid', $originalMid);
+        }
+
+        $existingRows = $existingQuery->get();
+        if ($existingRows->isEmpty()) {
+            $existingRows = Brand::where('user_id', $userId)
+                ->where('name', $originalName)
+                ->where('mid', $originalMid)
+                ->get();
+        }
+
+        if ($existingRows->isEmpty()) {
+            return redirect()->back()->with('error', 'No matching brand record was found to update for your account.');
+        }
+
+        $newName = trim((string) $request->input('name'));
+        $newMid = (int) $request->input('maincategory');
+        $newTno = trim((string) ($request->input('tno') ?? ''));
+        $newCats = array_values(array_unique(array_map('intval', (array) $request->input('category', []))));
+        sort($newCats);
+
+        $existingCats = $existingRows->pluck('category_id')->map(fn ($v) => (int) $v)->unique()->sort()->values()->all();
+        $existingTno = trim((string) ($existingRows->first()->trademarkno ?? ''));
+        $hasNewImage = $request->hasFile('image') && $request->file('image')->isValid();
+
+        $hasChanges = ($newName !== $originalName)
+            || ($newMid !== $originalMid)
+            || ($newTno !== $existingTno)
+            || ($newCats !== $existingCats)
+            || $hasNewImage;
+
+        $isCurrentlyApproved = $existingRows->every(fn ($r) => $r->type === 'Registered');
+
+        if (!$hasChanges && $isCurrentlyApproved) {
+            return redirect()->back()->with('warning', 'No changes were detected in brand details.');
+        }
+
+        $firstRow = $existingRows->first();
+        $cmpId = (int) ($firstRow->company_id ?: (Company::where('user_id', $userId)->value('id') ?: 0));
+        $imagePath = $hasNewImage
+            ? $this->storeBrandLogo($request->file('image'))
+            : ($firstRow->image ?: 'brand/default.png');
+
+        DB::transaction(function () use ($existingRows, $newCats, $newName, $newMid, $newTno, $imagePath, $cmpId, $userId) {
+            $updatePayload = [
+                'name'          => $newName,
+                'mid'           => $newMid,
+                'trademarkno'   => $newTno !== '' ? $newTno : null,
+                'image'         => $imagePath,
+                'type'          => 'Processing',
+                'adminresponse' => 'Edited by seller - pending admin approval',
+            ];
+
+            $rowsByCategory = $existingRows->keyBy(fn ($r) => (int) $r->category_id);
+
+            foreach ($newCats as $catId) {
+                if ($rowsByCategory->has($catId)) {
+                    $rowsByCategory->get($catId)->update($updatePayload);
+                } else {
+                    Brand::create(array_merge($updatePayload, [
+                        'category_id' => $catId,
+                        'company_id'  => $cmpId,
+                        'status'      => '1',
+                        'user_id'     => $userId,
+                    ]));
+                }
+            }
+
+            foreach ($existingRows as $row) {
+                if (!in_array((int) $row->category_id, $newCats, true)) {
+                    if (Product::where('brand_id', $row->id)->exists()) {
+                        $row->update(array_merge($updatePayload, ['status' => 0]));
+                    } else {
+                        $row->delete();
+                    }
+                }
+            }
+        });
+
+        Cache::forget('admin_processing_brands_badge');
+
+        return redirect()->back()->with('success', "Brand \"{$newName}\" updated successfully and sent to Admin Panel for approval.");
     }
 
     /**

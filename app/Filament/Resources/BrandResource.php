@@ -4,15 +4,17 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\BrandResource\Pages;
 use App\Filament\Resources\BrandResource\RelationManagers;
 use App\Models\Brand;
+use App\Traits\WhatsappTraits;
 use Filament\Forms;
 use Filament\Resources\Form;
 use Filament\Resources\Resource;
 use Filament\Resources\Table;
-// use Filament\Tables\Enums\ActionsPosition;
-//   use Filament\Tables\Actions\Position;
 use Filament\Tables;
+use Filament\Tables\Actions\BulkAction;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Illuminate\Support\Facades\Cache;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\FileUpload;
@@ -29,7 +31,93 @@ use Filament\Forms\Components\ViewField;
 use Filament\Forms\Components\Toggle; 
 class BrandResource extends Resource
 {
+    use WhatsappTraits;
+
     protected static ?string $model = Brand::class;
+
+    public static function normalizeBrandType(string $type): string
+    {
+        $trimmed = trim($type);
+        if (strcasecmp($trimmed, 'Unregistered') === 0 || strcasecmp($trimmed, 'Unregistred') === 0) {
+            return 'Unregistred';
+        }
+        if (strcasecmp($trimmed, 'Registered') === 0) {
+            return 'Registered';
+        }
+        if (strcasecmp($trimmed, 'Processing') === 0) {
+            return 'Processing';
+        }
+        return $trimmed !== '' ? $trimmed : 'Processing';
+    }
+
+    /**
+     * Apply an approval/status update to one or more Brand rows (optionally
+     * including all category siblings sharing the same company + brand name),
+     * bust the sidebar Processing badge cache, and notify sellers when approved.
+     */
+    public static function applyBrandDecision(
+        iterable $brandRecords,
+        string $type,
+        ?int $status = null,
+        ?string $adminResponse = null,
+        bool $includeCompanySiblings = false
+    ): array {
+        $normalizedType = static::normalizeBrandType($type);
+        $updatedRows = 0;
+        $notifiedKeys = [];
+
+        foreach ($brandRecords as $record) {
+            if (!$record instanceof Brand) {
+                continue;
+            }
+
+            $payload = ['type' => $normalizedType];
+            if ($status !== null) {
+                $payload['status'] = $status;
+            }
+            if ($adminResponse !== null && trim($adminResponse) !== '') {
+                $payload['adminresponse'] = trim($adminResponse);
+            }
+
+            if ($includeCompanySiblings && !empty($record->company_id) && trim((string) $record->name) !== '') {
+                $affected = Brand::where('company_id', $record->company_id)
+                    ->where('name', $record->name)
+                    ->update($payload);
+                $updatedRows += max((int) $affected, 0);
+            } else {
+                $record->update($payload);
+                $updatedRows++;
+            }
+
+            $dedupeKey = ($record->company_id ?: '0') . '|' . strtolower(trim((string) $record->name));
+            if ($normalizedType === 'Registered' && !isset($notifiedKeys[$dedupeKey])) {
+                $notifiedKeys[$dedupeKey] = true;
+                try {
+                    (new static())->sendnotification_onmultipledevice('brandregistred', $record->id);
+                } catch (\Throwable $e) {
+                }
+                try {
+                    $company = Company::find($record->company_id);
+                    if ($company && !empty($company->mobile)) {
+                        static::sendBrandApprovalWhatsappToSeller(
+                            (string) $company->mobile,
+                            (string) ($company->name ?? 'Seller'),
+                            (string) ($record->name ?? 'Brand'),
+                            'Registered / Approved'
+                        );
+                    }
+                } catch (\Throwable $e) {
+                }
+            }
+        }
+
+        Cache::forget('admin_processing_brands_badge');
+
+        return [
+            'updated_rows' => $updatedRows,
+            'distinct_brands' => count($notifiedKeys),
+        ];
+    }
 
     protected static ?string $navigationIcon = 'heroicon-o-collection';
     protected static ?string $navigationGroup = 'Catalogue Management';
@@ -122,19 +210,101 @@ public static function table(Table $table): Table
                 ->label('Category')
                  ->relationship("category","name")
                  ->searchable(),  
-                 Filters\SelectFilter::make('type')
-                    ->placeholder('Select a type')
-                    ->options([
-                        'Registered' => 'Registered',
-                        'Unregistered' => 'Unregistered',
-                        'Processing' => 'Processing'
-                    ]),
+            Filters\SelectFilter::make('type')
+                ->placeholder('Select a type')
+                ->options([
+                    'Registered' => 'Registered',
+                    'Processing' => 'Processing',
+                    'Unregistred' => 'Unregistered',
+                ])
+                ->query(function (Builder $query, array $data): Builder {
+                    $value = $data['value'] ?? null;
+                    if (empty($value)) {
+                        return $query;
+                    }
+                    if (in_array($value, ['Unregistred', 'Unregistered'], true)) {
+                        return $query->whereIn('type', ['Unregistred', 'Unregistered']);
+                    }
+                    return $query->where('type', $value);
+                }),
         ])
         ->actions([
             Tables\Actions\EditAction::make(),
 
         ])
         ->bulkActions([
+            BulkAction::make('approveAndRegister')
+                ->label('Approve & Register Selected')
+                ->icon('heroicon-o-check-circle')
+                ->color('success')
+                ->requiresConfirmation()
+                ->modalHeading('Approve & Register Selected Brands')
+                ->modalSubheading('All selected brands (including all their categories for each company) will be marked as Registered and Active.')
+                ->modalButton('Approve & Register')
+                ->form([
+                    TextInput::make('adminresponse')
+                        ->label('Admin Remark (Optional)')
+                        ->placeholder('e.g. Approved & Verified'),
+                ])
+                ->action(function (Collection $records, array $data): void {
+                    $result = static::applyBrandDecision(
+                        $records,
+                        'Registered',
+                        1,
+                        $data['adminresponse'] ?? null,
+                        true
+                    );
+
+                    Notification::make()
+                        ->title('Brands Approved & Registered!')
+                        ->body("{$result['updated_rows']} brand entry/entries marked as Registered and Active.")
+                        ->success()
+                        ->send();
+                })
+                ->deselectRecordsAfterCompletion(),
+
+            BulkAction::make('bulkUpdateBrandStatus')
+                ->label('Update Brand Approval Status')
+                ->icon('heroicon-o-adjustments')
+                ->color('primary')
+                ->form([
+                    Select::make('type')
+                        ->label('Approval Type')
+                        ->options([
+                            'Registered' => 'Registered (Approved)',
+                            'Processing' => 'Processing (Pending Review)',
+                            'Unregistred' => 'Unregistered / Rejected',
+                        ])
+                        ->required(),
+                    Select::make('status')
+                        ->label('Visibility Status')
+                        ->options([
+                            1 => 'Active (1)',
+                            0 => 'Inactive (0)',
+                        ])
+                        ->default(1)
+                        ->required(),
+                    TextInput::make('adminresponse')
+                        ->label('Admin Remark (Optional)')
+                        ->placeholder('Optional note visible to seller'),
+                ])
+                ->action(function (Collection $records, array $data): void {
+                    $result = static::applyBrandDecision(
+                        $records,
+                        (string) $data['type'],
+                        (int) $data['status'],
+                        $data['adminresponse'] ?? null,
+                        true
+                    );
+
+                    Notification::make()
+                        ->title('Brand Approval Status Updated')
+                        ->body("{$result['updated_rows']} brand entry/entries updated to {$data['type']}.")
+                        ->success()
+                        ->send();
+                })
+                ->deselectRecordsAfterCompletion(),
+
             Tables\Actions\DeleteBulkAction::make(),
         ]);
 }

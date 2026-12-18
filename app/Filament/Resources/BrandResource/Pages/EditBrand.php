@@ -9,6 +9,7 @@ use App\Traits\WhatsappTraits;
 use App\Models\Brand;
 use Filament\Notifications\Notification;
 use Filament\Forms\Components\FileUpload;
+use Illuminate\Support\Facades\Cache;
 use Livewire\WithFileUploads; 
 
 class EditBrand extends EditRecord
@@ -25,6 +26,7 @@ class EditBrand extends EditRecord
     }
       protected function afterSave(): void
     {
+        Cache::forget('admin_processing_brands_badge');
         // Check if the saved record's type is 'Registered'
         if ($this->record->type === 'Registered') {
             $this->sendnotification_onmultipledevice('brandregistred',$this->record->id);
@@ -46,9 +48,34 @@ class EditBrand extends EditRecord
     ///////////////////////new code according table
     public array $newBrandRowData = [];
     public array $allBrandsData = [];
+    public array $selectedBrandIds = [];
+    public bool $selectAllBrands = false;
+    public string $bulkBrandType = 'Registered';
+    public string $bulkAdminResponse = '';
      
     // 1. Declare the public property for Livewire data binding
     public string $brandSearch = ''; 
+
+    public function updatedBrandSearch(): void
+    {
+        $this->selectAllBrands = false;
+        $this->selectedBrandIds = [];
+    }
+
+    public function updatedSelectAllBrands($value): void
+    {
+        if ($value) {
+            $this->selectedBrandIds = Brand::where('company_id', $this->record->company_id)
+                ->when(filled($this->brandSearch), function ($query) {
+                    $query->where('name', 'like', '%' . $this->brandSearch . '%');
+                })
+                ->pluck('id')
+                ->map(fn ($id) => (string) $id)
+                ->toArray();
+        } else {
+            $this->selectedBrandIds = [];
+        }
+    }
 
     protected function getRedirectUrl(): ?string
     {
@@ -100,39 +127,123 @@ class EditBrand extends EditRecord
 
         if ($data) {
             $brand = Brand::find($brandId);
-            
+
             if ($brand) {
-                // $brand->update([
-                //     'name' => $data['name'],
-                //     'type' => $data['type'], 
-                //     'adminresponse' => $data['adminresponse'],
-                //     'trademarkno' => $data['trademarkno'], 
-                // ]);
-                   $updateData = [
+                $normalizedType = BrandResource::normalizeBrandType((string) ($data['type'] ?? $brand->type));
+                $updateData = [
                     'name' => $data['name'],
-                    'type' => $data['type'], 
-                    'adminresponse' => $data['adminresponse'],
-                    'trademarkno' => $data['trademarkno'], // Saves text number directly
+                    'trademarkno' => $data['trademarkno'] ?? $brand->trademarkno,
+                    'adminresponse' => $data['adminresponse'] ?? $brand->adminresponse,
                 ];
 
-               if (isset($this->uploadedLogos[$brandId])) {
-                    // Stores inside 'storage/app/public/brand' directory
+                if (isset($this->uploadedLogos[$brandId])) {
                     $logoPath = $this->uploadedLogos[$brandId]->store('brand', 'public');
                     $updateData['image'] = $logoPath;
                 }
 
-                // Apply update payload to DB
                 $brand->update($updateData);
+
+                $newStatus = $normalizedType === 'Registered'
+                    ? 1
+                    : ($normalizedType === 'Unregistred' ? 0 : null);
+
+                BrandResource::applyBrandDecision(
+                    [$brand->fresh()],
+                    $normalizedType,
+                    $newStatus,
+                    $data['adminresponse'] ?? null,
+                    false
+                );
+
+                $this->refreshInlineTableData();
+
                 Notification::make()
                     ->title('Brand Record Updated Successfully!')
                     ->success()
                     ->send();
-                    
+
                 if ($brandId === $this->record->id) {
+                    $this->record->refresh();
                     $this->fillForm();
                 }
             }
         }
+    }
+
+    public function bulkApproveSelectedBrands(): void
+    {
+        $this->applyBulkInlineDecision('Registered', 1);
+    }
+
+    public function bulkUpdateSelectedBrandsStatus(): void
+    {
+        $type = BrandResource::normalizeBrandType($this->bulkBrandType);
+        $status = $type === 'Registered'
+            ? 1
+            : ($type === 'Unregistred' ? 0 : null);
+        $this->applyBulkInlineDecision($type, $status);
+    }
+
+    protected function applyBulkInlineDecision(string $type, ?int $status = null): void
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $this->selectedBrandIds))));
+        if (empty($ids)) {
+            Notification::make()
+                ->title('No brands selected')
+                ->body('Select at least one brand row using the checkboxes on the left.')
+                ->warning()
+                ->send();
+            return;
+        }
+
+        $brands = Brand::where('company_id', $this->record->company_id)
+            ->whereIn('id', $ids)
+            ->get();
+
+        if ($brands->isEmpty()) {
+            Notification::make()
+                ->title('No matching brands found')
+                ->warning()
+                ->send();
+            return;
+        }
+
+        foreach ($brands as $brand) {
+            $inline = $this->allBrandsData[$brand->id] ?? null;
+            if ($inline) {
+                $brand->update([
+                    'name' => $inline['name'] ?? $brand->name,
+                    'trademarkno' => $inline['trademarkno'] ?? $brand->trademarkno,
+                    'adminresponse' => $this->bulkAdminResponse !== ''
+                        ? trim($this->bulkAdminResponse)
+                        : ($inline['adminresponse'] ?? $brand->adminresponse),
+                ]);
+            }
+        }
+
+        $result = BrandResource::applyBrandDecision(
+            $brands->fresh(),
+            $type,
+            $status,
+            $this->bulkAdminResponse !== '' ? $this->bulkAdminResponse : null,
+            false
+        );
+
+        $this->selectedBrandIds = [];
+        $this->selectAllBrands = false;
+        $this->bulkAdminResponse = '';
+        $this->refreshInlineTableData();
+
+        if (in_array((int) $this->record->id, $ids, true)) {
+            $this->record->refresh();
+            $this->fillForm();
+        }
+
+        Notification::make()
+            ->title($type === 'Registered' ? 'Selected Brands Approved & Registered!' : "Selected Brands Updated to {$type}")
+            ->body("{$result['updated_rows']} brand row(s) updated.")
+            ->success()
+            ->send();
     }
     
       public function addNewBrandInline(): void
@@ -206,6 +317,7 @@ class EditBrand extends EditRecord
                 'image' => null
             ];
     // 5. Instantly refresh the sub-table UI listing
+    Cache::forget('admin_processing_brands_badge');
     $this->refreshInlineTableData();
 
     \Filament\Notifications\Notification::make()
@@ -233,6 +345,7 @@ class EditBrand extends EditRecord
         $brand->delete();
 
         // 3. Re-sync the dynamic table data array states to immediately reflect changes
+        Cache::forget('admin_processing_brands_badge');
         $this->refreshInlineTableData();
 
         \Filament\Notifications\Notification::make()

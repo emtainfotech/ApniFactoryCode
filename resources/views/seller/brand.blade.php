@@ -178,6 +178,7 @@
                                 <th style="width: 160px;">Status</th>
                                 <th style="width: 160px;">Main Category</th>
                                 <th>Categories</th>
+                                <th style="width: 110px;">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -223,7 +224,13 @@
                                         @endif
                                     </td>
                                     <td>
-                                        <span class="text-muted small">{{ $lt->type ?: 'Brand' }}</span> /
+                                        @php
+                                            $brandType = $lt->type ?: 'Processing';
+                                            $typeBadgeClass = $brandType === 'Registered'
+                                                ? 'bg-primary'
+                                                : ($brandType === 'Processing' ? 'bg-warning text-dark' : 'bg-danger');
+                                        @endphp
+                                        <span class="badge {{ $typeBadgeClass }}">{{ $brandType === 'Unregistred' ? 'Unregistered' : $brandType }}</span> /
                                         @if($isActive)
                                             <span class="badge bg-success">Active</span>
                                         @else
@@ -238,6 +245,19 @@
                                             <span class="text-muted">—</span>
                                         @endforelse
                                     </td>
+                                    <td class="text-center">
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-primary btn-edit-brand"
+                                                data-name="{{ $lt->name }}"
+                                                data-mid="{{ $lt->mid }}"
+                                                data-categories="{{ $lt->categories }}"
+                                                data-brand-ids="{{ $lt->brand_ids ?? '' }}"
+                                                data-tno="{{ $lt->trademarkno ?? '' }}"
+                                                data-type="{{ $lt->type ?? 'Processing' }}"
+                                                data-image-url="{{ Helper::imageUrl($lt->image) }}">
+                                            <i class="fa-solid fa-pen-to-square me-1"></i>Edit
+                                        </button>
+                                    </td>
                                 </tr>
                             @endforeach
                         </tbody>
@@ -250,7 +270,102 @@
 </div>
 <!--end page wrapper -->
 
+<!-- Edit Brand Modal -->
+<div class="modal fade" id="editBrandModal" tabindex="-1" aria-labelledby="editBrandModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form id="editBrandForm" action="{{ route('seller.brand.edit') }}" method="POST" enctype="multipart/form-data">
+                @csrf
+                <input type="hidden" name="original_name" id="editOriginalName">
+                <input type="hidden" name="original_mid" id="editOriginalMid">
+                <input type="hidden" name="brand_ids" id="editBrandIds">
+
+                <div class="modal-header bg-light">
+                    <div>
+                        <h5 class="modal-title mb-0" id="editBrandModalLabel">Edit {{ $title }}</h5>
+                        <small class="text-muted">Update brand details or categories. Saved edits require Admin approval.</small>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+
+                <div class="modal-body p-4">
+                    <div class="alert alert-info py-2 px-3 small mb-3">
+                        <i class="fa-solid fa-circle-info me-1"></i>
+                        Editing any field or image sets brand status back to <strong>Processing</strong> until Admin approves it.
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label for="editMainCategory" class="form-label fw-semibold">Main Category <span class="text-danger">*</span></label>
+                            <select class="form-select" name="maincategory" id="editMainCategory" required>
+                                <option value="">Select Main Category</option>
+                                @foreach(Helper::getmaincat() as $midItem)
+                                    <option value="{{ $midItem->id }}">{{ $midItem->name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="editBrandName" class="form-label fw-semibold">{{ $title }} Name <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" name="name" id="editBrandName" required placeholder="Enter Brand Name">
+                        </div>
+
+                        <div class="col-md-6">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="form-label fw-semibold mb-0">Sub Categories <span class="text-danger">*</span></label>
+                                <div class="small">
+                                    <a href="#" id="editSelectAllCats" class="text-decoration-none me-2">Select All</a>
+                                    <a href="#" id="editClearCats" class="text-decoration-none text-secondary">Clear</a>
+                                </div>
+                            </div>
+                            <div id="editSubCategoryChecklist"
+                                 class="border rounded p-2 bg-light"
+                                 style="max-height: 185px; overflow-y: auto;">
+                            </div>
+                            <div id="editSubcatError" class="text-danger small mt-1 d-none">
+                                Please select at least one sub-category.
+                            </div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="editTrademarkNo" class="form-label fw-semibold">Trademark Number</label>
+                                <input type="text" class="form-control" name="tno" id="editTrademarkNo" placeholder="Enter Trademark Number">
+                            </div>
+
+                            <div>
+                                <label for="editBrandLogoInput" class="form-label fw-semibold">Brand Logo</label>
+                                <div class="d-flex align-items-center gap-3">
+                                    <img id="editBrandLogoPreview"
+                                         src="{{ asset('img/Apni-Factory-3.png') }}"
+                                         onerror="this.onerror=null;this.src='{{ asset('img/Apni-Factory-3.png') }}';"
+                                         alt="Brand Logo Preview"
+                                         class="rounded border"
+                                         style="width: 60px; height: 60px; object-fit: contain; background: #fafafa;" />
+                                    <div class="flex-grow-1">
+                                        <input type="file" name="image" id="editBrandLogoInput" class="form-control" accept="image/*">
+                                        <small class="text-muted">Leave blank to keep existing logo (max 4 MB).</small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary px-4">
+                        <i class="fa-solid fa-paper-plane me-1"></i>Save Changes &amp; Send for Approval
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <script>
+var allCategoriesByMainCat = @json($allCategoriesByMainCat ?? []);
+
 document.addEventListener('DOMContentLoaded', function () {
     var addInput = document.getElementById('addBrandLogoInput');
     var addPreview = document.getElementById('addBrandLogoPreview');
@@ -261,6 +376,132 @@ document.addEventListener('DOMContentLoaded', function () {
                 addPreview.src = URL.createObjectURL(file);
             }
         });
+    }
+
+    var editLogoInput = document.getElementById('editBrandLogoInput');
+    var editLogoPreview = document.getElementById('editBrandLogoPreview');
+    if (editLogoInput && editLogoPreview) {
+        editLogoInput.addEventListener('change', function (e) {
+            var file = e.target.files && e.target.files[0];
+            if (file) {
+                editLogoPreview.src = URL.createObjectURL(file);
+            }
+        });
+    }
+
+    var editMainCategory = document.getElementById('editMainCategory');
+    if (editMainCategory) {
+        editMainCategory.addEventListener('change', function () {
+            renderEditSubCategories(this.value, []);
+        });
+    }
+
+    var selectAllBtn = document.getElementById('editSelectAllCats');
+    if (selectAllBtn) {
+        selectAllBtn.addEventListener('click', function (e) {
+            e.preventDefault();
+            document.querySelectorAll('#editSubCategoryChecklist input[type="checkbox"]').forEach(function (cb) {
+                cb.checked = true;
+            });
+        });
+    }
+
+    var clearBtn = document.getElementById('editClearCats');
+    if (clearBtn) {
+        clearBtn.addEventListener('click', function (e) {
+            e.preventDefault();
+            document.querySelectorAll('#editSubCategoryChecklist input[type="checkbox"]').forEach(function (cb) {
+                cb.checked = false;
+            });
+        });
+    }
+
+    var editForm = document.getElementById('editBrandForm');
+    if (editForm) {
+        editForm.addEventListener('submit', function (e) {
+            var checkedCount = document.querySelectorAll('#editSubCategoryChecklist input[type="checkbox"]:checked').length;
+            var errEl = document.getElementById('editSubcatError');
+            if (checkedCount === 0) {
+                e.preventDefault();
+                if (errEl) errEl.classList.remove('d-none');
+                return false;
+            }
+            if (errEl) errEl.classList.add('d-none');
+        });
+    }
+});
+
+function renderEditSubCategories(mainCatId, selectedIds) {
+    var container = document.getElementById('editSubCategoryChecklist');
+    var errEl = document.getElementById('editSubcatError');
+    if (errEl) errEl.classList.add('d-none');
+    if (!container) return;
+
+    var list = allCategoriesByMainCat[String(mainCatId)] || allCategoriesByMainCat[Number(mainCatId)] || [];
+    var selectedSet = {};
+    (selectedIds || []).forEach(function (id) {
+        var trimmed = String(id).trim();
+        if (trimmed) selectedSet[trimmed] = true;
+    });
+
+    container.innerHTML = '';
+    if (!list.length) {
+        container.innerHTML = '<div class="text-muted small py-2 px-1">No sub-categories found for selected main category.</div>';
+        return;
+    }
+
+    list.forEach(function (cat) {
+        var idStr = String(cat.id);
+        var wrapper = document.createElement('div');
+        wrapper.className = 'form-check mb-1';
+
+        var input = document.createElement('input');
+        input.type = 'checkbox';
+        input.className = 'form-check-input';
+        input.name = 'category[]';
+        input.value = idStr;
+        input.id = 'editCat_' + idStr;
+        input.checked = !!selectedSet[idStr];
+
+        var label = document.createElement('label');
+        label.className = 'form-check-label small';
+        label.htmlFor = input.id;
+        label.textContent = cat.name;
+
+        wrapper.appendChild(input);
+        wrapper.appendChild(label);
+        container.appendChild(wrapper);
+    });
+}
+
+document.addEventListener('click', function (e) {
+    var btn = e.target.closest('.btn-edit-brand');
+    if (!btn) return;
+
+    var name = btn.getAttribute('data-name') || '';
+    var mid = btn.getAttribute('data-mid') || '';
+    var categoriesRaw = btn.getAttribute('data-categories') || '';
+    var brandIds = btn.getAttribute('data-brand-ids') || '';
+    var tno = btn.getAttribute('data-tno') || '';
+    var imageUrl = btn.getAttribute('data-image-url') || "{{ asset('img/Apni-Factory-3.png') }}";
+
+    document.getElementById('editOriginalName').value = name;
+    document.getElementById('editOriginalMid').value = mid;
+    document.getElementById('editBrandIds').value = brandIds;
+    document.getElementById('editBrandName').value = name;
+    document.getElementById('editMainCategory').value = mid;
+    document.getElementById('editTrademarkNo').value = tno;
+    document.getElementById('editBrandLogoPreview').src = imageUrl;
+    document.getElementById('editBrandLogoInput').value = '';
+
+    var selectedCats = categoriesRaw.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+    renderEditSubCategories(mid, selectedCats);
+
+    var modalEl = document.getElementById('editBrandModal');
+    if (window.bootstrap && window.bootstrap.Modal) {
+        window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    } else if (window.jQuery && typeof window.jQuery(modalEl).modal === 'function') {
+        window.jQuery(modalEl).modal('show');
     }
 });
 
