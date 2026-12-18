@@ -292,12 +292,17 @@ class Helper {
              "title"       => $title,
              "msg"         => $msg,
              "type"        => $usertype,
+             "image"       => $extraData['image'] ?? null,
+             "deep_link"   => $extraData['deep_link'] ?? ($extraData['target_url'] ?? null),
              "screen"      => $extraData['screen'] ?? null,
              "screenid"    => isset($extraData['screenid']) ? (string)$extraData['screenid'] : null,
              "msgread"     => 0,
              "created_at"  => now(),
              "updated_at"  => now()
          );
+         if (\Illuminate\Support\Facades\Schema::hasColumn('notifications', 'body')) {
+             $arymsg['body'] = $msg;
+         }
          $inserted = DB::table("notifications")->insert($arymsg);
 
          if ($usertype === 'customer' && (int)$userid > 0) {

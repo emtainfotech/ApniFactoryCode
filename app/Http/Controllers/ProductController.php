@@ -327,6 +327,18 @@ class ProductController extends Controller
               ],
           ]);
           $msg = 'Product submitted successfully! Because GST is included, this product has been sent to the Admin Review Bucket for Display Price review and approval before publishing.';
+          try {
+              app(\App\Services\NotificationService::class)->notifyAdmins(
+                  "New GST Product Pending Review: {$product->name}",
+                  "Seller (" . ($company?->name ?? 'Seller') . ") added '{$product->name}' with GST-inclusive pricing for Admin Review Bucket.",
+                  [
+                      'image'     => $product->image,
+                      'deep_link' => url('/admin/display-price-g-s-t-review-bucket'),
+                      'screen'    => 'admin_gst_review',
+                      'screenid'  => (string) $product->id,
+                  ]
+              );
+          } catch (\Throwable $e) {}
       } else {
           $msg = 'Product successfully created and published.';
       }

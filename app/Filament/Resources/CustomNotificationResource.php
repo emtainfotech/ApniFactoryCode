@@ -35,7 +35,10 @@ class CustomNotificationResource extends Resource
     {
         return parent::getEloquentQuery()
             ->with(['customer'])
-            ->whereIn('type', ['broadcast', 'promo', 'custom', 'system', 'customer']);
+            ->where(function ($u) {
+                $u->whereNull('user_id')->orWhere('user_id', '<=', 0);
+            })
+            ->whereIn('type', ['broadcast', 'promo', 'brand_registered', 'new_coupon', 'custom', 'system', 'customer']);
     }
 
     public static function form(Form $form): Form
@@ -140,19 +143,24 @@ class CustomNotificationResource extends Resource
                 BadgeColumn::make('type')
                     ->label('Audience')
                     ->enum([
-                        'broadcast' => 'All Users',
-                        'promo'     => 'Specific',
-                        'customer'  => 'Customer',
+                        'broadcast'        => 'All Users',
+                        'promo'            => 'Specific',
+                        'brand_registered' => 'New Brand (All Users)',
+                        'new_coupon'       => 'New Coupon (All Users)',
+                        'customer'         => 'Customer',
                     ])
                     ->colors([
                         'success' => 'broadcast',
                         'warning' => 'promo',
+                        'info'    => 'brand_registered',
                         'primary' => 'customer',
                     ]),
 
                 TextColumn::make('screen')
-                    ->label('Deep Link')
-                    ->formatStateUsing(fn ($record) => ($record->screen && $record->screen !== 'none') ? "{$record->screen} (#{$record->screenid})" : 'Open App'),
+                    ->label('Target / Deep Link')
+                    ->formatStateUsing(fn ($record) => $record->deep_link ?: (($record->screen && $record->screen !== 'none') ? "{$record->screen} (#{$record->screenid})" : 'Open App'))
+                    ->limit(40)
+                    ->tooltip(fn ($record) => $record->deep_link),
 
                 TextColumn::make('customer.name')
                     ->label('Recipient')

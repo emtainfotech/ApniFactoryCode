@@ -100,6 +100,20 @@ class BrandController extends Controller
 
         Cache::forget('admin_processing_brands_badge');
 
+        try {
+            $companyId = Brand::where('user_id', $userId)->value('company_id');
+            app(\App\Services\NotificationService::class)->notifyAdmins(
+                'Brand Logo Updated (Approval Required)' . ($brandName !== '' ? ": {$brandName}" : ''),
+                'Seller (' . (Auth::user()->name ?? 'Seller') . ") updated a brand logo ({$updatedRowsCount} entries). Sent for admin review.",
+                [
+                    'image'     => $images,
+                    'deep_link' => $companyId ? url("/admin/brands/{$companyId}/edit") : url('/admin/brands'),
+                    'screen'    => 'admin_brand_review',
+                    'screenid'  => (string) ($companyId ?? ''),
+                ]
+            );
+        } catch (\Throwable $e) {}
+
         $label = $updatedRowsCount === 1 ? 'entry' : 'entries';
         return redirect()->back()->with('success', "Brand image updated successfully ({$updatedRowsCount} {$label}) and sent to Admin Panel for approval.");
     }
@@ -239,6 +253,19 @@ class BrandController extends Controller
 
         Cache::forget('admin_processing_brands_badge');
 
+        try {
+            app(\App\Services\NotificationService::class)->notifyAdmins(
+                "New Brand Submitted for Approval: {$name}",
+                "Seller ({$cmp->name}) submitted brand '{$name}' across {$addedCount} categories for verification.",
+                [
+                    'image'     => $images !== 'brand/default.png' ? $images : null,
+                    'deep_link' => url("/admin/brands/{$cmpid}/edit"),
+                    'screen'    => 'admin_brand_review',
+                    'screenid'  => (string) $cmpid,
+                ]
+            );
+        } catch (\Throwable $e) {}
+
         $msg = "Brand added successfully ({$addedCount} " . ($addedCount === 1 ? 'category' : 'categories') . ").";
         if ($nt > 0) {
             $msg .= " ({$nt} duplicate skipped.)";
@@ -358,6 +385,19 @@ class BrandController extends Controller
         });
 
         Cache::forget('admin_processing_brands_badge');
+
+        try {
+            app(\App\Services\NotificationService::class)->notifyAdmins(
+                "Brand Edited (Re-approval Needed): {$newName}",
+                'Seller (' . (Auth::user()->name ?? 'Seller') . ") modified brand '{$newName}' details. Status reset to Processing.",
+                [
+                    'image'     => ($imagePath && $imagePath !== 'brand/default.png') ? $imagePath : null,
+                    'deep_link' => $cmpId ? url("/admin/brands/{$cmpId}/edit") : url('/admin/brands'),
+                    'screen'    => 'admin_brand_review',
+                    'screenid'  => (string) $cmpId,
+                ]
+            );
+        } catch (\Throwable $e) {}
 
         return redirect()->back()->with('success', "Brand \"{$newName}\" updated successfully and sent to Admin Panel for approval.");
     }

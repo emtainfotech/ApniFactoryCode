@@ -9,6 +9,95 @@ use Carbon\Carbon;
 
 class NotificationController extends Controller
 {
+    public const NON_CUSTOMER_TYPES = [
+        'seller',
+        'admin',
+        'agent',
+        'claim_lodged',
+        'approval_granted',
+        'submission_confirmed',
+        'resubmission_confirmed',
+        'rejection_notified',
+        'corrections_requested',
+        'catalogue_approval',
+        'seller_payout',
+        'price_revision',
+        'commission_update',
+        'seller_order',
+    ];
+
+    public const CUSTOMER_BROADCAST_TYPES = [
+        'broadcast',
+        'promo',
+        'brand_registered',
+        'new_coupon',
+        'custom',
+        'offer',
+        'announcement',
+    ];
+
+    protected function resolvePublicMediaUrl(?string $raw): ?string
+    {
+        $path = trim((string) ($raw ?? ''));
+        if ($path === '' || in_array(strtolower($path), ['null', 'na', 'n/a'], true)) {
+            return null;
+        }
+        if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) {
+            return $path;
+        }
+        $normalized = ltrim($path, '/');
+        if (str_starts_with($normalized, 'storage/')) {
+            return url($normalized);
+        }
+        if (str_starts_with($normalized, 'public/')) {
+            return url('storage/' . substr($normalized, 7));
+        }
+        if (str_starts_with($normalized, 'app/public/')) {
+            return url('storage/' . substr($normalized, 11));
+        }
+        return url('storage/' . $normalized);
+    }
+
+    protected function resolveCustomerTargetUrl(?string $deepLink, ?string $screen, ?string $screenId): ?string
+    {
+        $raw = trim((string) ($deepLink ?? ''));
+        if (str_starts_with($raw, 'http://') || str_starts_with($raw, 'https://')) {
+            return $raw;
+        }
+
+        $cleanScreen = strtolower(trim((string) ($screen ?? '')));
+        $cleanId = trim((string) ($screenId ?? ''));
+        if ($cleanScreen === '' || $cleanScreen === 'none') {
+            return null;
+        }
+
+        if (in_array($cleanScreen, ['web', 'url'], true) && str_starts_with($cleanId, 'http')) {
+            return $cleanId;
+        }
+
+        $params = ['screen' => $cleanScreen];
+        if ($cleanId !== '') {
+            $params['screenid'] = $cleanId;
+        }
+        return url('/app?' . http_build_query($params));
+    }
+
+    protected function applySellerNotificationScope($query, int $userId)
+    {
+        return $query->where(function ($q) use ($userId) {
+            $q->where(function ($s) use ($userId) {
+                $s->where('user_id', $userId)
+                  ->where(function ($t) {
+                      $t->whereNull('type')
+                        ->orWhereNotIn('type', ['admin', 'agent']);
+                  });
+            })->orWhere(function ($sub) use ($userId) {
+                $sub->where('customer_id', $userId)
+                    ->where('type', 'seller');
+            });
+        });
+    }
+
     /**
      * Get live notifications data for the Seller Top Header Bell dropdown.
      */
@@ -18,41 +107,29 @@ class NotificationController extends Controller
             return response()->json(['count' => 0, 'notifications' => []]);
         }
 
-        $userId = Auth::user()->id;
+        $userId = (int) Auth::user()->id;
         session_write_close(); // Release session file lock immediately so other tabs don't stall!
 
         // Fetch unread count
-        $unreadCount = DB::table('notifications')
-            ->where(function ($q) use ($userId) {
-                $q->where('user_id', $userId)
-                  ->orWhere(function ($sub) use ($userId) {
-                      $sub->where('customer_id', $userId)
-                          ->where('type', 'seller');
-                  });
-            })
+        $unreadCount = $this->applySellerNotificationScope(DB::table('notifications'), $userId)
             ->where('msgread', 0)
             ->count();
 
         // Fetch latest 10 notifications
-        $notifications = DB::table('notifications')
-            ->where(function ($q) use ($userId) {
-                $q->where('user_id', $userId)
-                  ->orWhere(function ($sub) use ($userId) {
-                      $sub->where('customer_id', $userId)
-                          ->where('type', 'seller');
-                  });
-            })
+        $notifications = $this->applySellerNotificationScope(DB::table('notifications'), $userId)
             ->orderBy('id', 'desc')
             ->limit(10)
             ->get();
 
         $formatted = $notifications->map(function ($item) {
-            $created = Carbon::parse($item->created_at);
-            
+            $created = !empty($item->created_at) ? Carbon::parse($item->created_at) : now();
+
             // Determine icon and color scheme based on title/msg
             $icon = 'bx bx-bell';
             $bgClass = 'bg-light-primary text-primary';
-            $targetUrl = route('order.list');
+            $targetUrl = !empty($item->deep_link) && (str_starts_with($item->deep_link, 'http') || str_starts_with($item->deep_link, '/'))
+                ? $item->deep_link
+                : route('order.list');
 
             $titleLower = strtolower($item->title ?? '');
             $msgLower = strtolower($item->msg ?? '');
@@ -60,11 +137,27 @@ class NotificationController extends Controller
             if (str_contains($titleLower, 'order') || str_contains($msgLower, 'order')) {
                 $icon = 'bx bx-cart-alt';
                 $bgClass = 'bg-light-danger text-danger';
-                
+
                 // Extract order number if present
                 preg_match('/#([A-Za-z0-9\-]+)/', ($item->title . ' ' . $item->msg), $matches);
-                if (!empty($matches[1])) {
+                if (!empty($matches[1]) && empty($item->deep_link)) {
                     $targetUrl = route('order.detail', $matches[1]);
+                }
+            } elseif (str_contains($titleLower, 'brand')) {
+                $icon = 'bx bx-badge-check';
+                $bgClass = 'bg-light-success text-success';
+                if (empty($item->deep_link)) {
+                    $targetUrl = url('/seller/brand');
+                }
+            } elseif (str_contains($titleLower, 'product') || str_contains($titleLower, 'catalogue')) {
+                $icon = 'bx bx-package';
+                $bgClass = str_contains($titleLower, 'reject') || str_contains($titleLower, 'correction')
+                    ? 'bg-light-warning text-warning'
+                    : 'bg-light-success text-success';
+                if (empty($item->deep_link)) {
+                    $targetUrl = !empty($item->screenid)
+                        ? url('/seller/product/edit/' . $item->screenid)
+                        : url('/seller/product');
                 }
             } elseif (str_contains($titleLower, 'expired') || str_contains($titleLower, 'reject')) {
                 $icon = 'bx bx-error-circle';
@@ -72,8 +165,10 @@ class NotificationController extends Controller
             } elseif (str_contains($titleLower, 'price') || str_contains($titleLower, 'paint')) {
                 $icon = 'bx bx-paint';
                 $bgClass = 'bg-light-info text-info';
-                $targetUrl = route('seller.paint-pricing.index');
-            } elseif (str_contains($titleLower, 'success') || str_contains($titleLower, 'complete') || str_contains($titleLower, 'accept')) {
+                if (empty($item->deep_link)) {
+                    $targetUrl = route('seller.paint-pricing.index');
+                }
+            } elseif (str_contains($titleLower, 'success') || str_contains($titleLower, 'complete') || str_contains($titleLower, 'accept') || str_contains($titleLower, 'approved')) {
                 $icon = 'bx bx-check-shield';
                 $bgClass = 'bg-light-success text-success';
             }
@@ -81,7 +176,7 @@ class NotificationController extends Controller
             return [
                 'id'         => $item->id,
                 'title'      => $item->title ?? 'Notification',
-                'msg'        => $item->msg ?? '',
+                'msg'        => $item->msg ?? ($item->body ?? ''),
                 'msgread'    => (int) $item->msgread,
                 'time_ago'   => $created->diffForHumans(),
                 'icon'       => $icon,
@@ -101,16 +196,9 @@ class NotificationController extends Controller
      */
     public function indexSeller(Request $request)
     {
-        $userId = Auth::user()->id;
+        $userId = (int) Auth::user()->id;
 
-        $query = DB::table('notifications')
-            ->where(function ($q) use ($userId) {
-                $q->where('user_id', $userId)
-                  ->orWhere(function ($sub) use ($userId) {
-                      $sub->where('customer_id', $userId)
-                          ->where('type', 'seller');
-                  });
-            });
+        $query = $this->applySellerNotificationScope(DB::table('notifications'), $userId);
 
         // Filter by unread
         if ($request->get('filter') === 'unread') {
@@ -127,14 +215,7 @@ class NotificationController extends Controller
         }
 
         $notifications = $query->orderBy('id', 'desc')->paginate(15);
-        $unreadCount = DB::table('notifications')
-            ->where(function ($q) use ($userId) {
-                $q->where('user_id', $userId)
-                  ->orWhere(function ($sub) use ($userId) {
-                      $sub->where('customer_id', $userId)
-                          ->where('type', 'seller');
-                  });
-            })
+        $unreadCount = $this->applySellerNotificationScope(DB::table('notifications'), $userId)
             ->where('msgread', 0)
             ->count();
 
@@ -146,14 +227,9 @@ class NotificationController extends Controller
      */
     public function markSellerAsRead($id)
     {
-        $userId = Auth::user()->id;
+        $userId = (int) Auth::user()->id;
 
-        DB::table('notifications')
-            ->where('id', $id)
-            ->where(function ($q) use ($userId) {
-                $q->where('user_id', $userId)
-                  ->orWhere('customer_id', $userId);
-            })
+        $this->applySellerNotificationScope(DB::table('notifications')->where('id', $id), $userId)
             ->update(['msgread' => 1, 'updated_at' => now()]);
 
         return response()->json(['status' => true, 'message' => 'Notification marked as read']);
@@ -164,23 +240,17 @@ class NotificationController extends Controller
      */
     public function markAllSellerAsRead()
     {
-        $userId = Auth::user()->id;
+        $userId = (int) Auth::user()->id;
 
-        DB::table('notifications')
-            ->where(function ($q) use ($userId) {
-                $q->where('user_id', $userId)
-                  ->orWhere(function ($sub) use ($userId) {
-                      $sub->where('customer_id', $userId)
-                          ->where('type', 'seller');
-                  });
-            })
+        $this->applySellerNotificationScope(DB::table('notifications'), $userId)
             ->update(['msgread' => 1, 'updated_at' => now()]);
 
         return response()->json(['status' => true, 'message' => 'All notifications marked as read']);
     }
 
     /**
-     * API for Customer mobile app to fetch notification feed.
+     * API for Customer mobile app & iOS web app to fetch notification feed.
+     * Strictly isolated from Seller, Admin, and Field Agent notifications.
      */
     public function customerNotificationList(Request $request)
     {
@@ -195,14 +265,28 @@ class NotificationController extends Controller
             ], 400);
         }
 
+        $customerIdInt = (int) $customerId;
+
         $notifications = DB::table('notifications')
-            ->where(function ($q) use ($customerId) {
-                $q->where('customer_id', $customerId)
-                  ->orWhereNull('customer_id');
+            // Strictly exclude notifications targeted to Seller / Admin / Agent users
+            ->where(function ($u) {
+                $u->whereNull('user_id')
+                  ->orWhere('user_id', '<=', 0);
             })
+            // Strictly exclude seller/admin/internal notification types
             ->where(function ($sub) {
                 $sub->whereNull('type')
-                    ->orWhereNotIn('type', ['seller', 'admin', 'agent', 'claim_lodged']);
+                    ->orWhereNotIn('type', self::NON_CUSTOMER_TYPES);
+            })
+            // Match ONLY personal notifications for this customer OR explicit customer broadcasts
+            ->where(function ($q) use ($customerIdInt) {
+                $q->where('customer_id', $customerIdInt)
+                  ->orWhere(function ($b) {
+                      $b->where(function ($nullOrZero) {
+                          $nullOrZero->whereNull('customer_id')
+                                     ->orWhere('customer_id', '<=', 0);
+                      })->whereIn('type', self::CUSTOMER_BROADCAST_TYPES);
+                  });
             })
             ->orderBy('id', 'desc')
             ->limit(50)
@@ -211,26 +295,32 @@ class NotificationController extends Controller
         $unreadCount = $notifications->where('msgread', 0)->count();
 
         $formatted = $notifications->map(function ($item) {
-            $created = Carbon::parse($item->created_at);
-            $img = null;
-            if (!empty($item->image)) {
-                $img = str_starts_with($item->image, 'http') ? $item->image : url('storage/' . $item->image);
-            }
+            $created = !empty($item->created_at) ? Carbon::parse($item->created_at) : now();
+            $img = $this->resolvePublicMediaUrl($item->image ?? null);
+            $bodyText = trim((string) ($item->msg ?? '')) !== ''
+                ? (string) $item->msg
+                : (string) ($item->body ?? '');
+            $targetUrl = $this->resolveCustomerTargetUrl(
+                $item->deep_link ?? null,
+                $item->screen ?? null,
+                $item->screenid ?? null
+            );
 
             return [
-                'id'         => $item->id,
-                'customer_id'=> $item->customer_id,
-                'title'      => $item->title ?? 'Order Update',
-                'body'       => $item->msg ?? '',
-                'msg'        => $item->msg ?? '',
-                'type'       => $item->type ?? 'system',
-                'image'      => $img,
-                'deep_link'  => $item->deep_link,
-                'screen'     => $item->screen,
-                'screenid'   => $item->screenid,
-                'msgread'    => (int) $item->msgread,
-                'created_at' => $created->format('Y-m-d H:i:s'),
-                'time_ago'   => $created->diffForHumans(),
+                'id'          => $item->id,
+                'customer_id' => $item->customer_id,
+                'title'       => $item->title ?? 'Order Update',
+                'body'        => $bodyText,
+                'msg'         => $bodyText,
+                'type'        => $item->type ?? 'system',
+                'image'       => $img,
+                'deep_link'   => $targetUrl ?: ($item->deep_link ?: null),
+                'target_url'  => $targetUrl,
+                'screen'      => $item->screen,
+                'screenid'    => $item->screenid,
+                'msgread'     => (int) $item->msgread,
+                'created_at'  => $created->format('Y-m-d H:i:s'),
+                'time_ago'    => $created->diffForHumans(),
             ];
         });
 
@@ -253,10 +343,14 @@ class NotificationController extends Controller
         $all = $request->get('all') ?? false;
 
         if ($all && $customerId) {
+            $customerIdInt = (int) $customerId;
             DB::table('notifications')
-                ->where('customer_id', $customerId)
+                ->where('customer_id', $customerIdInt)
+                ->where(function ($u) {
+                    $u->whereNull('user_id')->orWhere('user_id', '<=', 0);
+                })
                 ->where(function ($sub) {
-                    $sub->whereNull('type')->orWhere('type', 'customer');
+                    $sub->whereNull('type')->orWhereNotIn('type', self::NON_CUSTOMER_TYPES);
                 })
                 ->update(['msgread' => 1, 'updated_at' => now()]);
 
@@ -264,9 +358,24 @@ class NotificationController extends Controller
         }
 
         if ($id) {
-            DB::table('notifications')
+            $query = DB::table('notifications')
                 ->where('id', $id)
-                ->update(['msgread' => 1, 'updated_at' => now()]);
+                ->where(function ($u) {
+                    $u->whereNull('user_id')->orWhere('user_id', '<=', 0);
+                })
+                ->where(function ($sub) {
+                    $sub->whereNull('type')->orWhereNotIn('type', self::NON_CUSTOMER_TYPES);
+                });
+
+            if ($customerId) {
+                $customerIdInt = (int) $customerId;
+                $query->where(function ($q) use ($customerIdInt) {
+                    $q->where('customer_id', $customerIdInt)
+                      ->orWhereNull('customer_id');
+                });
+            }
+
+            $query->update(['msgread' => 1, 'updated_at' => now()]);
 
             return response()->json(['status' => true, 'code' => 100, 'msg' => 'Notification marked as read']);
         }

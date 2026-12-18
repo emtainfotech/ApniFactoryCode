@@ -29,9 +29,33 @@ class EditBrand extends EditRecord
         Cache::forget('admin_processing_brands_badge');
         // Check if the saved record's type is 'Registered'
         if ($this->record->type === 'Registered') {
-            $this->sendnotification_onmultipledevice('brandregistred',$this->record->id);
+            $notificationService = app(\App\Services\NotificationService::class);
+            $company = \App\Models\Company::find($this->record->company_id);
+            $brandLogo = $notificationService->resolveBrandLogoPath($this->record, $company);
+
             try {
-                $company = \App\Models\Company::find($this->record->company_id);
+                $notificationService->sendBrandRegisteredNotification($this->record);
+            } catch (\Throwable $e) {}
+
+            try {
+                $sellerUserId = (int) ($this->record->user_id ?: ($company?->user_id ?? 0));
+                if ($sellerUserId > 0) {
+                    $notificationService->send(
+                        'seller',
+                        $sellerUserId,
+                        "Brand Approved & Registered: {$this->record->name}",
+                        "Congratulations! Your brand '{$this->record->name}' has been approved by Admin and is now live on Apni Factory.",
+                        [
+                            'image'     => $brandLogo,
+                            'screen'    => 'seller_brand',
+                            'screenid'  => (string) $this->record->id,
+                            'deep_link' => url('/seller/brand'),
+                        ]
+                    );
+                }
+            } catch (\Throwable $e) {}
+
+            try {
                 if ($company && !empty($company->mobile)) {
                     static::sendBrandApprovalWhatsappToSeller(
                         (string)$company->mobile,

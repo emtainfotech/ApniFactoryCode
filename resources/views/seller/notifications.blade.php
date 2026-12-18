@@ -95,7 +95,9 @@
                                 
                                 $icon = 'fa-solid fa-bell';
                                 $badgeColor = 'bg-primary';
-                                $actionUrl = route('order.list');
+                                $actionUrl = (!empty($notif->deep_link) && (str_starts_with($notif->deep_link, 'http') || str_starts_with($notif->deep_link, '/')))
+                                    ? $notif->deep_link
+                                    : route('order.list');
 
                                 $titleLower = strtolower($notif->title ?? '');
                                 $msgLower = strtolower($notif->msg ?? '');
@@ -104,8 +106,20 @@
                                     $icon = 'fa-solid fa-cart-shopping';
                                     $badgeColor = 'bg-danger';
                                     preg_match('/#([A-Za-z0-9\-]+)/', ($notif->title . ' ' . $notif->msg), $matches);
-                                    if (!empty($matches[1])) {
+                                    if (!empty($matches[1]) && empty($notif->deep_link)) {
                                         $actionUrl = route('order.detail', $matches[1]);
+                                    }
+                                } elseif (str_contains($titleLower, 'brand')) {
+                                    $icon = 'fa-solid fa-certificate';
+                                    $badgeColor = 'bg-success';
+                                    if (empty($notif->deep_link)) {
+                                        $actionUrl = url('/seller/brand');
+                                    }
+                                } elseif (str_contains($titleLower, 'product') || str_contains($titleLower, 'catalogue')) {
+                                    $icon = 'fa-solid fa-boxes-stacked';
+                                    $badgeColor = (str_contains($titleLower, 'reject') || str_contains($titleLower, 'correction')) ? 'bg-warning text-dark' : 'bg-success';
+                                    if (empty($notif->deep_link)) {
+                                        $actionUrl = !empty($notif->screenid) ? url('/seller/product/edit/' . $notif->screenid) : url('/seller/product');
                                     }
                                 } elseif (str_contains($titleLower, 'expired') || str_contains($titleLower, 'reject')) {
                                     $icon = 'fa-solid fa-clock-rotate-left';
@@ -113,7 +127,9 @@
                                 } elseif (str_contains($titleLower, 'price') || str_contains($titleLower, 'paint')) {
                                     $icon = 'fa-solid fa-paint-roller';
                                     $badgeColor = 'bg-info text-dark';
-                                    $actionUrl = route('seller.paint-pricing.index');
+                                    if (empty($notif->deep_link)) {
+                                        $actionUrl = route('seller.paint-pricing.index');
+                                    }
                                 }
                             @endphp
                             <div class="list-group-item p-3 {{ $isUnread ? 'bg-light bg-opacity-75' : '' }}" style="{{ $isUnread ? 'border-left: 4px solid #0d6efd;' : '' }}" id="notif-row-{{ $notif->id }}">

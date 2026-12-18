@@ -459,7 +459,7 @@ class DynamicPriceRevisionService
             try {
                 Notification::create([
                     'user_id' => $user->id,
-                    'customer_id' => $user->id,
+                    'customer_id' => null,
                     'title' => "Price Revision Scheduled: {$revision->revision_code}",
                     'msg' => sprintf(
                         "Revision %s with %d eligible SKUs is scheduled for effective activation at %s (IST).",

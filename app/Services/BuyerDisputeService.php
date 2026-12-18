@@ -542,14 +542,26 @@ class BuyerDisputeService
             // Notify Seller
             DB::table('notifications')->insert([
                 'user_id'     => $claim->seller_user_id,
-                'customer_id' => 0,
+                'customer_id' => null,
                 'title'       => "Claim Lodged: #{$claim->claim_ref}",
                 'msg'         => "Buyer reported a {$claim->claim_type} issue on order #{$fulfilment->order?->orderno}. Ref: {$claim->claim_ref}.",
                 'msgread'     => 0,
                 'type'        => 'claim_lodged',
+                'deep_link'   => url('/seller/orders/fulfilment'),
                 'created_at'  => now(),
                 'updated_at'  => now(),
             ]);
+
+            // Notify Admin Operations
+            app(NotificationService::class)->notifyAdmins(
+                "Return / Claim Lodged: #{$claim->claim_ref}",
+                "Customer lodged a {$claim->claim_type} claim on order #{$fulfilment->order?->orderno}.",
+                [
+                    'deep_link' => url('/admin/orders'),
+                    'screen'    => 'admin_claim',
+                    'screenid'  => (string) $claim->id,
+                ]
+            );
 
             // Notify Buyer confirmation (DB + Push Notification Center)
             \App\Helper\Helper::addnotificationindb(

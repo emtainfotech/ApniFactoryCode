@@ -185,12 +185,27 @@ class OrderController extends Controller
                 "customer_id" => null,
                 "title"       => "New Order #{$orderNo} Received",
                 "msg"         => $body,
+                "screen"      => "seller_order",
+                "screenid"    => (string) $orderNo,
+                "deep_link"   => url('/seller/order/detail/' . $orderNo),
                 "msgread"     => 0,
                 "type"        => "seller",
                 "created_at"  => now(),
                 "updated_at"  => now()
             ];
             try { DB::table("notifications")->insert($savenotification); } catch (\Throwable $e) {}
+
+            try {
+                app(\App\Services\NotificationService::class)->notifyAdmins(
+                    "New Paid Order #{$orderNo}",
+                    "Order #{$orderNo} placed & paid via PayU by " . ($token?->name ?? 'Customer') . ".",
+                    [
+                        'deep_link' => url('/admin/orders'),
+                        'screen'    => 'admin_order',
+                        'screenid'  => (string) $orderNo,
+                    ]
+                );
+            } catch (\Throwable $e) {}
             
             $buyermobile = $token ? ($token->whatsappno ?: $token->mobile) : '';
             if ($buyermobile) {
@@ -210,6 +225,9 @@ class OrderController extends Controller
                 "user_id"     => null,
                 "title"       => "Your Order #{$orderNo} Received",
                 "msg"         => $bodybuy,
+                "screen"      => "orderdetail",
+                "screenid"    => (string) $orderNo,
+                "deep_link"   => url('/app?' . http_build_query(['screen' => 'orderdetail', 'screenid' => (string) $orderNo])),
                 "msgread"     => 0,
                 "type"        => "customer",
                 "created_at"  => now(),
@@ -1467,7 +1485,12 @@ class OrderController extends Controller
                         $buyer->id,
                         'customer',
                         "Your Order #{$orderno} was Rejected",
-                        "Order #{$orderno} was rejected by seller. Reason: {$note}"
+                        "Order #{$orderno} was rejected by seller. Reason: {$note}",
+                        [
+                            'screen'    => 'orderdetail',
+                            'screenid'  => (string) $orderno,
+                            'deep_link' => url('/app?' . http_build_query(['screen' => 'orderdetail', 'screenid' => (string) $orderno])),
+                        ]
                     );
                 }
                 \Illuminate\Support\Facades\Cache::forget("seller_pending_orders_{$order->user_id}");
@@ -1551,7 +1574,12 @@ class OrderController extends Controller
                         $buyer->id,
                         'customer',
                         "Your Order #{$orderno} has been Dispatched",
-                        "Your order #{$orderno} has been dispatched via {$transname} (LR No: {$lrno})."
+                        "Your order #{$orderno} has been dispatched via {$transname} (LR No: {$lrno}).",
+                        [
+                            'screen'    => 'orderdetail',
+                            'screenid'  => (string) $orderno,
+                            'deep_link' => url('/app?' . http_build_query(['screen' => 'orderdetail', 'screenid' => (string) $orderno])),
+                        ]
                     );
                 }
                 \Illuminate\Support\Facades\Cache::forget("seller_pending_orders_{$order->user_id}");
@@ -1644,7 +1672,12 @@ class OrderController extends Controller
                         $buyer->id,
                         'customer',
                         "Your Order #{$orderno} has been Accepted",
-                        "The seller has accepted order #{$orderno}. It is now in processing."
+                        "The seller has accepted order #{$orderno}. It is now in processing.",
+                        [
+                            'screen'    => 'orderdetail',
+                            'screenid'  => (string) $orderno,
+                            'deep_link' => url('/app?' . http_build_query(['screen' => 'orderdetail', 'screenid' => (string) $orderno])),
+                        ]
                     );
                 }
                 \Illuminate\Support\Facades\Cache::forget("seller_pending_orders_{$order->user_id}");

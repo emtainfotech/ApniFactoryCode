@@ -397,12 +397,25 @@ class ProductCatalogueApprovalService
             'validation_result_id' => $validationResult->id,
         ]);
 
-        // 7. Send notification to seller
+        // 7. Send notification to seller ONLY
         $this->notifySeller(
             $product->user_id,
             'Product Submitted for Admin Review',
             "Your product '{$product->name}' has been successfully submitted and is now queued for administrative review.",
-            'submission_confirmed'
+            'submission_confirmed',
+            $product->id
+        );
+
+        // 7b. Notify Admin Panel for review
+        app(NotificationService::class)->notifyAdmins(
+            "Product Submitted for Review: {$product->name}",
+            "Seller ({$company->name}) submitted '{$product->name}' for catalogue approval.",
+            [
+                'image'     => $product->image,
+                'deep_link' => $product->has_gst_included ? url('/admin/display-price-g-s-t-review-bucket') : url('/admin/products'),
+                'screen'    => 'admin_product_review',
+                'screenid'  => (string) $product->id,
+            ]
         );
 
         // 8. Record in Company Audit Log
@@ -484,7 +497,19 @@ class ProductCatalogueApprovalService
             $product->user_id,
             'Product Resubmitted for Review',
             "Your corrected product '{$product->name}' has been resubmitted and is awaiting admin re-evaluation.",
-            'resubmission_confirmed'
+            'resubmission_confirmed',
+            $product->id
+        );
+
+        app(NotificationService::class)->notifyAdmins(
+            "Product Resubmitted for Review: {$product->name}",
+            "Seller ({$company->name}) resubmitted corrected product '{$product->name}' for re-evaluation.",
+            [
+                'image'     => $product->image,
+                'deep_link' => $product->has_gst_included ? url('/admin/display-price-g-s-t-review-bucket') : url('/admin/products'),
+                'screen'    => 'admin_product_review',
+                'screenid'  => (string) $product->id,
+            ]
         );
 
         CompanyAuditLog::logChange(
@@ -689,12 +714,13 @@ class ProductCatalogueApprovalService
             }
         });
 
-        // Notify Seller
+        // Notify Seller ONLY (strictly type='seller', never leaked to customer feed)
         $this->notifySeller(
             $product->user_id,
             'Product Approved & Published',
             "Congratulations! Your product '{$product->name}' has been approved by our catalogue administration and is now live on the marketplace.",
-            'approval_granted'
+            'approval_granted',
+            $product->id
         );
 
         return $product->fresh();
@@ -756,7 +782,8 @@ class ProductCatalogueApprovalService
             $product->user_id,
             'Product Submission Rejected',
             "Your product '{$product->name}' was rejected by catalogue administration. Reason: {$reason}",
-            'rejection_notified'
+            'rejection_notified',
+            $product->id
         );
 
         return $product->fresh();
@@ -817,7 +844,8 @@ class ProductCatalogueApprovalService
             $product->user_id,
             'Product Corrections Requested',
             "Catalogue administration requested corrections for '{$product->name}'. Feedback: {$instructions}. Please update and resubmit.",
-            'corrections_requested'
+            'corrections_requested',
+            $product->id
         );
 
         return $product->fresh();
@@ -848,17 +876,27 @@ class ProductCatalogueApprovalService
     }
 
     /**
-     * Send in-app notification to seller using existing notification system.
+     * Send in-app notification strictly to Seller (never leaked to App Users).
      */
-    public function notifySeller(int $sellerUserId, string $title, string $message, string $type = 'catalogue_approval'): void
-    {
+    public function notifySeller(
+        int $sellerUserId,
+        string $title,
+        string $message,
+        string $subType = 'catalogue_approval',
+        ?int $productId = null
+    ): void {
         try {
+            $deepLink = $productId ? url('/seller/product/edit/' . $productId) : url('/seller/product');
             Notification::create([
-                'user_id'  => $sellerUserId,
-                'title'    => $title,
-                'msg'      => $message,
-                'type'     => $type,
-                'msgread'  => 0,
+                'customer_id' => null,
+                'user_id'     => $sellerUserId,
+                'title'       => $title,
+                'msg'         => $message,
+                'type'        => 'seller',
+                'screen'      => $subType,
+                'screenid'    => $productId ? (string) $productId : null,
+                'deep_link'   => $deepLink,
+                'msgread'     => 0,
             ]);
         } catch (\Throwable $e) {
             Log::warning("Could not dispatch catalogue notification to user #{$sellerUserId}: " . $e->getMessage());

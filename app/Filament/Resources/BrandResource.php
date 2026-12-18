@@ -92,18 +92,66 @@ class BrandResource extends Resource
             $dedupeKey = ($record->company_id ?: '0') . '|' . strtolower(trim((string) $record->name));
             if ($normalizedType === 'Registered' && !isset($notifiedKeys[$dedupeKey])) {
                 $notifiedKeys[$dedupeKey] = true;
+                $notificationService = app(\App\Services\NotificationService::class);
+                $company = Company::find($record->company_id);
+                $brandLogo = $notificationService->resolveBrandLogoPath($record, $company);
+
                 try {
-                    (new static())->sendnotification_onmultipledevice('brandregistred', $record->id);
+                    // 1. Customer Broadcast: New Brand Registered with Brand Logo & Target URL
+                    $notificationService->sendBrandRegisteredNotification($record);
                 } catch (\Throwable $e) {
                 }
+
                 try {
-                    $company = Company::find($record->company_id);
+                    // 2. Targeted Seller In-App + Email/WhatsApp Notification
+                    $sellerUserId = (int) ($record->user_id ?: ($company?->user_id ?? 0));
+                    if ($sellerUserId > 0) {
+                        $notificationService->send(
+                            'seller',
+                            $sellerUserId,
+                            "Brand Approved & Registered: {$record->name}",
+                            "Congratulations! Your brand '{$record->name}' has been approved by Admin and is now live on Apni Factory.",
+                            [
+                                'image'     => $brandLogo,
+                                'screen'    => 'seller_brand',
+                                'screenid'  => (string) $record->id,
+                                'deep_link' => url('/seller/brand'),
+                            ]
+                        );
+                    }
+                } catch (\Throwable $e) {
+                }
+
+                try {
                     if ($company && !empty($company->mobile)) {
                         static::sendBrandApprovalWhatsappToSeller(
                             (string) $company->mobile,
                             (string) ($company->name ?? 'Seller'),
                             (string) ($record->name ?? 'Brand'),
                             'Registered / Approved'
+                        );
+                    }
+                } catch (\Throwable $e) {
+                }
+            } elseif ($normalizedType !== 'Registered' && !isset($notifiedKeys[$dedupeKey])) {
+                $notifiedKeys[$dedupeKey] = true;
+                try {
+                    $company = Company::find($record->company_id);
+                    $sellerUserId = (int) ($record->user_id ?: ($company?->user_id ?? 0));
+                    if ($sellerUserId > 0) {
+                        $reasonNote = ($adminResponse !== null && trim($adminResponse) !== '')
+                            ? " Remark: " . trim($adminResponse)
+                            : '';
+                        app(\App\Services\NotificationService::class)->send(
+                            'seller',
+                            $sellerUserId,
+                            "Brand Status Updated ({$normalizedType}): {$record->name}",
+                            "Your brand '{$record->name}' status was updated to {$normalizedType}.{$reasonNote}",
+                            [
+                                'screen'    => 'seller_brand',
+                                'screenid'  => (string) $record->id,
+                                'deep_link' => url('/seller/brand'),
+                            ]
                         );
                     }
                 } catch (\Throwable $e) {

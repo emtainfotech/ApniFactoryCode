@@ -40,16 +40,33 @@ class NotificationService
 
         // 1. Database Notification (In-App Notification Center)
         try {
-            DB::table('notifications')->insert([
+            $deepLink = $extraData['deep_link'] ?? ($extraData['target_url'] ?? null);
+            $screen = $extraData['screen'] ?? null;
+            $screenId = isset($extraData['screenid']) ? (string) $extraData['screenid'] : null;
+            if (!$deepLink && $screen && $screen !== 'none') {
+                $deepLink = $screenId ? "{$screen}/{$screenId}" : $screen;
+            }
+
+            $insertPayload = [
                 'title'       => $title,
                 'msg'         => $message,
                 'type'        => $recipientType,
                 'customer_id' => $recipientType === 'customer' ? $recipientId : null,
-                'user_id'     => in_array($recipientType, ['seller', 'admin']) ? $recipientId : null,
+                'user_id'     => in_array($recipientType, ['seller', 'admin', 'agent'], true) ? $recipientId : null,
+                'image'       => $extraData['image'] ?? null,
+                'deep_link'   => $deepLink,
+                'screen'      => $screen,
+                'screenid'    => $screenId,
                 'msgread'     => 0,
                 'created_at'  => now(),
                 'updated_at'  => now(),
-            ]);
+            ];
+
+            if (Schema::hasColumn('notifications', 'body')) {
+                $insertPayload['body'] = $message;
+            }
+
+            DB::table('notifications')->insert($insertPayload);
             $results['database'] = true;
         } catch (\Exception $e) {
             Log::error("Failed to insert database notification: " . $e->getMessage());
@@ -352,6 +369,106 @@ class NotificationService
     }
 
     /**
+     * Dispatch an In-App Notification exclusively to Admin Panel administrators.
+     */
+    public function notifyAdmins(string $title, string $message, array $extraData = []): int
+    {
+        $sent = 0;
+        try {
+            $adminIds = User::where('id', 1)
+                ->orWhere('email', 'like', '%admin%')
+                ->pluck('id')
+                ->filter()
+                ->unique()
+                ->values()
+                ->all();
+
+            if (empty($adminIds)) {
+                $adminIds = [1];
+            }
+
+            foreach ($adminIds as $adminId) {
+                $deepLink = $extraData['deep_link'] ?? ($extraData['target_url'] ?? null);
+                $payload = [
+                    'title'       => $title,
+                    'msg'         => $message,
+                    'type'        => 'admin',
+                    'customer_id' => null,
+                    'user_id'     => (int) $adminId,
+                    'image'       => $extraData['image'] ?? null,
+                    'deep_link'   => $deepLink,
+                    'screen'      => $extraData['screen'] ?? 'admin',
+                    'screenid'    => isset($extraData['screenid']) ? (string) $extraData['screenid'] : null,
+                    'msgread'     => 0,
+                    'created_at'  => now(),
+                    'updated_at'  => now(),
+                ];
+                if (Schema::hasColumn('notifications', 'body')) {
+                    $payload['body'] = $message;
+                }
+                DB::table('notifications')->insert($payload);
+                $sent++;
+            }
+        } catch (\Throwable $e) {
+            Log::warning("Admin notification dispatch failed: " . $e->getMessage());
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Resolve relative storage path for a Brand logo (falling back to Company logo if default).
+     */
+    public function resolveBrandLogoPath(\App\Models\Brand $brand, ?\App\Models\Company $company = null): ?string
+    {
+        $raw = trim((string) ($brand->image ?? ''));
+        if ($raw !== '' && !in_array(strtolower($raw), ['brand/default.png', 'default.png', 'null', 'na'], true)) {
+            return $raw;
+        }
+        $compPhoto = trim((string) ($company?->photo ?? ''));
+        if ($compPhoto !== '' && !in_array(strtolower($compPhoto), ['null', 'na'], true)) {
+            return $compPhoto;
+        }
+        return null;
+    }
+
+    /**
+     * Send New Brand Registered customer broadcast WITH Brand Logo & Target URL.
+     */
+    public function sendBrandRegisteredNotification(\App\Models\Brand $brand): array
+    {
+        $company = $brand->company_id ? \App\Models\Company::find($brand->company_id) : null;
+        $brandLogo = $this->resolveBrandLogoPath($brand, $company);
+        $targetUrl = url('/app?' . http_build_query([
+            'screen'   => 'branddetail',
+            'screenid' => (string) $brand->id,
+        ]));
+
+        $brandName = trim((string) ($brand->name ?? 'New Brand'));
+        $companyName = trim((string) ($company?->name ?? ''));
+        $title = "New Brand Registered: {$brandName}";
+        $message = $companyName !== ''
+            ? "{$brandName} by {$companyName} is now live on Apni Factory! Tap to view brand details & factory products."
+            : "{$brandName} is now registered and live on Apni Factory! Tap to explore factory-direct products.";
+
+        return $this->broadcastCustomPush(
+            $title,
+            $message,
+            $brandLogo,
+            'branddetail',
+            (string) $brand->id,
+            'all_customers',
+            null,
+            false,
+            [
+                'type'       => 'brand_registered',
+                'deep_link'  => $targetUrl,
+                'target_url' => $targetUrl,
+            ]
+        );
+    }
+
+    /**
      * Broadcast Custom Notification with Banner & Deep Link to customers via FCM HTTP v1 API.
      */
     public function broadcastCustomPush(
@@ -362,22 +479,33 @@ class NotificationService
         ?string $screenId = null,
         string $targetAudience = 'all_customers',
         ?int $customerId = null,
-        bool $skipDbInsert = false
+        bool $skipDbInsert = false,
+        array $options = []
     ): array {
         $fullImageUrl = null;
         if (!empty($imageUrl)) {
-            $fullImageUrl = str_starts_with($imageUrl, 'http') ? $imageUrl : url('storage/' . ltrim($imageUrl, '/'));
+            $normImg = ltrim($imageUrl, '/');
+            $fullImageUrl = str_starts_with($imageUrl, 'http')
+                ? $imageUrl
+                : (str_starts_with($normImg, 'storage/') ? url($normImg) : url('storage/' . $normImg));
         }
 
+        $resolvedDeepLink = !empty($options['target_url'])
+            ? (string) $options['target_url']
+            : (!empty($options['deep_link'])
+                ? (string) $options['deep_link']
+                : (($screen && $screenId) ? url('/app?' . http_build_query(['screen' => $screen, 'screenid' => (string) $screenId])) : ''));
+
         $deepData = [
-            'title'     => $title,
-            'body'      => $message,
-            'msg'       => $message,
-            'image'     => $fullImageUrl ?? '',
-            'banner'    => $fullImageUrl ?? '',
-            'screen'    => $screen ?? 'none',
-            'screenid'  => (string) ($screenId ?? ''),
-            'deep_link' => ($screen && $screenId) ? "{$screen}/{$screenId}" : '',
+            'title'      => $title,
+            'body'       => $message,
+            'msg'        => $message,
+            'image'      => $fullImageUrl ?? '',
+            'banner'     => $fullImageUrl ?? '',
+            'screen'     => $screen ?? 'none',
+            'screenid'   => (string) ($screenId ?? ''),
+            'deep_link'  => $resolvedDeepLink,
+            'target_url' => $resolvedDeepLink,
         ];
 
         $selectCols = ['id', 'deviceid'];
@@ -392,19 +520,24 @@ class NotificationService
         $tokens = [];
         if ($targetAudience === 'specific_customer' && $customerId) {
             if (!$skipDbInsert) {
-                DB::table('notifications')->insert([
+                $row = [
                     'customer_id' => $customerId,
+                    'user_id'     => null,
                     'title'       => $title,
                     'msg'         => $message,
-                    'type'        => 'promo',
+                    'type'        => (string) ($options['type'] ?? 'promo'),
                     'image'       => $imageUrl,
-                    'deep_link'   => $deepData['deep_link'],
+                    'deep_link'   => $resolvedDeepLink,
                     'screen'      => $screen,
                     'screenid'    => $screenId,
                     'msgread'     => 0,
                     'created_at'  => now(),
                     'updated_at'  => now(),
-                ]);
+                ];
+                if (Schema::hasColumn('notifications', 'body')) {
+                    $row['body'] = $message;
+                }
+                DB::table('notifications')->insert($row);
             }
             $cust = Customer::select($selectCols)->find($customerId);
             if ($cust) {
@@ -415,19 +548,24 @@ class NotificationService
             }
         } else {
             if (!$skipDbInsert) {
-                DB::table('notifications')->insert([
+                $row = [
                     'customer_id' => null,
+                    'user_id'     => null,
                     'title'       => $title,
                     'msg'         => $message,
-                    'type'        => 'broadcast',
+                    'type'        => (string) ($options['type'] ?? 'broadcast'),
                     'image'       => $imageUrl,
-                    'deep_link'   => $deepData['deep_link'],
+                    'deep_link'   => $resolvedDeepLink,
                     'screen'      => $screen,
                     'screenid'    => $screenId,
                     'msgread'     => 0,
                     'created_at'  => now(),
                     'updated_at'  => now(),
-                ]);
+                ];
+                if (Schema::hasColumn('notifications', 'body')) {
+                    $row['body'] = $message;
+                }
+                DB::table('notifications')->insert($row);
             }
             $customers = Customer::select($selectCols)->get();
             foreach ($customers as $cust) {

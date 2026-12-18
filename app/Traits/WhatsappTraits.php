@@ -537,20 +537,57 @@ trait WhatsappTraits
     
      public function sendnotification_onmultipledevice($actionon,$screenid)
     {
-        if($actionon=='newcoupon'){
-            $title = 'New Coupon launch !!!';
-            $screendataid = $screenid;
-            $mobilescreen = 'Coupon';
-            $body = 'New Coupon launch. Please Check the Details for Better Experience !!!';
-            $this->sendnotificationfcm_multipledevices($title,$body,$mobilescreen,$screendataid);
-            
+        $notificationService = app(\App\Services\NotificationService::class);
+
+        if ($actionon === 'newcoupon') {
+            $coupon = \App\Models\Coupon::find($screenid);
+            $code = $coupon?->code ? " ({$coupon->code})" : '';
+            $title = 'New Coupon Launched!';
+            $body = "New Coupon{$code} is now live! Tap to apply offers on your factory order.";
+            $targetUrl = url('/app?' . http_build_query(['screen' => 'coupon', 'screenid' => (string) $screenid]));
+
+            return $notificationService->broadcastCustomPush(
+                $title,
+                $body,
+                null,
+                'coupon',
+                (string) $screenid,
+                'all_customers',
+                null,
+                false,
+                [
+                    'type'       => 'new_coupon',
+                    'deep_link'  => $targetUrl,
+                    'target_url' => $targetUrl,
+                ]
+            );
         }
-        if($actionon=='brandregistred'){
-            $title = 'New Brand Registered!!!';
-            $screendataid = $screenid;
-            $mobilescreen = 'branddetail';
-            $body = 'New Brand is Registered. Please Check the Details for Better Experience !!!';
-            $this->sendnotificationfcm_multipledevices($title,$body,$mobilescreen,$screendataid);
+
+        if ($actionon === 'brandregistred') {
+            $brand = \App\Models\Brand::find($screenid);
+            if ($brand) {
+                return $notificationService->sendBrandRegisteredNotification($brand);
+            }
+
+            $title = 'New Brand Registered!';
+            $body = 'A new verified brand is now registered on Apni Factory. Tap to explore factory products.';
+            $targetUrl = url('/app?' . http_build_query(['screen' => 'branddetail', 'screenid' => (string) $screenid]));
+
+            return $notificationService->broadcastCustomPush(
+                $title,
+                $body,
+                null,
+                'branddetail',
+                (string) $screenid,
+                'all_customers',
+                null,
+                false,
+                [
+                    'type'       => 'brand_registered',
+                    'deep_link'  => $targetUrl,
+                    'target_url' => $targetUrl,
+                ]
+            );
         }
     }
     public function sendnotificationfcm($token,$title,$body,$mobilescreen,$screendataid) {
@@ -632,9 +669,27 @@ $data = [
             // echo 'HTTP Code: ' . $httpCode . PHP_EOL;
             // echo 'FCM Response: ' . $response;
             // echo 'cURL Error: ' . curl_error($ch);
-            $custid = Customer::where("firebaseid",$deviceToken)->first();
-            $savenotification = array("customer_id"=>$custid->id,"title"=>$title,"body"=>$body,"msgread"=>0);
-            DB::table("notifications")->insert($savenotification); 
+            $custid = Customer::where("firebaseid",$deviceToken)
+                ->orWhere("fcm_token",$deviceToken)
+                ->orWhere("deviceid",$deviceToken)
+                ->first();
+            if ($custid) {
+                $savenotification = [
+                    "customer_id" => $custid->id,
+                    "user_id"     => null,
+                    "title"       => $title,
+                    "msg"         => $body,
+                    "body"        => $body,
+                    "type"        => "customer",
+                    "screen"      => $mobilescreen ?: null,
+                    "screenid"    => (string) ($screendataid ?? ''),
+                    "deep_link"   => $mobilescreen ? url('/app?' . http_build_query(['screen' => $mobilescreen, 'screenid' => (string) ($screendataid ?? '')])) : null,
+                    "msgread"     => 0,
+                    "created_at"  => now(),
+                    "updated_at"  => now(),
+                ];
+                DB::table("notifications")->insert($savenotification);
+            } 
               if($httpCode!=200){
                 $attibuteary = array(
                                  "actionon"=>'sendnotificationfcm', 

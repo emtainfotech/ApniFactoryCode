@@ -526,7 +526,7 @@ class CommissionCalculationService
             foreach (array_unique($sellerIds) as $sellerId) {
                 Notification::create([
                     'user_id'     => $sellerId,
-                    'customer_id' => $sellerId,
+                    'customer_id' => null,
                     'title'       => "Commission Agreement Update: {$rule->name}",
                     'msg'         => sprintf(
                         "Commission rate is set to %.2f%% (effective from %s) under agreement %s.",
