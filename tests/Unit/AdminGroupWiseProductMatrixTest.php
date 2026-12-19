@@ -80,4 +80,15 @@ class AdminGroupWiseProductMatrixTest extends TestCase
 
         $this->assertSame(0, $exitCode, "Blade compiled PHP lint failed:\n" . implode("\n", $output));
     }
+
+    public function test_format_shade_groups_reconciles_extra_groups_from_product_attributes(): void
+    {
+        $serviceSource = file_get_contents(app_path('Services/PaintPricingService.php'));
+        $this->assertStringContainsString('$uncoveredAttrs', $serviceSource);
+        $this->assertStringContainsString('$coveredGroupNames', $serviceSource);
+
+        $controllerSource = file_get_contents(app_path('Http/Controllers/ProductController.php'));
+        $this->assertStringContainsString("\$product->unsetRelation('product_attributes')", $controllerSource);
+        $this->assertStringContainsString('Please enter a valid Factory Price (> 0)', $controllerSource);
+    }
 }

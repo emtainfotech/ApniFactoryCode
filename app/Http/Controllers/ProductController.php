@@ -902,7 +902,10 @@ class ProductController extends Controller
             $groupName = 'Group ' . (ProductAttributes::where('product_id', $product->id)->distinct('group_name')->count('group_name') + 1);
         }
 
-        $shadeIds = (array)$request->input('shades', []);
+        $shadeIds = array_values(array_filter(array_map('intval', (array)$request->input('shades', []))));
+        if (empty($shadeIds)) {
+            return back()->with('error', 'Please select at least one shade for the new shade group.');
+        }
         $packsData = (array)$request->input('packs', []);
         $isGst = $request->boolean('is_gst_included') || $request->input('is_gst_included') == '1' ? 1 : 0;
         $gstRate = (float)$request->input('gst_rate', $product->tax ?: 18.00);
@@ -960,10 +963,14 @@ class ProductController extends Controller
                 ];
             }
         }
+        if (empty($rowsToInsert)) {
+            return back()->with('error', 'Please enter a valid Factory Price (> 0) for at least one pack size to create the shade group.');
+        }
         foreach (array_chunk($rowsToInsert, 250) as $chunk) {
             ProductAttributes::insert($chunk);
         }
 
+        $product->unsetRelation('product_attributes');
         $newGroups = $pricingService->formatShadeGroupsForProduct($product);
         $product->update([
             'shade_groups' => array_map(function ($g) {

@@ -567,24 +567,50 @@ class PaintPricingService
             return [];
         }
 
-        // 1. If stored in shade_groups JSON, use it and verify with attributes
-        $storedGroups = is_array($product->shade_groups) 
-            ? $product->shade_groups 
+        // 1. If stored in shade_groups JSON, use it as base and reconcile with actual product_attributes
+        $storedGroups = is_array($product->shade_groups)
+            ? $product->shade_groups
             : (is_string($product->shade_groups) ? json_decode($product->shade_groups, true) : null);
 
         if (!empty($storedGroups) && is_array($storedGroups)) {
             $formatted = [];
+            $usedGroupIds = [];
+            $coveredGroupNames = [];
+            $coveredShadeIds = [];
+
             foreach ($storedGroups as $idx => $grp) {
-                $groupName = $grp['name'] ?? ('Group ' . ($idx + 1));
-                $shadeIds = (array)($grp['shades'] ?? []);
+                $groupName = trim((string) ($grp['name'] ?? ('Group ' . ($idx + 1))));
+                $groupNameKey = strtolower($groupName);
+                $shadeIds = array_values(array_unique(array_filter(array_map('intval', (array) ($grp['shades'] ?? [])))));
                 $isGst = !empty($grp['is_gst_included']) && ($grp['is_gst_included'] === 1 || $grp['is_gst_included'] === '1' || $grp['is_gst_included'] === true);
-                $gstRate = !empty($grp['gst_rate']) ? (float)$grp['gst_rate'] : (float)($product->tax ?: 18.00);
+                $gstRate = !empty($grp['gst_rate']) ? (float) $grp['gst_rate'] : (float) ($product->tax ?: 18.00);
 
-                // Find shades info
-                $shadesInfo = ShadeCard::whereIn('id', $shadeIds)->get(['id', 'name', 'hexcode']);
+                // Match attributes belonging to this group by group_name first, falling back to shade IDs when group_name is blank
+                $groupAttrs = $attributes->filter(function ($attr) use ($groupNameKey, $shadeIds) {
+                    $attrGroup = strtolower(trim((string) ($attr->group_name ?? '')));
+                    if ($attrGroup !== '') {
+                        return $attrGroup === $groupNameKey;
+                    }
+                    return in_array((int) $attr->color, $shadeIds, true);
+                });
 
-                // Find matching attributes for packs
-                $groupAttrs = $attributes->whereIn('color', $shadeIds);
+                if ($groupAttrs->isNotEmpty()) {
+                    $shadeIds = array_values(array_unique(array_merge(
+                        $shadeIds,
+                        $groupAttrs->pluck('color')->map(fn ($c) => (int) $c)->filter()->all()
+                    )));
+                    $groupAttrs = $attributes->whereIn('color', $shadeIds)->filter(function ($attr) use ($groupNameKey) {
+                        $attrGroup = strtolower(trim((string) ($attr->group_name ?? '')));
+                        return $attrGroup === '' || $attrGroup === $groupNameKey;
+                    });
+                } else {
+                    $groupAttrs = $attributes->whereIn('color', $shadeIds);
+                }
+
+                $shadesInfo = !empty($shadeIds)
+                    ? ShadeCard::whereIn('id', $shadeIds)->get(['id', 'name', 'hexcode'])
+                    : collect();
+
                 $packs = [];
                 foreach ($groupAttrs as $attr) {
                     $pid = $attr->quantity;
@@ -592,16 +618,26 @@ class PaintPricingService
                         $packs[$pid] = [
                             'pack_id'      => $pid,
                             'pack_name'    => $attr->boxPacking?->name ?? ('Pack #' . $pid),
-                            'pack_pcs'     => (int)($attr->boxPacking?->pcs ?? 0),
-                            'seller_price' => (float)($attr->seller_price ?: $attr->price),
-                            'price'        => (float)$attr->price,
-                            'mrp'          => $attr->mrp ? (float)$attr->mrp : null,
+                            'pack_pcs'     => (int) ($attr->boxPacking?->pcs ?? 0),
+                            'seller_price' => (float) ($attr->seller_price ?: $attr->price),
+                            'price'        => (float) $attr->price,
+                            'mrp'          => $attr->mrp ? (float) $attr->mrp : null,
                         ];
                     }
                 }
 
+                $gid = (string) (!empty($grp['group_id']) ? $grp['group_id'] : ('group_' . ($idx + 1)));
+                while (isset($usedGroupIds[$gid])) {
+                    $gid .= '_' . ($idx + 1);
+                }
+                $usedGroupIds[$gid] = true;
+                $coveredGroupNames[$groupNameKey] = true;
+                foreach ($shadeIds as $sid) {
+                    $coveredShadeIds[(int) $sid] = true;
+                }
+
                 $formatted[] = [
-                    'group_id'        => $grp['group_id'] ?? ('group_' . ($idx + 1)),
+                    'group_id'        => $gid,
                     'name'            => $groupName,
                     'shades'          => $shadeIds,
                     'shades_info'     => $shadesInfo->toArray(),
@@ -610,6 +646,62 @@ class PaintPricingService
                     'packs'           => $packs,
                 ];
             }
+
+            // Reconcile any extra groups present in product_attributes (e.g. newly added Group 3 not yet in JSON)
+            $uncoveredAttrs = $attributes->filter(function ($attr) use ($coveredGroupNames, $coveredShadeIds) {
+                $attrGroup = strtolower(trim((string) ($attr->group_name ?? '')));
+                if ($attrGroup !== '' && isset($coveredGroupNames[$attrGroup])) {
+                    return false;
+                }
+                return !isset($coveredShadeIds[(int) $attr->color]);
+            });
+
+            if ($uncoveredAttrs->isNotEmpty()) {
+                $extraGrouped = $uncoveredAttrs->groupBy(function ($attr) {
+                    return !empty(trim((string) $attr->group_name)) ? trim((string) $attr->group_name) : 'Unassigned Group';
+                });
+                $nextNum = count($formatted) + 1;
+                foreach ($extraGrouped as $extraName => $eAttrs) {
+                    $extraShadeIds = $eAttrs->pluck('color')->map(fn ($c) => (int) $c)->unique()->values()->all();
+                    $extraShadesInfo = ShadeCard::whereIn('id', $extraShadeIds)->get(['id', 'name', 'hexcode']);
+                    $extraIsGst = $eAttrs->contains(fn ($a) => (int) $a->is_gst_included === 1 || $a->is_gst_included === '1');
+                    $extraGstRate = $eAttrs->whereNotNull('gst_rate')->pluck('gst_rate')->first() ?: ($product->tax ?: 18.00);
+
+                    $extraPacks = [];
+                    foreach ($eAttrs as $attr) {
+                        $pid = $attr->quantity;
+                        if (!isset($extraPacks[$pid])) {
+                            $extraPacks[$pid] = [
+                                'pack_id'      => $pid,
+                                'pack_name'    => $attr->boxPacking?->name ?? ('Pack #' . $pid),
+                                'pack_pcs'     => (int) ($attr->boxPacking?->pcs ?? 0),
+                                'seller_price' => (float) ($attr->seller_price ?: $attr->price),
+                                'price'        => (float) $attr->price,
+                                'mrp'          => $attr->mrp ? (float) $attr->mrp : null,
+                            ];
+                        }
+                    }
+
+                    $gid = 'group_' . $nextNum;
+                    while (isset($usedGroupIds[$gid])) {
+                        $nextNum++;
+                        $gid = 'group_' . $nextNum;
+                    }
+                    $usedGroupIds[$gid] = true;
+                    $nextNum++;
+
+                    $formatted[] = [
+                        'group_id'        => $gid,
+                        'name'            => $extraName,
+                        'shades'          => $extraShadeIds,
+                        'shades_info'     => $extraShadesInfo->toArray(),
+                        'is_gst_included' => $extraIsGst,
+                        'gst_rate'        => (float) $extraGstRate,
+                        'packs'           => $extraPacks,
+                    ];
+                }
+            }
+
             if (!empty($formatted)) {
                 return $formatted;
             }
