@@ -138,48 +138,19 @@ class ProductResource extends Resource
                 TextInput::make('slug')->disabled()
                                     ->required()
                                     ->unique(Product::class, 'slug', ignoreRecord: true),
-                 Forms\Components\Section::make('Product Attribute Information')
-                            ->schema([
-                                Forms\Components\Repeater::make('product_attributes')
-                                        ->relationship()
-                                        ->schema([
-                                               Select::make('quantity')
-                                                ->placeholder('Select a BoxPacking')
-                                                ->options(fn () => \Illuminate\Support\Facades\Cache::remember('filament_boxpackings_label_pluck', 300, fn() => BoxPacking::orderBy('name')->get()->mapWithKeys(fn ($bp) => [$bp->id => \App\Helper\Helper::formatBoxPackingWithPcs($bp->name, $bp->pcs)])))
-                                                ->searchable()
-                                                ->label('BoxPacking / Size')
-                                                ->createOptionForm([
-                                                    TextInput::make('name')->label('Size Name')->placeholder('e.g. 4 Ltr')->required(),
-                                                    TextInput::make('pcs')->label('Pcs / Box')->numeric()->default(1)->required(),
-                                                ])
-                                                ->createOptionUsing(function (array $data) {
-                                                    $packing = BoxPacking::create([
-                                                        'name' => trim($data['name']),
-                                                        'pcs' => (int) ($data['pcs'] ?? 1),
-                                                        'maincategory_id' => 0,
-                                                        'status' => '1',
-                                                    ]);
-                                                    \Illuminate\Support\Facades\Cache::forget('filament_boxpackings_pluck');
-                                                    \Illuminate\Support\Facades\Cache::forget('filament_boxpackings_label_pluck');
-                                                    return $packing->id;
-                                                })
-                                                ->reactive(),
-                                            
-                                               Select::make('color')
-                                                ->options(fn () => \Illuminate\Support\Facades\Cache::remember('filament_shadecards_pluck', 300, fn() => ShadeCard::pluck('name', 'id')))
-                                                ->searchable()
-                                                ->label('Shade'),
-                                            Forms\Components\TextInput::make('price')->required()->numeric()
-                                                                ->rules(['regex:/^\d{1,6}(\.\d{0,2})?$/']),
-                                            Forms\Components\TextInput::make('oldprice')->required()->numeric()
-                                                        ->rules(['regex:/^\d{1,6}(\.\d{0,2})?$/']),
-                                        ])
-                                        ->columns(4)
-                                        ->collapsible()
-                                        ->createItemButtonLabel('Add Product Attribute'),
-                            ])
-                            ->collapsible()
-                            ->columns(1),
+                Forms\Components\Section::make('Shade Groups & Pricing Matrix')
+                    ->description('Seller-style group-wise pricing matrix with shade assignment, GST calculation, and pack size controls.')
+                    ->schema([
+                        Forms\Components\ViewField::make('shade_groups_matrix')
+                            ->view('filament.forms.components.product-shade-groups-matrix')
+                            ->dehydrated(false)
+                            ->visible(fn ($livewire) => $livewire instanceof Pages\EditProduct),
+                        Forms\Components\Placeholder::make('shade_groups_create_notice')
+                            ->label('Shade Groups & Pricing')
+                            ->content('Save basic product details first to configure shade groups, pack sizes, and group-wise pricing.')
+                            ->visible(fn ($livewire) => $livewire instanceof Pages\CreateProduct),
+                    ])
+                    ->columns(1),
                //   Forms\Components\Section::make('Product Shade Cards')
                             //             ->schema([
                             //                   Select::make('shadecard')

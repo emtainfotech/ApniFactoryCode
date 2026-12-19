@@ -546,14 +546,14 @@ class ProductController extends Controller
 
         $pricingService = app(\App\Services\PaintPricingService::class);
         $commissionRate = $pricingService->getEffectiveCommissionRate(
-            Auth::id(),
+            $pro->user_id,
             null,
             $pro->category_id,
             null,
             $pro->maincategory_id
         );
         $data['commissionRate'] = $commissionRate;
-        $data['companydetail'] = Company::where('user_id', Auth::id())->first();
+        $data['companydetail'] = Company::where('user_id', $pro->user_id)->first();
 
         // Pass structured shade groups
         $data['shadeGroups'] = $pricingService->formatShadeGroupsForProduct($pro);
@@ -593,7 +593,7 @@ class ProductController extends Controller
         $packsData = $request->input('packs', []);
 
         $pricingService = app(\App\Services\PaintPricingService::class);
-        $commissionRate = $pricingService->getEffectiveCommissionRate(Auth::id(), null, $product->category_id, null, $product->maincategory_id);
+        $commissionRate = $pricingService->getEffectiveCommissionRate($product->user_id, null, $product->category_id, null, $product->maincategory_id);
 
         $groups = $pricingService->formatShadeGroupsForProduct($product);
         $targetGroup = null;
@@ -759,7 +759,7 @@ class ProductController extends Controller
 
         // Inherit group pricing and pack sizes for this shade
         $packs = $targetGroup['packs'] ?? [];
-        $commissionRate = $pricingService->getEffectiveCommissionRate(Auth::id(), null, $product->category_id, null, $product->maincategory_id);
+        $commissionRate = $pricingService->getEffectiveCommissionRate($product->user_id, null, $product->category_id, null, $product->maincategory_id);
         $isGst = !empty($targetGroup['is_gst_included']) ? 1 : 0;
         $gstRate = !empty($targetGroup['gst_rate']) ? (float)$targetGroup['gst_rate'] : ($product->tax ?: 18.00);
 
@@ -921,7 +921,7 @@ class ProductController extends Controller
         }
 
         $pricingService = app(\App\Services\PaintPricingService::class);
-        $commissionRate = $pricingService->getEffectiveCommissionRate(Auth::id(), null, $product->category_id, null, $product->maincategory_id);
+        $commissionRate = $pricingService->getEffectiveCommissionRate($product->user_id, null, $product->category_id, null, $product->maincategory_id);
 
         $packLitresCache = [];
         $rowsToInsert = [];
