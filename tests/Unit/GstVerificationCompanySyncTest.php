@@ -1,0 +1,83 @@
+<?php
+
+namespace Tests\Unit;
+
+use App\Services\GstVerificationService;
+use ReflectionMethod;
+use Tests\TestCase;
+
+class GstVerificationCompanySyncTest extends TestCase
+{
+    public function test_normalize_gst_response_extracts_extended_fields_and_address_breakdown(): void
+    {
+        $service = new GstVerificationService();
+        $method = new ReflectionMethod(GstVerificationService::class, 'normalizeGstResponse');
+        $method->setAccessible(true);
+
+        $raw = [
+            'gstin'         => '23AALCR5316G1ZH',
+            'lgnm'          => 'RELIABLE COATS PRIVATE LIMITED',
+            'tradeNam'      => 'RELIABLE COATS',
+            'sts'           => 'Active',
+            'dty'           => 'Regular',
+            'rgdt'          => '22/07/2022',
+            'ctb'           => 'Private Limited Company',
+            'nba'           => ['Wholesale Business', 'Factory / Manufacturing'],
+            'stj'           => 'Indore Division II',
+            'ctj'           => 'CGST Indore',
+            'einvoiceStatus'=> 'Yes',
+            'lstupdt'       => '10/11/2026',
+            'pradr'         => [
+                'adr'  => 'PLOT NO. 55, Sector A, Sanwer Road, Indore, Madhya Pradesh, 452015',
+                'addr' => [
+                    'bno'  => 'PLOT NO. 55',
+                    'st'   => 'Sanwer Road',
+                    'loc'  => 'Sector A',
+                    'dst'  => 'Indore',
+                    'stcd' => 'Madhya Pradesh',
+                    'pncd' => '452015',
+                ],
+            ],
+        ];
+
+        $res = $method->invoke($service, '23AALCR5316G1ZH', $raw, 'sprintverify', 'GST verified');
+        $this->assertTrue($res['status']);
+        $d = $res['data'];
+
+        $this->assertSame('RELIABLE COATS PRIVATE LIMITED', $d['legal_name']);
+        $this->assertSame('RELIABLE COATS', $d['trade_name']);
+        $this->assertSame('Active', $d['status']);
+        $this->assertSame('Regular', $d['taxpayer_type']);
+        $this->assertSame('22/07/2022', $d['registration_date']);
+        $this->assertSame('Private Limited Company', $d['constitution_of_business']);
+        $this->assertSame('Wholesale Business, Factory / Manufacturing', $d['nature_of_business']);
+        $this->assertSame('Indore Division II', $d['state_jurisdiction']);
+        $this->assertSame('CGST Indore', $d['central_jurisdiction']);
+        $this->assertSame('Yes', $d['einvoice_status']);
+        $this->assertSame('10/11/2026', $d['last_updated_date']);
+        $this->assertSame('PLOT NO. 55, Sector A, Sanwer Road, Indore, Madhya Pradesh, 452015', $d['address']['full']);
+        $this->assertSame('Indore', $d['address']['city']);
+        $this->assertSame('Madhya Pradesh', $d['address']['state']);
+        $this->assertSame('452015', $d['address']['pincode']);
+        $this->assertIsArray($d['raw_payload']);
+    }
+
+    public function test_company_resource_and_edit_page_expose_verify_and_autofill_actions(): void
+    {
+        $resource = file_get_contents(app_path('Filament/Resources/CompanyResource.php'));
+        $editPage = file_get_contents(app_path('Filament/Resources/CompanyResource/Pages/EditCompany.php'));
+
+        $this->assertStringContainsString("FormAction::make('verify_gst_inline')", $resource);
+        $this->assertStringContainsString('applyGstResultToFormState', $resource);
+        $this->assertStringContainsString('syncCompanyFromGst', $resource);
+        $this->assertStringContainsString("TextInput::make('gst_legal_name')", $resource);
+        $this->assertStringContainsString("TextInput::make('gst_trade_name')", $resource);
+        $this->assertStringContainsString("TextInput::make('gst_taxpayer_type')", $resource);
+        $this->assertStringContainsString("TextInput::make('gst_registration_date')", $resource);
+        $this->assertStringContainsString("TextInput::make('gst_constitution')", $resource);
+        $this->assertStringContainsString("KeyValue::make('gst_address_details')", $resource);
+        $this->assertStringContainsString("Textarea::make('address')", $resource);
+        $this->assertStringContainsString("Textarea::make('gst_raw_payload')", $resource);
+        $this->assertStringContainsString("Actions\\Action::make('verify_gst_header')", $editPage);
+    }
+}

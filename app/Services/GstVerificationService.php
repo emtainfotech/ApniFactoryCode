@@ -2,6 +2,9 @@
 
 namespace App\Services;
 
+use App\Models\Company;
+use App\Models\CompanyAuditLog;
+use App\Models\India_pincode;
 use App\Models\IntegrationSyncEvent;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -322,62 +325,288 @@ class GstVerificationService
         $addrBlock = is_array($raw['address'] ?? null) ? $raw['address'] : [];
         $pradrAddr = is_array($raw['pradr']['addr'] ?? null) ? $raw['pradr']['addr'] : [];
 
-        $city = (string)(
+        $city = trim((string)(
             $addrBlock['city']
             ?? $pradrAddr['dst']
             ?? $pradrAddr['loc']
             ?? $raw['city']
             ?? ''
-        );
-        $state = (string)(
+        ));
+        $state = trim((string)(
             $addrBlock['state']
             ?? $pradrAddr['stcd']
             ?? $raw['state']
             ?? $stateFromCode
-        );
-        $pincode = (string)(
+        ));
+        $pincode = preg_replace('/\D+/', '', (string)(
             $addrBlock['pincode']
             ?? $pradrAddr['pncd']
             ?? $raw['pincode']
             ?? ''
-        );
+        ));
+        $district = trim((string)($addrBlock['district'] ?? $pradrAddr['dst'] ?? $raw['district'] ?? $city));
+        $buildingNo = trim((string)($addrBlock['building_no'] ?? $pradrAddr['bno'] ?? ''));
+        $buildingName = trim((string)($addrBlock['building_name'] ?? $pradrAddr['bnm'] ?? ''));
+        $floorNo = trim((string)($addrBlock['floor_no'] ?? $pradrAddr['flno'] ?? ''));
+        $street = trim((string)($addrBlock['street'] ?? $pradrAddr['st'] ?? ''));
+        $locality = trim((string)($addrBlock['locality'] ?? $pradrAddr['loc'] ?? ''));
 
-        $fullAddr = (string)(
+        $fullAddr = trim((string)(
             $addrBlock['full']
-            ?? $raw['pradr']['adr']
-            ?? $raw['address_full']
-            ?? trim(implode(', ', array_filter([
-                $pradrAddr['bno'] ?? '',
-                $pradrAddr['bnm'] ?? '',
-                $pradrAddr['st'] ?? '',
+            ?? ($raw['pradr']['adr'] ?? null)
+            ?? ($raw['address_full'] ?? null)
+            ?? implode(', ', array_filter([
+                $buildingNo,
+                $buildingName,
+                $floorNo,
+                $street,
+                $locality,
                 $city,
                 $state,
                 $pincode,
-            ])))
-        );
+            ]))
+        ));
 
-        $legalName = (string)($raw['legal_name'] ?? $raw['lgnm'] ?? '');
-        $businessName = (string)($raw['business_name'] ?? $raw['trade_name'] ?? $raw['tradeNam'] ?? $legalName);
+        $legalName = trim((string)($raw['legal_name'] ?? $raw['lgnm'] ?? ''));
+        $tradeName = trim((string)($raw['trade_name'] ?? $raw['tradeNam'] ?? $raw['business_name'] ?? $legalName));
+        $businessName = trim((string)($raw['business_name'] ?? $tradeName ?: $legalName));
+
+        $natureRaw = $raw['nature_of_business'] ?? $raw['nature'] ?? $raw['nba'] ?? '';
+        if (is_array($natureRaw)) {
+            $natureRaw = implode(', ', array_filter(array_map('strval', $natureRaw)));
+        }
 
         return [
             'status'   => true,
             'message'  => $message ?: 'GST verified successfully',
             'provider' => $provider,
             'data'     => [
-                'gstin'             => (string)($raw['gstin'] ?? $gst),
-                'legal_name'        => $legalName,
-                'business_name'     => $businessName,
-                'status'            => (string)($raw['status'] ?? $raw['sts'] ?? 'Active'),
-                'taxpayer_type'     => (string)($raw['taxpayer_type'] ?? $raw['dty'] ?? 'Regular'),
-                'registration_date' => (string)($raw['registration_date'] ?? $raw['rgdt'] ?? ''),
-                'address'           => [
-                    'full'    => $fullAddr,
-                    'city'    => $city,
-                    'state'   => $state,
-                    'pincode' => $pincode,
-                ],
+                'gstin'                    => (string)($raw['gstin'] ?? $gst),
+                'legal_name'               => $legalName,
+                'trade_name'               => $tradeName,
+                'business_name'            => $businessName,
+                'status'                   => (string)($raw['status'] ?? $raw['sts'] ?? 'Active'),
+                'taxpayer_type'            => (string)($raw['taxpayer_type'] ?? $raw['dty'] ?? 'Regular'),
+                'registration_date'        => (string)($raw['registration_date'] ?? $raw['rgdt'] ?? ''),
+                'constitution_of_business' => trim((string)($raw['constitution_of_business'] ?? $raw['constitution'] ?? $raw['ctb'] ?? '')),
+                'nature_of_business'       => trim((string)$natureRaw),
+                'state_jurisdiction'       => trim((string)($raw['state_jurisdiction'] ?? $raw['stj'] ?? $raw['stjCd'] ?? '')),
+                'central_jurisdiction'     => trim((string)($raw['central_jurisdiction'] ?? $raw['ctj'] ?? $raw['ctjCd'] ?? '')),
+                'einvoice_status'          => trim((string)($raw['einvoice_status'] ?? $raw['einvoiceStatus'] ?? '')),
+                'cancellation_date'        => trim((string)($raw['cancellation_date'] ?? $raw['cxdt'] ?? '')),
+                'last_updated_date'        => trim((string)($raw['last_updated_date'] ?? $raw['lstupdt'] ?? '')),
+                'address'                  => array_filter([
+                    'full'          => $fullAddr,
+                    'building_no'   => $buildingNo,
+                    'building_name' => $buildingName,
+                    'floor_no'      => $floorNo,
+                    'street'        => $street,
+                    'locality'      => $locality,
+                    'district'      => $district,
+                    'city'          => $city,
+                    'state'         => $state,
+                    'pincode'       => $pincode,
+                ], static fn ($v) => $v !== ''),
+                'raw_payload'              => $raw,
             ],
         ];
+    }
+
+    /**
+     * Resolve GST API address fields to canonical India_pincode state/city/pincode strings
+     * so Filament dropdowns and company records populate seamlessly.
+     */
+    public function resolveIndianAddressFromGst(array $addressData, string $gstin = ''): array
+    {
+        $rawCity = trim((string)($addressData['city'] ?? $addressData['district'] ?? ''));
+        $rawState = trim((string)($addressData['state'] ?? (self::STATE_CODE_MAP[substr(strtoupper(trim($gstin)), 0, 2)] ?? '')));
+        $rawPincode = preg_replace('/\D+/', '', (string)($addressData['pincode'] ?? ''));
+        $fullAddr = trim((string)($addressData['full'] ?? ''));
+
+        $resolvedState = $rawState;
+        $resolvedCity = $rawCity;
+        $resolvedPincode = $rawPincode;
+
+        try {
+            if (Schema::hasTable('india_pincode')) {
+                if ($rawPincode !== '') {
+                    $pinRows = India_pincode::where('pincode', $rawPincode)
+                        ->get(['state', 'city', 'district', 'pincode']);
+
+                    if ($pinRows->isNotEmpty()) {
+                        $matchedRow = null;
+                        if ($rawCity !== '') {
+                            $cityLower = strtolower($rawCity);
+                            $matchedRow = $pinRows->first(static function ($row) use ($cityLower) {
+                                return strtolower(trim((string)$row->city)) === $cityLower
+                                    || strtolower(trim((string)$row->district)) === $cityLower;
+                            });
+                        }
+                        if (!$matchedRow && $rawState !== '') {
+                            $stateLower = strtolower($rawState);
+                            $matchedRow = $pinRows->first(static function ($row) use ($stateLower) {
+                                return strtolower(trim((string)$row->state)) === $stateLower;
+                            });
+                        }
+                        $matchedRow = $matchedRow ?: $pinRows->first();
+
+                        $resolvedState = trim((string)($matchedRow->state ?: $resolvedState));
+                        $resolvedCity = trim((string)($matchedRow->city ?: $resolvedCity));
+                        $resolvedPincode = trim((string)($matchedRow->pincode ?: $resolvedPincode));
+                    }
+                }
+
+                if ($resolvedState !== '') {
+                    $exactState = India_pincode::whereRaw('LOWER(TRIM(state)) = ?', [strtolower($resolvedState)])
+                        ->value('state');
+                    if (!empty($exactState)) {
+                        $resolvedState = trim((string)$exactState);
+                    }
+                }
+
+                if ($resolvedCity !== '' && $resolvedState !== '') {
+                    $exactCity = India_pincode::where('state', $resolvedState)
+                        ->whereRaw('LOWER(TRIM(city)) = ?', [strtolower($resolvedCity)])
+                        ->value('city');
+                    if (!empty($exactCity)) {
+                        $resolvedCity = trim((string)$exactCity);
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::debug('India pincode lookup skipped during GST address resolution: ' . $e->getMessage());
+        }
+
+        if ($fullAddr === '') {
+            $fullAddr = implode(', ', array_filter([
+                $resolvedCity,
+                $resolvedState,
+                $resolvedPincode,
+            ]));
+        }
+
+        return [
+            'address' => $fullAddr,
+            'state'   => $resolvedState ?: 'NA',
+            'city'    => $resolvedCity,
+            'pincode' => $resolvedPincode !== '' ? (int)$resolvedPincode : 0,
+        ];
+    }
+
+    /**
+     * Build clean Company model attribute updates from a successful GST verification response.
+     */
+    public function extractCompanyAttributesFromGstResult(array $gstResult, ?Company $existingCompany = null): array
+    {
+        $d = is_array($gstResult['data'] ?? null) ? $gstResult['data'] : [];
+        $addrData = is_array($d['address'] ?? null) ? $d['address'] : [];
+        $gstin = strtoupper(trim((string)($d['gstin'] ?? ($existingCompany->gst ?? ''))));
+
+        $resolvedLoc = $this->resolveIndianAddressFromGst($addrData, $gstin);
+        $legalName = trim((string)($d['legal_name'] ?? ''));
+        $tradeName = trim((string)($d['trade_name'] ?? $d['business_name'] ?? $legalName));
+        $businessName = trim((string)($d['business_name'] ?? $tradeName ?: $legalName));
+
+        $flatAddressDetails = [];
+        foreach ($addrData as $k => $v) {
+            if (is_scalar($v) && trim((string)$v) !== '') {
+                $flatAddressDetails[(string)$k] = trim((string)$v);
+            }
+        }
+        if ($resolvedLoc['address'] !== '' && empty($flatAddressDetails['full'])) {
+            $flatAddressDetails['full'] = $resolvedLoc['address'];
+        }
+
+        $rawPayloadJson = json_encode($gstResult['data'] ?? $gstResult, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+        $attrs = [
+            'gst'                      => $gstin,
+            'address'                  => $resolvedLoc['address'] !== '' ? $resolvedLoc['address'] : ($existingCompany->address ?? null),
+            'state'                    => $resolvedLoc['state'] !== '' ? $resolvedLoc['state'] : ($existingCompany->state ?? 'NA'),
+            'city'                     => $resolvedLoc['city'] !== '' ? $resolvedLoc['city'] : ($existingCompany->city ?? ''),
+            'pincode'                  => $resolvedLoc['pincode'] > 0 ? $resolvedLoc['pincode'] : (int)($existingCompany->pincode ?? 0),
+            'gst_legal_name'           => $legalName !== '' ? $legalName : ($existingCompany->gst_legal_name ?? null),
+            'gst_trade_name'           => $tradeName !== '' ? $tradeName : ($existingCompany->gst_trade_name ?? null),
+            'gst_status'               => trim((string)($d['status'] ?? 'Active')),
+            'gst_taxpayer_type'        => trim((string)($d['taxpayer_type'] ?? 'Regular')),
+            'gst_registration_date'    => trim((string)($d['registration_date'] ?? '')),
+            'gst_constitution'         => trim((string)($d['constitution_of_business'] ?? '')),
+            'gst_nature_of_business'   => trim((string)($d['nature_of_business'] ?? '')),
+            'gst_state_jurisdiction'   => trim((string)($d['state_jurisdiction'] ?? '')),
+            'gst_central_jurisdiction' => trim((string)($d['central_jurisdiction'] ?? '')),
+            'gst_einvoice_status'      => trim((string)($d['einvoice_status'] ?? '')),
+            'gst_cancellation_date'    => trim((string)($d['cancellation_date'] ?? '')),
+            'gst_last_updated_date'    => trim((string)($d['last_updated_date'] ?? '')),
+            'gst_address_details'      => $flatAddressDetails,
+            'gst_verified_at'          => now()->toDateTimeString(),
+            'gst_provider'             => (string)($gstResult['provider'] ?? 'crm'),
+            'gst_raw_payload'          => $rawPayloadJson ?: '',
+        ];
+
+        $existingName = trim((string)($existingCompany->name ?? ''));
+        if ($businessName !== '' && ($existingName === '' || strtoupper($existingName) === 'NA')) {
+            $attrs['name'] = $businessName;
+        }
+
+        // Only include columns that actually exist on companies table to remain migration-resilient
+        try {
+            if (Schema::hasTable('companies')) {
+                $existingCols = array_flip(Schema::getColumnListing('companies'));
+                $attrs = array_intersect_key($attrs, $existingCols);
+            }
+        } catch (\Throwable $e) {
+            Log::debug('Skipped companies column filtering: ' . $e->getMessage());
+        }
+
+        return $attrs;
+    }
+
+    /**
+     * Verify a company's GSTIN and persist all GST metadata + address fields to the database.
+     */
+    public function syncCompanyFromGst(Company $company, ?string $gstOverride = null): array
+    {
+        $gst = strtoupper(trim((string)($gstOverride ?? $company->gst ?? '')));
+        if ($gst === '') {
+            return [
+                'status'  => false,
+                'message' => 'No GSTIN recorded for this company.',
+            ];
+        }
+
+        $res = $this->verify($gst);
+        if (empty($res['status'])) {
+            return $res;
+        }
+
+        $attrs = $this->extractCompanyAttributesFromGstResult($res, $company);
+        $oldLoc = [
+            'gst'     => $company->gst,
+            'state'   => $company->state,
+            'city'    => $company->city,
+            'pincode' => $company->pincode,
+            'address' => $company->address ?? null,
+        ];
+
+        $company->fill($attrs);
+        $company->save();
+
+        try {
+            CompanyAuditLog::logChange(
+                $company->id,
+                'gst_verification_sync',
+                'GST Verified & Address Synced',
+                "Verified GSTIN {$gst} via " . ($res['provider'] ?? 'API') . " and updated address ({$company->city}, {$company->state} - {$company->pincode}).",
+                $oldLoc,
+                array_intersect_key($attrs, array_flip(['gst', 'name', 'address', 'city', 'state', 'pincode', 'gst_legal_name', 'gst_status', 'gst_taxpayer_type', 'gst_registration_date']))
+            );
+        } catch (\Throwable $e) {
+            Log::debug('Company GST audit log skipped: ' . $e->getMessage());
+        }
+
+        $res['attributes'] = $attrs;
+        $res['company'] = $company->fresh();
+        return $res;
     }
 
     private function generateSprintVerifyJwt(string $partnerId, string $secret, int $reqId): string

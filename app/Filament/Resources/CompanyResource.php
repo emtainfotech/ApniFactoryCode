@@ -7,13 +7,20 @@ use App\Filament\Resources\CompanyResource\RelationManagers;
 use App\Models\Company;
 use App\Models\BankDetails;
 use App\Models\India_pincode;
+use App\Services\GstVerificationService;
 use Filament\Forms;
+use Filament\Forms\Components\Actions\Action as FormAction;
+use Filament\Forms\Components\KeyValue;
+use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\Section;
+use Filament\Forms\Components\Textarea;
 use Filament\Resources\Form;
 use Filament\Resources\Resource;
 use Filament\Resources\Table;
 use Filament\Tables;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Illuminate\Support\HtmlString;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\FileUpload;
@@ -28,73 +35,303 @@ class CompanyResource extends Resource
 
     protected static ?string $navigationIcon = 'heroicon-o-collection';
 
+    public static function applyGstResultToFormState(array $res, callable $set, $record = null): void
+    {
+        $service = app(GstVerificationService::class);
+        $attrs = $service->extractCompanyAttributesFromGstResult($res, $record);
+
+        foreach ($attrs as $key => $val) {
+            $set($key, $key === 'pincode' ? (string)$val : $val);
+        }
+
+        if ($record && $record->exists) {
+            $record->fill($attrs);
+            $record->save();
+            try {
+                \App\Models\CompanyAuditLog::logChange(
+                    $record->id,
+                    'gst_verification_sync',
+                    'GST Verified & Address Synced (Admin)',
+                    "Admin verified GSTIN {$record->gst} and updated address ({$record->city}, {$record->state} - {$record->pincode}).",
+                    [],
+                    array_intersect_key($attrs, array_flip(['gst', 'address', 'city', 'state', 'pincode', 'gst_legal_name', 'gst_status', 'gst_taxpayer_type', 'gst_registration_date']))
+                );
+            } catch (\Throwable $e) {
+            }
+        }
+    }
+
+    public static function formatGstVerificationSummary(array $res): string
+    {
+        $d = $res['data'] ?? [];
+        $addr = $d['address'] ?? [];
+        $parts = array_filter([
+            !empty($d['legal_name']) ? ('Legal: ' . $d['legal_name']) : null,
+            !empty($d['status']) ? ('Status: ' . $d['status']) : null,
+            !empty($d['taxpayer_type']) ? ('Type: ' . $d['taxpayer_type']) : null,
+            !empty($d['registration_date']) ? ('Reg: ' . $d['registration_date']) : null,
+            !empty($addr['full']) ? ('Address: ' . $addr['full']) : null,
+            trim(implode(', ', array_filter([$addr['city'] ?? '', $addr['state'] ?? '', $addr['pincode'] ?? '']))) ?: null,
+        ]);
+        return implode(' | ', $parts);
+    }
+
     public static function form(Form $form): Form
     {
         return $form
             ->schema([
-                Select::make('user_id')
-                    ->relationship("user","name")
-                    ->searchable(),
-                TextInput::make('name')->required(),
-                TextInput::make('email')->required(),
-                TextInput::make('mobile')->required()->numeric(),
-                TextInput::make('gst')->required(),
-                TextInput::make('crn')->label('CRN (if crn is not available put it 0)')->default(0),
-                Select::make('maincategory_id')
-                    ->placeholder('Select a maincategory')
-                    ->relationship("maincategory","name")->required(),
-                TextInput::make('minordervalue')->required()->numeric(),
-                 Select::make('state')
-                    ->placeholder('Select a state')
-                    ->options( India_pincode::select('state')->distinct()->pluck('state', 'state')
-                    )->required()
-                    ->reactive() // important to update city on state change
-                    ->afterStateUpdated(fn ($state, callable $set) => $set('city', null)),
-                Select::make('city')
-                    ->label('City')
-                    ->options(fn ($get) => India_pincode::where('state', $get('state'))->distinct()->pluck('city', 'city'))
-                    ->reactive()
-                    ->afterStateUpdated(fn (callable $set) => $set('pincode', null))
-                    ->required(),
-                 Select::make('pincode')
-                    ->placeholder('Select a Pincode')
-                     ->options(fn ($get) => India_pincode::where('city', $get('city'))->distinct()->pluck('pincode', 'pincode'))
-                    ->required(),
-                FileUpload::make('photo')
-                                                ->label('Company Banner')
-                                                ->image()
-                                                ->directory('product'),
-                Select::make('status')
-                    ->placeholder('Select a status')
-                    ->options([
-                        '1' => 'Active',
-                        '0' => 'Deactive',
+                Section::make('Company & Account Details')
+                    ->columns(2)
+                    ->schema([
+                        Select::make('user_id')
+                            ->relationship("user", "name")
+                            ->searchable(),
+                        TextInput::make('name')->required(),
+                        TextInput::make('email')->required(),
+                        TextInput::make('mobile')->required()->numeric(),
+                        TextInput::make('gst')
+                            ->label('GSTIN / PAN')
+                            ->required()
+                            ->helperText(fn ($record) => $record && !empty($record->gst_verified_at)
+                                ? ('Verified via ' . strtoupper((string)($record->gst_provider ?: 'API')) . ' on ' . $record->gst_verified_at->format('d M Y, h:i A') . '. Click shield icon to re-sync.')
+                                : 'Click the green shield icon or top "Verify GST & Auto-Fill" button to fetch GST details & auto-update address.')
+                            ->suffixAction(
+                                FormAction::make('verify_gst_inline')
+                                    ->icon('heroicon-o-shield-check')
+                                    ->color('success')
+                                    ->tooltip('Verify GST & Auto-Fill All Details')
+                                    ->action(function ($state, callable $set, $record) {
+                                        $gst = strtoupper(trim((string)($state ?: ($record->gst ?? ''))));
+                                        if ($gst === '') {
+                                            \Filament\Notifications\Notification::make()
+                                                ->title('Enter GSTIN first')
+                                                ->body('Please enter a valid 15-digit GSTIN before verifying.')
+                                                ->warning()
+                                                ->send();
+                                            return;
+                                        }
+
+                                        $res = app(GstVerificationService::class)->verify($gst);
+                                        if (empty($res['status'])) {
+                                            \Filament\Notifications\Notification::make()
+                                                ->title('GST Verification Failed')
+                                                ->body($res['message'] ?? 'Unable to fetch GST details.')
+                                                ->danger()
+                                                ->send();
+                                            return;
+                                        }
+
+                                        static::applyGstResultToFormState($res, $set, $record);
+
+                                        \Filament\Notifications\Notification::make()
+                                            ->title('GST Verified & Auto-Filled (' . strtoupper((string)($res['provider'] ?? 'API')) . ')')
+                                            ->body(static::formatGstVerificationSummary($res))
+                                            ->success()
+                                            ->send();
+                                    })
+                            ),
+                        TextInput::make('crn')->label('CRN (if crn is not available put it 0)')->default(0),
+                        Select::make('maincategory_id')
+                            ->placeholder('Select a maincategory')
+                            ->relationship("maincategory", "name")->required(),
+                        TextInput::make('minordervalue')->required()->numeric(),
+                        Select::make('status')
+                            ->placeholder('Select a status')
+                            ->options([
+                                '1' => 'Active',
+                                '0' => 'Deactive',
+                            ])
+                            ->formatStateUsing(fn ($state) => in_array(strtolower(trim((string)$state)), ['1', 'active', 'true'], true) ? '1' : ($state !== null && $state !== '' ? '0' : null)),
+                        TextInput::make('comission')->numeric()->required(),
+                        FileUpload::make('photo')
+                            ->label('Company Banner')
+                            ->image()
+                            ->directory('product')
+                            ->columnSpanFull(),
                     ]),
-                TextInput::make('comission')->numeric()->required(),
-                /*    Forms\Components\Section::make('Account Details')
-                            ->schema([
-                             Forms\Components\Repeater::make('bank')
-                                        ->relationship()
-                                        ->schema([
-                                            TextInput::make('bank.accountholder'),
-                                            TextInput::make('bank.accountno'),
-                                            TextInput::make('bank.bankname'),
-                                            TextInput::make('bank.branch'),
-                                            TextInput::make('bank.ifsc'),
-                                             Select::make('bank.status')
-                                            ->placeholder('Select a status')
-                                            ->options([
-                                                '1' => 'Active',
-                                                '0' => 'Deactive',
-                                            ]),
-                                             Select::make('bank.user_id')
-                                            ->relationship('user', 'name')
-                                            ->default(auth()->id()), 
-                                            ])
-                                        ->columns(4)
-                                        ->collapsible()
-                                
-                                ])  */
+
+                Section::make('Registered Address & Location (Auto-Synced from GST)')
+                    ->columns(3)
+                    ->schema([
+                        Textarea::make('address')
+                            ->label('Full Principal Address')
+                            ->rows(2)
+                            ->placeholder('Automatically populated from GST API (Principal Place of Business)...')
+                            ->columnSpanFull(),
+                        Select::make('state')
+                            ->label('State')
+                            ->placeholder('Select a state')
+                            ->searchable()
+                            ->options(function (callable $get, $record) {
+                                $opts = India_pincode::select('state')
+                                    ->whereNotNull('state')
+                                    ->where('state', '!=', '')
+                                    ->distinct()
+                                    ->orderBy('state')
+                                    ->pluck('state', 'state')
+                                    ->toArray();
+                                $cur = trim((string)($get('state') ?: ($record->state ?? '')));
+                                if ($cur !== '' && strtoupper($cur) !== 'NA' && !isset($opts[$cur])) {
+                                    $opts = [$cur => $cur] + $opts;
+                                }
+                                return $opts;
+                            })
+                            ->required()
+                            ->reactive()
+                            ->afterStateUpdated(fn ($state, callable $set) => $set('city', null)),
+                        Select::make('city')
+                            ->label('City')
+                            ->placeholder('Select an option')
+                            ->searchable()
+                            ->options(function (callable $get, $record) {
+                                $stateVal = trim((string)($get('state') ?: ($record->state ?? '')));
+                                $opts = $stateVal !== '' && strtoupper($stateVal) !== 'NA'
+                                    ? India_pincode::whereRaw('LOWER(TRIM(state)) = ?', [strtolower($stateVal)])
+                                        ->whereNotNull('city')
+                                        ->where('city', '!=', '')
+                                        ->distinct()
+                                        ->orderBy('city')
+                                        ->pluck('city', 'city')
+                                        ->toArray()
+                                    : [];
+                                $cur = trim((string)($get('city') ?: ($record->city ?? '')));
+                                if ($cur !== '' && !isset($opts[$cur])) {
+                                    $opts = [$cur => $cur] + $opts;
+                                }
+                                return $opts;
+                            })
+                            ->reactive()
+                            ->afterStateUpdated(fn (callable $set) => $set('pincode', null))
+                            ->required(),
+                        Select::make('pincode')
+                            ->label('Pincode')
+                            ->placeholder('Select a Pincode')
+                            ->searchable()
+                            ->options(function (callable $get, $record) {
+                                $cityVal = trim((string)($get('city') ?: ($record->city ?? '')));
+                                $stateVal = trim((string)($get('state') ?: ($record->state ?? '')));
+                                $opts = [];
+                                if ($cityVal !== '') {
+                                    $opts = India_pincode::whereRaw('LOWER(TRIM(city)) = ?', [strtolower($cityVal)])
+                                        ->whereNotNull('pincode')
+                                        ->where('pincode', '!=', '')
+                                        ->distinct()
+                                        ->orderBy('pincode')
+                                        ->pluck('pincode', 'pincode')
+                                        ->toArray();
+                                } elseif ($stateVal !== '' && strtoupper($stateVal) !== 'NA') {
+                                    $opts = India_pincode::whereRaw('LOWER(TRIM(state)) = ?', [strtolower($stateVal)])
+                                        ->whereNotNull('pincode')
+                                        ->where('pincode', '!=', '')
+                                        ->distinct()
+                                        ->orderBy('pincode')
+                                        ->pluck('pincode', 'pincode')
+                                        ->toArray();
+                                }
+                                $cur = preg_replace('/\D+/', '', (string)($get('pincode') ?: ($record->pincode ?? '')));
+                                if ($cur !== '' && $cur !== '0' && !isset($opts[$cur])) {
+                                    $opts = [$cur => $cur] + $opts;
+                                }
+                                return $opts;
+                            })
+                            ->formatStateUsing(fn ($state) => ($state && (string)$state !== '0') ? (string)$state : null)
+                            ->required(),
+                    ]),
+
+                Section::make('GSTIN Verification & Official Taxpayer Details')
+                    ->columns(3)
+                    ->schema([
+                        Placeholder::make('gst_sync_summary')
+                            ->label('GST Verification Status')
+                            ->columnSpanFull()
+                            ->content(function (callable $get, $record) {
+                                $legal = trim((string)($get('gst_legal_name') ?: ($record->gst_legal_name ?? '')));
+                                $status = trim((string)($get('gst_status') ?: ($record->gst_status ?? '')));
+                                $provider = trim((string)($get('gst_provider') ?: ($record->gst_provider ?? '')));
+                                $verifiedAt = $get('gst_verified_at') ?: ($record->gst_verified_at ?? '');
+                                if ($legal === '' && $status === '' && empty($verifiedAt)) {
+                                    return new HtmlString('<span style="color:#b45309;font-weight:600;">Not yet synced from GST API — click "Verify GST & Auto-Fill" button to fetch and save official GST details & address.</span>');
+                                }
+                                $badge = e($status ?: 'Verified');
+                                $providerBadge = e(strtoupper($provider ?: 'API'));
+                                return new HtmlString("<span style=\"color:#15803d;font-weight:700;\">✓ {$badge}</span> &bull; <strong>{$providerBadge}</strong>" . ($verifiedAt ? (' &bull; Synced: ' . e((string)$verifiedAt)) : ''));
+                            }),
+                        TextInput::make('gst_legal_name')
+                            ->label('Legal Name (GST)')
+                            ->disabled()
+                            ->dehydrated(),
+                        TextInput::make('gst_trade_name')
+                            ->label('Trade / Business Name')
+                            ->disabled()
+                            ->dehydrated(),
+                        TextInput::make('gst_status')
+                            ->label('GSTIN Status')
+                            ->disabled()
+                            ->dehydrated(),
+                        TextInput::make('gst_taxpayer_type')
+                            ->label('Taxpayer Type')
+                            ->disabled()
+                            ->dehydrated(),
+                        TextInput::make('gst_registration_date')
+                            ->label('Date of Registration')
+                            ->disabled()
+                            ->dehydrated(),
+                        TextInput::make('gst_constitution')
+                            ->label('Constitution of Business')
+                            ->disabled()
+                            ->dehydrated(),
+                        TextInput::make('gst_einvoice_status')
+                            ->label('E-Invoice Status')
+                            ->disabled()
+                            ->dehydrated(),
+                        TextInput::make('gst_cancellation_date')
+                            ->label('Date of Cancellation')
+                            ->disabled()
+                            ->dehydrated(),
+                        TextInput::make('gst_last_updated_date')
+                            ->label('GSTN Last Updated')
+                            ->disabled()
+                            ->dehydrated(),
+                        TextInput::make('gst_nature_of_business')
+                            ->label('Nature of Business Activities')
+                            ->disabled()
+                            ->dehydrated()
+                            ->columnSpan(3),
+                        TextInput::make('gst_state_jurisdiction')
+                            ->label('State Jurisdiction')
+                            ->disabled()
+                            ->dehydrated(),
+                        TextInput::make('gst_central_jurisdiction')
+                            ->label('Central Jurisdiction')
+                            ->disabled()
+                            ->dehydrated(),
+                        TextInput::make('gst_provider')
+                            ->label('Verification Provider')
+                            ->disabled()
+                            ->dehydrated(),
+                        TextInput::make('gst_verified_at')
+                            ->label('Last Verified At')
+                            ->disabled()
+                            ->dehydrated(),
+                        KeyValue::make('gst_address_details')
+                            ->label('GST Principal Address Breakdown')
+                            ->keyLabel('Field')
+                            ->valueLabel('Value from GST API')
+                            ->disabled()
+                            ->dehydrated()
+                            ->columnSpanFull(),
+                    ]),
+
+                Section::make('Raw GST API Payload (JSON)')
+                    ->collapsed()
+                    ->schema([
+                        Textarea::make('gst_raw_payload')
+                            ->label('Raw API JSON Response')
+                            ->rows(6)
+                            ->disabled()
+                            ->dehydrated()
+                            ->columnSpanFull(),
+                    ]),
             ]);
     }
 
@@ -186,7 +423,7 @@ class CompanyResource extends Resource
             ])
             ->actions([
                 Tables\Actions\Action::make('verify_gst')
-                    ->label('Verify GST')
+                    ->label('Verify & Sync GST')
                     ->icon('heroicon-o-shield-check')
                     ->color('success')
                     ->action(function ($record) {
@@ -198,12 +435,11 @@ class CompanyResource extends Resource
                                 ->send();
                             return;
                         }
-                        $res = app(\App\Services\GstVerificationService::class)->verify($gst);
+                        $res = app(GstVerificationService::class)->syncCompanyFromGst($record, $gst);
                         if (!empty($res['status'])) {
-                            $d = $res['data'] ?? [];
                             \Filament\Notifications\Notification::make()
-                                ->title('GST Verified (' . ($res['provider'] ?? 'API') . ')')
-                                ->body(($d['business_name'] ?: $d['legal_name'] ?: $gst) . ' | Status: ' . ($d['status'] ?? 'Active') . ' | City: ' . ($d['address']['city'] ?? 'N/A'))
+                                ->title('GST Verified & Saved (' . strtoupper((string)($res['provider'] ?? 'API')) . ')')
+                                ->body(static::formatGstVerificationSummary($res))
                                 ->success()
                                 ->send();
                         } else {

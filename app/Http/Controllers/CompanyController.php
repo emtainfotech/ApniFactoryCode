@@ -206,17 +206,19 @@ class CompanyController extends Controller
                 }
             }
 
+            $gstSyncedAttrs = [];
             if ($newGst !== '' && $newGst !== strtoupper((string)$detail->gst)) {
                 $gstRes = app(GstVerificationService::class)->verify($newGst);
                 if (empty($gstRes['status'])) {
                     return redirect()->back()->withErrors(['GST Verification Failed: ' . ($gstRes['message'] ?? 'Invalid GSTIN')]);
                 }
+                $gstSyncedAttrs = app(GstVerificationService::class)->extractCompanyAttributesFromGstResult($gstRes, $detail);
             }
 
-            $detail->update([
+            $detail->update(array_merge($gstSyncedAttrs, [
                 'mobile' => $newMobile ?: $detail->mobile,
                 'gst'    => $newGst ?: $detail->gst,
-            ]);
+            ]));
 
             CompanyAuditLog::logChange(
                 $detail->id,
