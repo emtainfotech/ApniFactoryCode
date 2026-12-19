@@ -59,8 +59,16 @@ class ProductReviewBucket extends Page
             ->get();
 
         $pricingService = app(\App\Services\PaintPricingService::class);
+        $totalPendingSkus = 0;
+        $sellerIds = [];
         foreach ($pendingProducts as $prod) {
+            $prod->effective_commission_rate = $pricingService->getEffectiveCommissionRate($prod->user_id, $prod->id);
             $prod->formatted_shade_groups = $pricingService->formatShadeGroupsForProduct($prod);
+            $gstCount = $prod->product_attributes->filter(fn ($sku) => (int) $sku->is_gst_included === 1 || $sku->is_gst_included == '1')->count();
+            $totalPendingSkus += $gstCount;
+            if (!empty($prod->user_id)) {
+                $sellerIds[$prod->user_id] = true;
+            }
         }
 
         // 2. Review History & Audit Logs
@@ -94,11 +102,13 @@ class ProductReviewBucket extends Page
             ->get();
 
         return [
-            'products'         => $pendingProducts,
-            'pendingCount'     => $pendingProducts->count(),
-            'historyLogs'      => $historyLogs,
-            'approvedProducts' => $approvedProducts,
-            'historyCount'     => $historyLogs->count(),
+            'products'           => $pendingProducts,
+            'pendingCount'       => $pendingProducts->count(),
+            'totalPendingSkus'   => $totalPendingSkus,
+            'uniqueSellerCount'  => count($sellerIds),
+            'historyLogs'        => $historyLogs,
+            'approvedProducts'   => $approvedProducts,
+            'historyCount'       => $historyLogs->count(),
         ];
     }
 }

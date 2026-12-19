@@ -592,6 +592,7 @@ class PaintPricingService
                         $packs[$pid] = [
                             'pack_id'      => $pid,
                             'pack_name'    => $attr->boxPacking?->name ?? ('Pack #' . $pid),
+                            'pack_pcs'     => (int)($attr->boxPacking?->pcs ?? 0),
                             'seller_price' => (float)($attr->seller_price ?: $attr->price),
                             'price'        => (float)$attr->price,
                             'mrp'          => $attr->mrp ? (float)$attr->mrp : null,
@@ -634,6 +635,7 @@ class PaintPricingService
                     $packs[$pid] = [
                         'pack_id'      => $pid,
                         'pack_name'    => $attr->boxPacking?->name ?? ('Pack #' . $pid),
+                        'pack_pcs'     => (int)($attr->boxPacking?->pcs ?? 0),
                         'seller_price' => (float)($attr->seller_price ?: $attr->price),
                         'price'        => (float)$attr->price,
                         'mrp'          => $attr->mrp ? (float)$attr->mrp : null,
