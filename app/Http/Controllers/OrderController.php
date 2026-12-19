@@ -410,6 +410,9 @@ class OrderController extends Controller
             //////////////////////for tax type
             $cmpy = DB::table("cart")->where("customer_id",$customerid)->first('company_id');
             $cmpnypin = $cmpy ? Company::where("id",$cmpy->company_id)->first() : null;
+            if (!$cmpnypin || !$cmpnypin->isActiveStatus() || !$cmpnypin->isPurchaseAllowed()) {
+                return response()->json(["status"=>false,"code"=>403,"msg"=>"This product or company is currently unavailable for purchase.","data"=>""]);
+            }
             $cmp_minmumordervalue = $cmpnypin ? $cmpnypin->minordervalue : 0;
             
             // State-based GST calculation (Intra-state: CGST+SGST, Inter-state: IGST)

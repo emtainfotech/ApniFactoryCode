@@ -1237,6 +1237,8 @@ class ProductController extends Controller
               $rmn['attributes'] = $rt;
               /////////////////seller detail (confidential contact info restricted to authenticated admin/owner)
               $sellerdetail = Company::where("user_id",$rmn->user_id)->first();
+              $isPurchasable = $sellerdetail ? $sellerdetail->isPurchaseAllowed() : true;
+              $rmn['is_purchasable'] = $isPurchasable;
               $srh["company_id"] = $sellerdetail ? (int)$sellerdetail->id : 0;
               $srh["name"] =  $sellerdetail ? $sellerdetail->name : '';
               if ($canViewInternalPricing) {
@@ -1245,6 +1247,7 @@ class ProductController extends Controller
               }
               $srh["city"] =  $sellerdetail ? $sellerdetail->city : '';
               $srh["photo"] =  $sellerdetail ? $sellerdetail->photo : '';
+              $srh["is_purchasable"] = $isPurchasable;
               $rmn['sellerdetail'] = $srh;
               
               ////////////////product reviews
@@ -1285,6 +1288,7 @@ class ProductController extends Controller
                    $rlt['unit_price'] = $price ? $numPrice : null;
                    $rlt['pack_size'] = $qtyName !== '' ? $qtyName : null;
                    $rlt['pack_pcs'] = $packPcs;
+                   $rlt['is_purchasable'] = $isPurchasable;
                    array_push($related,$rlt);
                }
               $rmn["relatedproductlist"] = $related;

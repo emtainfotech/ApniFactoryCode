@@ -16,12 +16,13 @@ class Company extends Model
         'gst_state_jurisdiction', 'gst_central_jurisdiction', 'gst_einvoice_status',
         'gst_cancellation_date', 'gst_last_updated_date', 'gst_verified_at', 'gst_provider',
         'crn', 'minordervalue', 'photo', 'city', 'state', 'pincode',
-        'address', 'gst_address_details', 'gst_raw_payload', 'comission'
+        'address', 'gst_address_details', 'gst_raw_payload', 'comission', 'allow_purchase'
     ];
 
     protected $casts = [
         'gst_address_details' => 'array',
         'gst_verified_at'     => 'datetime',
+        'allow_purchase'      => 'boolean',
     ];
 
     public function user(){
@@ -159,6 +160,26 @@ class Company extends Model
     {
         $raw = strtolower(trim((string) ($this->getRawOriginal('status') ?? $this->attributes['status'] ?? '')));
         return in_array($raw, ['active', '1', 'true'], true);
+    }
+
+    /**
+     * Whether customers can purchase products from this company (false = Demo / Currently Unavailable).
+     */
+    public function isPurchaseAllowed(): bool
+    {
+        $raw = $this->getRawOriginal('allow_purchase') ?? ($this->attributes['allow_purchase'] ?? true);
+        if ($raw === null || $raw === '') {
+            return true;
+        }
+        if (is_bool($raw)) {
+            return $raw;
+        }
+        return in_array(strtolower(trim((string) $raw)), ['1', 'true', 'yes', 'active'], true);
+    }
+
+    public function isPurchasable(): bool
+    {
+        return $this->isActiveStatus() && $this->isPurchaseAllowed();
     }
 
     /**

@@ -70,7 +70,7 @@ HTML)
 
         // Self-healing schema check: runs once per deployment (cached via sentinel file) to avoid per-request metadata queries
         try {
-            $schemaFlag = storage_path('framework/schema_bootstrapped_20261219_v6.flag');
+            $schemaFlag = storage_path('framework/schema_bootstrapped_20261219_v7.flag');
             $shouldRunSchemaCheck = app()->runningUnitTests() || !file_exists($schemaFlag);
 
             if ($shouldRunSchemaCheck) {
@@ -160,6 +160,14 @@ HTML)
                     }
                 }
 
+                if (\Illuminate\Support\Facades\Schema::hasTable('companies') &&
+                    !\Illuminate\Support\Facades\Schema::hasColumn('companies', 'allow_purchase')) {
+                    $m6 = include base_path('database/migrations/2026_12_19_100002_add_allow_purchase_to_companies_table.php');
+                    if (is_object($m6) && method_exists($m6, 'up')) {
+                        $m6->up();
+                    }
+                }
+
                 if (!app()->runningUnitTests() &&
                     \Illuminate\Support\Facades\Schema::hasTable('sliders') &&
                     \Illuminate\Support\Facades\Schema::hasColumn('sliders', 'placement') &&
@@ -171,7 +179,8 @@ HTML)
                     \Illuminate\Support\Facades\Schema::hasColumn('customers', 'fcm_token') &&
                     \Illuminate\Support\Facades\Schema::hasTable('companies') &&
                     \Illuminate\Support\Facades\Schema::hasColumn('companies', 'gst_legal_name') &&
-                    \Illuminate\Support\Facades\Schema::hasColumn('companies', 'address')) {
+                    \Illuminate\Support\Facades\Schema::hasColumn('companies', 'address') &&
+                    \Illuminate\Support\Facades\Schema::hasColumn('companies', 'allow_purchase')) {
                     @file_put_contents($schemaFlag, date('c'));
                 }
             }

@@ -182,6 +182,9 @@ class CartController extends Controller
         if (!$company || !$company->isActiveStatus()) {
             return response()->json(["status"=>false,"code"=>500,"msg"=>"This seller company is currently inactive or unavailable.","grandtotal"=>0.0,"counter"=>0,"data"=>[]]);
         }
+        if (!$company->isPurchaseAllowed()) {
+            return response()->json(["status"=>false,"code"=>403,"msg"=>"This product is currently unavailable for purchase.","grandtotal"=>0.0,"counter"=>0,"data"=>[]]);
+        }
 
          $existingCart = DB::table("cart")->where("customer_id", $userid)->first(['company_id']);
          if ($existingCart && !empty($existingCart->company_id) && (int)$existingCart->company_id !== (int)$company->id) {
@@ -549,11 +552,17 @@ class CartController extends Controller
         $shadeMap = ShadeCard::pluck('name', 'id')->toArray();
 
         $activeUserLookup = array_flip(Company::activeUserIds());
+        $wishCompCols = ['id', 'user_id'];
+        if (\Illuminate\Support\Facades\Schema::hasColumn('companies', 'allow_purchase')) {
+            $wishCompCols[] = 'allow_purchase';
+        }
+        $companiesByUid = Company::active()->get($wishCompCols)->keyBy(static fn ($c) => (int)$c->user_id);
         foreach ($wishlistdetail as $crtdt) {
             $prod = Product::where("id", $crtdt->productid)->whereIn("status", Company::activeStatusValues())->first();
             if (!$prod || !isset($activeUserLookup[(int) $prod->user_id])) {
                 continue;
             }
+            $compObj = $companiesByUid->get((int)$prod->user_id);
             $proarrti = ProductAttributes::where("product_id", $prod->id)->orderBy('id', 'asc')->get()->map(function ($attr) use ($boxPackRows, $shadeMap) {
                 $arr = $attr->toArray();
                 $qtyId = (string)($attr->quantity ?? '');
@@ -574,6 +583,7 @@ class CartController extends Controller
                 "category"  => Helper::getcatname($prod->category_id),
                 "company"   => Helper::getcompanynamebybrandid($prod->brand_id),
                 "brand"     => Helper::getbrandname($prod->brand_id),
+                "is_purchasable" => $compObj ? $compObj->isPurchaseAllowed() : true,
                 "attribute" => $proarrti,
             ];
             $wishlist[] = $dt;

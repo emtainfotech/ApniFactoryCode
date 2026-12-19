@@ -439,12 +439,16 @@ class AppController extends Controller
              }
 
              $userIds = (clone $prodsQuery)->pluck('user_id')->filter()->unique()->toArray();
+             $compCols = ['id', 'name', 'photo', 'city', 'state', 'minordervalue'];
+             if (Schema::hasColumn('companies', 'allow_purchase')) {
+                 $compCols[] = 'allow_purchase';
+             }
              $companiesRaw = Company::whereIn("status", ["Active", "active", "1"])
                  ->whereNotNull('name')
                  ->where('name', '!=', '')
                  ->whereIn('user_id', $userIds)
                  ->orderByDesc('id')
-                 ->get(['id', 'name', 'photo', 'city', 'state', 'minordervalue']);
+                 ->get($compCols);
 
              $companies = [];
              foreach ($companiesRaw as $comp) {
@@ -455,6 +459,7 @@ class AppController extends Controller
                      'city' => $this->cleanLocationValue($comp->city) ?: 'India',
                      'state' => $this->cleanLocationValue($comp->state),
                      'minordervalue' => $comp->minordervalue ? (float)$comp->minordervalue : 0.0,
+                     'is_purchasable' => $comp->isPurchaseAllowed(),
                  ];
              }
 
@@ -576,11 +581,15 @@ class AppController extends Controller
              $moreProducts = $this->formatProductCollection($moreProductsRaw);
 
              // 5. Fetch ALL Verified Active Factory Companies (so below section can display companies not shown above)
+             $compCols = ['id', 'name', 'photo', 'city', 'state', 'minordervalue'];
+             if (Schema::hasColumn('companies', 'allow_purchase')) {
+                 $compCols[] = 'allow_purchase';
+             }
              $companiesRaw = Company::whereIn("status", ["Active", "active", "1"])
                  ->whereNotNull('name')
                  ->where('name', '!=', '')
                  ->orderByDesc('id')
-                 ->get(['id', 'name', 'photo', 'city', 'state', 'minordervalue']);
+                 ->get($compCols);
              $companies = [];
              foreach ($companiesRaw as $comp) {
                  $companies[] = [
@@ -590,6 +599,7 @@ class AppController extends Controller
                      'city' => $this->cleanLocationValue($comp->city) ?: 'India',
                      'state' => $this->cleanLocationValue($comp->state),
                      'minordervalue' => $comp->minordervalue ? (float)$comp->minordervalue : 0.0,
+                     'is_purchasable' => $comp->isPurchaseAllowed(),
                  ];
              }
 
@@ -878,9 +888,13 @@ class AppController extends Controller
         if (empty($cleanIds)) {
             return [];
         }
+        $cols = ['id', 'user_id', 'name', 'photo', 'city', 'state', 'minordervalue'];
+        if (Schema::hasColumn('companies', 'allow_purchase')) {
+            $cols[] = 'allow_purchase';
+        }
         $companies = Company::active()->whereIn('user_id', $cleanIds)
             ->orderByDesc('id')
-            ->get(['id', 'user_id', 'name', 'photo', 'city', 'state', 'minordervalue']);
+            ->get($cols);
         $map = [];
         foreach ($companies as $comp) {
             $uid = (int)$comp->user_id;
@@ -1012,6 +1026,7 @@ class AppController extends Controller
                 'company_city' => $comp ? ($this->cleanLocationValue($comp->city) ?: 'India') : 'India',
                 'company_state' => $comp ? $this->cleanLocationValue($comp->state) : '',
                 'company_photo' => $comp && $comp->photo ? Helper::imageUrl($comp->photo) : asset('img/Apni-Factory-3.png'),
+                'is_purchasable' => $comp ? $comp->isPurchaseAllowed() : true,
                 'price' => $price,
                 'oldprice' => $oldPrice,
                 'color_id' => $colorId,
@@ -1314,6 +1329,7 @@ class AppController extends Controller
         $rmn['bannerimage'] = empty($comp) ? '' : ($comp->photo ?: '');
         $rmn['companyname'] = Helper::getcompanyname($cmpid);
         $rmn['cmpid'] = $cmpid;
+        $rmn['is_purchasable'] = empty($comp) ? true : $comp->isPurchaseAllowed();
         $rmn['company'] = empty($comp) ? null : [
             'id' => (int)$comp->id,
             'name' => (string)$comp->name,
@@ -1321,6 +1337,7 @@ class AppController extends Controller
             'city' => (string)($comp->city ?: 'India'),
             'state' => (string)($comp->state ?: ''),
             'minordervalue' => $comp->minordervalue ? (float)$comp->minordervalue : 0.0,
+            'is_purchasable' => $comp->isPurchaseAllowed(),
         ];
         return json_encode(["status"=>true,"code"=>100,"msg"=>"Successfully Show","data"=>$rmn]);
      }
@@ -1368,6 +1385,8 @@ class AppController extends Controller
               return [];
           }
           $pids = $productlist->pluck('id')->toArray();
+          $prodUserIds = $productlist->pluck('user_id')->filter()->unique()->toArray();
+          $companiesByUserId = $this->resolveCompaniesByUserId($prodUserIds);
           $rawAttrs = DB::table('product_attributes')
               ->select('id', 'product_id', 'color', 'quantity', 'pack_litres', 'price', 'oldprice')
               ->whereIn('product_id', $pids)
@@ -1407,6 +1426,8 @@ class AppController extends Controller
           foreach ($productlist as $prod) {
               $prodAttrs = $attrsByProduct->get($prod->id, collect());
               $resolvedCatName = $catName ?: Helper::getcatname($prod->category_id);
+              $prodComp = $companiesByUserId[(int)($prod->user_id ?? 0)] ?? null;
+              $isProdPurchasable = $prodComp ? $prodComp->isPurchaseAllowed() : true;
               if ($prodAttrs->isEmpty()) {
                   $items[] = [
                       'name' => $prod->name,
@@ -1422,6 +1443,7 @@ class AppController extends Controller
                       'attribute_id' => 0,
                       'pack_size' => '',
                       'pack_pcs' => 0,
+                      'is_purchasable' => $isProdPurchasable,
                       'attributes' => [],
                   ];
               } else {
@@ -1455,6 +1477,7 @@ class AppController extends Controller
                           'attribute_id' => (int)$primaryAttr->id,
                           'pack_size' => $sizes[0]['pack_size'] ?? '',
                           'pack_pcs' => $sizes[0]['pack_pcs'] ?? 0,
+                          'is_purchasable' => $isProdPurchasable,
                           'attributes' => $sizes,
                       ];
                   }
@@ -1703,6 +1726,8 @@ class AppController extends Controller
           $rmn['brandname'] = Helper::getbrandname($bid);
           $rmn['company_id'] = $resolvedCmpId;
           $rmn['company_name'] = $resolvedCmpId > 0 ? Helper::getcompanyname($resolvedCmpId) : '';
+          $scopedCompany = $resolvedCmpId > 0 ? Company::find($resolvedCmpId) : null;
+          $rmn['is_purchasable'] = $scopedCompany ? $scopedCompany->isPurchaseAllowed() : true;
           return json_encode(["status"=>true,"code"=>100,"msg"=>"Successfully Show","data"=>$rmn]);
      }
 

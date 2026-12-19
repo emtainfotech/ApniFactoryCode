@@ -24,6 +24,7 @@ use Illuminate\Support\HtmlString;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Toggle;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Filters;
 use App\Models\MainCategory;
@@ -143,6 +144,12 @@ class CompanyResource extends Resource
                             ])
                             ->formatStateUsing(fn ($state) => in_array(strtolower(trim((string)$state)), ['1', 'active', 'true'], true) ? '1' : ($state !== null && $state !== '' ? '0' : null)),
                         TextInput::make('comission')->numeric()->required(),
+                        Toggle::make('allow_purchase')
+                            ->label('Allow Customer Purchases')
+                            ->helperText('Turn OFF for Seller Demo Mode: products still display on the app marked as "Currently Unavailable / Not Purchasable" and cannot be ordered.')
+                            ->default(true)
+                            ->onColor('success')
+                            ->offColor('warning'),
                         FileUpload::make('photo')
                             ->label('Company Banner')
                             ->image()
@@ -353,6 +360,30 @@ class CompanyResource extends Resource
                 Tables\Columns\TextColumn::make('mobile')->searchable(),
                 Tables\Columns\TextColumn::make('city')->searchable(),
                 Tables\Columns\TextColumn::make('created_at')->date(),
+                ToggleColumn::make('allow_purchase')
+                    ->label('Allow Purchase')
+                    ->onColor('success')
+                    ->offColor('warning')
+                    ->updateStateUsing(function ($record, $state) {
+                        $allowed = (bool) $state;
+                        $record->allow_purchase = $allowed;
+                        $record->save();
+                        \Illuminate\Support\Facades\Cache::forget('admin_active_products_badge');
+                        try {
+                            \App\Models\CompanyAuditLog::logChange(
+                                $record->id,
+                                'purchase_visibility_toggle',
+                                $allowed ? 'Customer Purchases Enabled' : 'Set to Demo / Currently Unavailable',
+                                $allowed
+                                    ? "Admin enabled customer purchases for {$record->name}. Products now show ADD buttons normally."
+                                    : "Admin paused customer purchases for {$record->name}. Products remain visible for seller demo marked 'Currently Unavailable'.",
+                                ['allow_purchase' => !$allowed],
+                                ['allow_purchase' => $allowed]
+                            );
+                        } catch (\Throwable $e) {
+                        }
+                        return $allowed;
+                    }),
                 ToggleColumn::make('status')
                     ->updateStateUsing(function ($record, $state) {
                         $record->status = $state ? '1' : '0';
@@ -395,6 +426,12 @@ class CompanyResource extends Resource
                     ->options([
                         '1' => 'Active',
                         '0' => 'Deactive',
+                    ]),
+                Filters\SelectFilter::make('allow_purchase')
+                    ->label('Purchase Mode')
+                    ->options([
+                        '1' => 'Purchasable (Live)',
+                        '0' => 'Demo / Currently Unavailable',
                     ]),
                 Filters\Filter::make('city')
                 ->form([
