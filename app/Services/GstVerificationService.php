@@ -7,6 +7,7 @@ use App\Models\CompanyAuditLog;
 use App\Models\India_pincode;
 use App\Models\IntegrationSyncEvent;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
@@ -206,42 +207,79 @@ class GstVerificationService
         return $key !== '' && !str_contains(strtolower($key), 'replace') && !str_contains(strtolower($key), 'placeholder');
     }
 
+    private function postJsonRequest(string $url, array $payload, array $headers, int $timeoutSeconds): array
+    {
+        if (function_exists('curl_init')) {
+            $curlHeaders = [];
+            foreach ($headers as $k => $v) {
+                $curlHeaders[] = is_int($k) ? $v : "{$k}: {$v}";
+            }
+            $ch = curl_init();
+            curl_setopt_array($ch, [
+                CURLOPT_URL            => $url,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT        => $timeoutSeconds,
+                CURLOPT_CONNECTTIMEOUT => min(5, $timeoutSeconds),
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_HTTPHEADER     => $curlHeaders,
+                CURLOPT_POST           => true,
+                CURLOPT_POSTFIELDS     => json_encode($payload),
+            ]);
+
+            $response = curl_exec($ch);
+            $curlErr  = curl_errno($ch) ? curl_error($ch) : null;
+            $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+
+            if ($curlErr) {
+                return ['ok' => false, 'error' => $curlErr, 'http_code' => $httpCode, 'data' => null];
+            }
+
+            $decoded = is_string($response) ? json_decode($response, true) : null;
+            return ['ok' => is_array($decoded), 'error' => is_array($decoded) ? null : 'Invalid JSON response.', 'http_code' => $httpCode, 'data' => $decoded];
+        }
+
+        try {
+            $assocHeaders = [];
+            foreach ($headers as $k => $v) {
+                if (is_int($k) && str_contains((string)$v, ':')) {
+                    [$hk, $hv] = explode(':', (string)$v, 2);
+                    $assocHeaders[trim($hk)] = trim($hv);
+                } elseif (!is_int($k)) {
+                    $assocHeaders[$k] = $v;
+                }
+            }
+            $resp = Http::withHeaders($assocHeaders)->timeout($timeoutSeconds)->post($url, $payload);
+            $decoded = $resp->json();
+            return [
+                'ok'        => is_array($decoded),
+                'error'     => is_array($decoded) ? null : 'Invalid JSON response.',
+                'http_code' => $resp->status(),
+                'data'      => is_array($decoded) ? $decoded : null,
+            ];
+        } catch (\Throwable $e) {
+            return ['ok' => false, 'error' => $e->getMessage(), 'http_code' => 0, 'data' => null];
+        }
+    }
+
     private function callCrmGstCheck(string $gst, array $cfg): array
     {
         $url = $cfg['crm_url'];
         $headers = [
-            'Accept: application/json',
-            'Content-Type: application/json',
+            'Accept'       => 'application/json',
+            'Content-Type' => 'application/json',
         ];
         if (!empty($cfg['crm_token'])) {
-            $headers[] = 'Authorization: Bearer ' . $cfg['crm_token'];
+            $headers['Authorization'] = 'Bearer ' . $cfg['crm_token'];
         }
 
-        $ch = curl_init();
-        curl_setopt_array($ch, [
-            CURLOPT_URL            => $url,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT        => $cfg['timeout'],
-            CURLOPT_CONNECTTIMEOUT => 4,
-            CURLOPT_HTTPHEADER     => $headers,
-            CURLOPT_POST           => true,
-            CURLOPT_POSTFIELDS     => json_encode(['gst_number' => $gst]),
-        ]);
-
-        $response = curl_exec($ch);
-        $curlErr  = curl_errno($ch) ? curl_error($ch) : null;
-        $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-
-        if ($curlErr) {
-            return ['status' => false, 'message' => 'CRM GST API error: ' . $curlErr, 'http_code' => $httpCode];
+        $res = $this->postJsonRequest($url, ['gst_number' => $gst], $headers, (int)$cfg['timeout']);
+        $httpCode = (int)($res['http_code'] ?? 0);
+        if (!$res['ok']) {
+            return ['status' => false, 'message' => 'CRM GST API error: ' . ($res['error'] ?? 'Invalid response from CRM GST API.'), 'http_code' => $httpCode];
         }
 
-        $decoded = is_string($response) ? json_decode($response, true) : null;
-        if (!is_array($decoded)) {
-            return ['status' => false, 'message' => 'Invalid response from CRM GST API.', 'http_code' => $httpCode];
-        }
-
+        $decoded = $res['data'];
         if (empty($decoded['status'])) {
             return [
                 'status'    => false,
@@ -265,41 +303,28 @@ class GstVerificationService
             $refId
         );
 
-        $ch = curl_init();
-        curl_setopt_array($ch, [
-            CURLOPT_URL            => $url,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT        => $cfg['timeout'],
-            CURLOPT_CONNECTTIMEOUT => 5,
-            CURLOPT_SSL_VERIFYPEER => true,
-            CURLOPT_POST           => true,
-            CURLOPT_POSTFIELDS     => json_encode([
+        $res = $this->postJsonRequest(
+            $url,
+            [
                 'id_number'     => $gst,
                 'refid'         => $refId,
                 'filing_status' => true,
-            ]),
-            CURLOPT_HTTPHEADER     => [
-                'Content-Type: application/json',
-                'Accept: application/json',
-                'authorisedkey: ' . $cfg['sprintverify_key'],
-                'Token: ' . $jwt,
             ],
-        ]);
+            [
+                'Content-Type'  => 'application/json',
+                'Accept'        => 'application/json',
+                'authorisedkey' => $cfg['sprintverify_key'],
+                'Token'         => $jwt,
+            ],
+            (int)$cfg['timeout']
+        );
 
-        $response = curl_exec($ch);
-        $curlErr  = curl_errno($ch) ? curl_error($ch) : null;
-        $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-
-        if ($curlErr) {
-            return ['status' => false, 'message' => 'SprintVerify GST API error: ' . $curlErr, 'http_code' => $httpCode];
+        $httpCode = (int)($res['http_code'] ?? 0);
+        if (!$res['ok']) {
+            return ['status' => false, 'message' => 'SprintVerify GST API error: ' . ($res['error'] ?? 'Invalid response from SprintVerify GST API.'), 'http_code' => $httpCode];
         }
 
-        $decoded = is_string($response) ? json_decode($response, true) : null;
-        if (!is_array($decoded)) {
-            return ['status' => false, 'message' => 'Invalid response from SprintVerify GST API.', 'http_code' => $httpCode];
-        }
-
+        $decoded = $res['data'];
         $ok = !empty($decoded['status']) && (
             $decoded['status'] === true
             || (int)($decoded['statuscode'] ?? 0) === 200
