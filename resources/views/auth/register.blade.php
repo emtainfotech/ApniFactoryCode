@@ -106,7 +106,7 @@
             </div>
 
             <!-- City -->
-            <div class="col-md-6">
+            <div class="col-md-4">
                 <label for="inputcity" class="af-label">
                     <span>City <span class="text-danger">*</span></span>
                 </label>
@@ -120,6 +120,66 @@
                 @error('city')
                     <div class="text-danger small mt-1 fw-semibold">{{ $message }}</div>
                 @enderror
+            </div>
+
+            <!-- State -->
+            <div class="col-md-4">
+                <label for="inputState" class="af-label">
+                    <span>State</span>
+                </label>
+                <input type="text"
+                       class="form-control af-input @error('state') is-invalid @enderror"
+                       id="inputState"
+                       name="state"
+                       placeholder="State (auto-filled)"
+                       value="{{ old('state') }}">
+                @error('state')
+                    <div class="text-danger small mt-1 fw-semibold">{{ $message }}</div>
+                @enderror
+            </div>
+
+            <!-- Pincode -->
+            <div class="col-md-4">
+                <label for="inputPincode" class="af-label">
+                    <span>Pincode</span>
+                </label>
+                <input type="text"
+                       class="form-control af-input @error('pincode') is-invalid @enderror"
+                       id="inputPincode"
+                       name="pincode"
+                       maxlength="10"
+                       placeholder="6-Digit Pincode"
+                       value="{{ old('pincode') }}">
+                @error('pincode')
+                    <div class="text-danger small mt-1 fw-semibold">{{ $message }}</div>
+                @enderror
+            </div>
+
+            <!-- Principal Address -->
+            <div class="col-12">
+                <label for="inputAddress" class="af-label">
+                    <span>Registered Factory Address</span>
+                    <span class="af-optional-tag">Auto-synced from GST</span>
+                </label>
+                <textarea class="form-control af-input @error('address') is-invalid @enderror"
+                          id="inputAddress"
+                          name="address"
+                          rows="2"
+                          placeholder="Full registered business address (auto-filled on GST Verify)">{{ old('address') }}</textarea>
+                @error('address')
+                    <div class="text-danger small mt-1 fw-semibold">{{ $message }}</div>
+                @enderror
+            </div>
+
+            <!-- Verified GST Details Summary Box (auto-shown on GST verification) -->
+            <div class="col-12 d-none" id="gstDetailsPanel">
+                <div class="p-3 rounded-3 border" style="background:#F0FDF4; border-color:#86EFAC !important;">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-2 mb-2 border-bottom" style="border-color:#BBF7D0 !important;">
+                        <span class="fw-bold small text-success">&#10003; Verified GSTIN Taxpayer &amp; Address Details</span>
+                        <span id="gstStatusPill" class="badge bg-success text-white">Active</span>
+                    </div>
+                    <div class="row g-2 small text-dark" id="gstDetailsGrid" style="font-size:12px;"></div>
+                </div>
             </div>
 
             <!-- CRN -->
@@ -317,12 +377,19 @@ if (isMobileVerified) {
 }
 
 // ================= GST VERIFY =================
+function escapeHtml(str) {
+    return String(str || '').replace(/[&<>"']/g, function (c) {
+        return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
+}
+
 $('#verifyGSTBtn').click(function () {
     const gst = $('#inputgst').val().trim().toUpperCase();
     $('#inputgst').val(gst);
 
     if (gst.length !== 15) {
         $('#gstMessage').html('Please enter a valid 15-character GSTIN.').css('color', '#DC2626');
+        $('#gstDetailsPanel').addClass('d-none');
         return;
     }
 
@@ -333,21 +400,58 @@ $('#verifyGSTBtn').click(function () {
         data: { gst: gst },
         success: function (response) {
             $('#verifyGSTBtn').prop('disabled', false);
-            if (response && response.status == true) {
-                const displayName = (response.data && (response.data.legal_name || response.data.company_name)) || 'Verified';
-                $('#gstMessage').html('GST Verified (' + displayName + ')').css('color', '#16A34A');
+            if (response && response.status == true && response.data) {
+                const d = response.data;
+                const displayName = d.legal_name || d.company_name || 'Verified';
+                $('#gstMessage').html('GST Verified (' + escapeHtml(displayName) + ')').css('color', '#16A34A');
                 $('#verifyGSTBtn').addClass('is-verified').text('Verified');
-                if (response.data && response.data.company_name) $('#inputCompanyName').val(response.data.company_name);
-                if (response.data && response.data.legal_name) $('#inputFirstName').val(response.data.legal_name);
-                if (response.data && response.data.city) $('#inputcity').val(response.data.city);
+
+                if (d.company_name || d.legal_name) {
+                    $('#inputCompanyName').val(d.company_name || d.legal_name);
+                }
+                if ($('#inputFirstName').val().trim() === '' && d.legal_name) {
+                    $('#inputFirstName').val(d.legal_name);
+                }
+                if (d.city) $('#inputcity').val(d.city);
+                if (d.state) $('#inputState').val(d.state);
+                if (d.pincode) $('#inputPincode').val(d.pincode);
+                if (d.address) $('#inputAddress').val(d.address);
+
+                $('#gstStatusPill').text((d.gst_status || 'Active') + (d.taxpayer_type ? (' • ' + d.taxpayer_type) : ''));
+
+                const items = [
+                    ['Legal Name', d.legal_name],
+                    ['Trade / Business Name', d.trade_name || d.company_name],
+                    ['GSTIN Status', d.gst_status],
+                    ['Taxpayer Type', d.taxpayer_type],
+                    ['Registration Date', d.registration_date],
+                    ['Constitution', d.constitution_of_business],
+                    ['Nature of Business', d.nature_of_business],
+                    ['State Jurisdiction', d.state_jurisdiction],
+                    ['Central Jurisdiction', d.central_jurisdiction],
+                    ['Principal Address', d.address],
+                    ['City / District', d.city],
+                    ['State', d.state],
+                    ['Pincode', d.pincode]
+                ].filter(function (pair) { return pair[1] && String(pair[1]).trim() !== ''; });
+
+                let html = '';
+                items.forEach(function (pair) {
+                    const isWide = pair[0] === 'Principal Address' || pair[0] === 'Nature of Business';
+                    html += '<div class="' + (isWide ? 'col-12' : 'col-sm-6') + '"><strong>' + escapeHtml(pair[0]) + ':</strong> ' + escapeHtml(pair[1]) + '</div>';
+                });
+                $('#gstDetailsGrid').html(html);
+                $('#gstDetailsPanel').removeClass('d-none');
             } else {
                 $('#verifyGSTBtn').text('Verify');
                 $('#gstMessage').html((response && response.message) || 'GST verification failed.').css('color', '#DC2626');
+                $('#gstDetailsPanel').addClass('d-none');
             }
         },
         error: function () {
             $('#verifyGSTBtn').prop('disabled', false).text('Verify');
             $('#gstMessage').html('Unable to verify GST right now.').css('color', '#DC2626');
+            $('#gstDetailsPanel').addClass('d-none');
         }
     });
 });

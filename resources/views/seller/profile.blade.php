@@ -86,6 +86,21 @@
 									</div>
 									<small id="profileGstMsg" class="d-block mt-1"></small>
 								</div>
+								@if(!empty($detail->gst_legal_name) || !empty($detail->address))
+									<div class="p-3 mb-3 rounded bg-light border small">
+										<div class="fw-bold text-dark mb-2">Synced GSTIN &amp; Registered Address Details</div>
+										<div class="row g-2">
+											@if(!empty($detail->gst_legal_name))<div class="col-md-6"><strong>Legal Name:</strong> {{ $detail->gst_legal_name }}</div>@endif
+											@if(!empty($detail->gst_trade_name))<div class="col-md-6"><strong>Trade Name:</strong> {{ $detail->gst_trade_name }}</div>@endif
+											@if(!empty($detail->gst_status))<div class="col-md-4"><strong>Status:</strong> {{ $detail->gst_status }}</div>@endif
+											@if(!empty($detail->gst_taxpayer_type))<div class="col-md-4"><strong>Taxpayer Type:</strong> {{ $detail->gst_taxpayer_type }}</div>@endif
+											@if(!empty($detail->gst_registration_date))<div class="col-md-4"><strong>Reg. Date:</strong> {{ $detail->gst_registration_date }}</div>@endif
+											@if(!empty($detail->gst_constitution))<div class="col-md-6"><strong>Constitution:</strong> {{ $detail->gst_constitution }}</div>@endif
+											@if(!empty($detail->address))<div class="col-12"><strong>Registered Address:</strong> {{ $detail->address }}</div>@endif
+											<div class="col-12"><strong>Location:</strong> {{ collect([$detail->city ?? '', ($detail->state ?? '') !== 'NA' ? ($detail->state ?? '') : '', !empty($detail->pincode) ? (string)$detail->pincode : ''])->filter()->implode(', ') ?: 'N/A' }}</div>
+										</div>
+									</div>
+								@endif
 								<button type="submit" class="btn btn-primary btn-sm">Update Contact / GST Details</button>
 							</form>
                             </div>
@@ -112,8 +127,16 @@ document.addEventListener('DOMContentLoaded', function () {
                 body: JSON.stringify({ gst: gst })
             }).then(r => r.json()).then(res => {
                 verifyBtn.disabled = false; verifyBtn.textContent = 'Verify GST';
-                if (res.status) {
-                    msgEl.innerHTML = '<span class="text-success fw-bold">Verified: ' + (res.data.legal_name || res.data.company_name || gst) + ' (' + (res.data.city || '') + ')</span>';
+                if (res.status && res.data) {
+                    const details = [
+                        res.data.legal_name || res.data.company_name || gst,
+                        res.data.gst_status,
+                        res.data.taxpayer_type,
+                        res.data.registration_date ? ('Reg: ' + res.data.registration_date) : '',
+                        res.data.address,
+                        [res.data.city, res.data.state, res.data.pincode].filter(Boolean).join(', ')
+                    ].filter(Boolean).join(' | ');
+                    msgEl.innerHTML = '<span class="text-success fw-bold">Verified: ' + details + ' (Click Update Contact / GST Details to save)</span>';
                 } else {
                     msgEl.innerHTML = '<span class="text-danger">' + (res.message || 'GST verification failed') + '</span>';
                 }

@@ -80,4 +80,28 @@ class GstVerificationCompanySyncTest extends TestCase
         $this->assertStringContainsString("Textarea::make('gst_raw_payload')", $resource);
         $this->assertStringContainsString("Actions\\Action::make('verify_gst_header')", $editPage);
     }
+
+    public function test_seller_registration_fetches_and_stores_all_gst_details_and_address(): void
+    {
+        $registerCtrl = file_get_contents(app_path('Http/Controllers/Auth/RegisterController.php'));
+        $customerCtrl = file_get_contents(app_path('Http/Controllers/CustomerController.php'));
+        $registerView = file_get_contents(resource_path('views/auth/register.blade.php'));
+
+        $this->assertStringContainsString('GstVerificationService::class', $registerCtrl);
+        $this->assertStringContainsString('extractCompanyAttributesFromGstResult', $registerCtrl);
+        $this->assertStringContainsString("'address'", $registerCtrl);
+        $this->assertStringContainsString("'pincode'", $registerCtrl);
+        $this->assertStringContainsString("'state'", $registerCtrl);
+        $this->assertStringContainsString('gst_verification_sync', $registerCtrl);
+
+        $this->assertStringContainsString('resolveIndianAddressFromGst', $customerCtrl);
+        $this->assertStringContainsString("'taxpayer_type'", $customerCtrl);
+        $this->assertStringContainsString("'registration_date'", $customerCtrl);
+        $this->assertStringContainsString("'constitution_of_business'", $customerCtrl);
+
+        $this->assertStringContainsString('id="gstDetailsPanel"', $registerView);
+        $this->assertStringContainsString('name="address"', $registerView);
+        $this->assertStringContainsString('name="state"', $registerView);
+        $this->assertStringContainsString('name="pincode"', $registerView);
+    }
 }

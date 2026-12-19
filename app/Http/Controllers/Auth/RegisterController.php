@@ -6,9 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Providers\RouteServiceProvider;
 use App\Models\User;
 use App\Models\Company;
+use App\Models\CompanyAuditLog;
 use App\Models\MainCategory;
+use App\Services\GstVerificationService;
 use Illuminate\Foundation\Auth\RegistersUsers;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 
 use App\Helper\Helper;
@@ -69,6 +72,9 @@ protected function redirectTo()
             'gstno' => ['required', 'string', 'min:15', 'max:15'], // GST is usually 15 chars
             'password' => ['required', 'string', 'min:8', 'confirmed'],
             'city' => ['required', 'string', 'max:100'],
+            'state' => ['nullable', 'string', 'max:100'],
+            'pincode' => ['nullable', 'string', 'max:15'],
+            'address' => ['nullable', 'string', 'max:1000'],
             'terms' => ['required', 'accepted'], // Enforces terms checkbox
         ]);
     }
@@ -88,25 +94,74 @@ protected function redirectTo()
             'password' => Hash::make($data['password']),
         ]);
         
-        // 2. Create the Company associated with the user
+        // 2. Create the Company associated with the user and auto-populate all GST API details
         $crn = trim((string) ($data['crnno'] ?? ''));
         if ($crn === '') {
             $crn = 'NA';
         }
-        $cmpary = array(
-            'name' => $data['cmpname'],
-            'email' => $data['email'],
-            'mobile' => $data['mobile'],
-            'crn' => $crn,
-            'gst' => $data['gstno'],
-            'city' => $data['city'],
-            'user_id' => $user->id,
-            'status' => '1',
-            'minordervalue' => '9999',
-            'maincategory_id'=>$data['category_id']
-        );
-        
-        Company::create($cmpary);
+        $gstNo = strtoupper(trim((string) ($data['gstno'] ?? '')));
+
+        $gstAttrs = [];
+        $gstVerified = false;
+        $gstProvider = null;
+        if ($gstNo !== '') {
+            try {
+                $gstService = app(GstVerificationService::class);
+                $gstRes = $gstService->verify($gstNo);
+                if (!empty($gstRes['status'])) {
+                    $gstVerified = true;
+                    $gstProvider = (string) ($gstRes['provider'] ?? 'crm');
+                    $gstAttrs = $gstService->extractCompanyAttributesFromGstResult($gstRes);
+                }
+            } catch (\Throwable $e) {
+                $gstAttrs = [];
+            }
+        }
+
+        $submittedAddress = trim((string) ($data['address'] ?? ''));
+        $submittedState = trim((string) ($data['state'] ?? ''));
+        $submittedCity = trim((string) ($data['city'] ?? ''));
+        $submittedPin = preg_replace('/\D+/', '', (string) ($data['pincode'] ?? ''));
+
+        $cmpary = array_merge($gstAttrs, [
+            'name'            => trim((string) $data['cmpname']) ?: ($gstAttrs['name'] ?? ($gstAttrs['gst_legal_name'] ?? 'Seller Factory')),
+            'email'           => $data['email'],
+            'mobile'          => $data['mobile'],
+            'crn'             => $crn,
+            'gst'             => $gstNo,
+            'city'            => !empty($gstAttrs['city']) ? $gstAttrs['city'] : $submittedCity,
+            'state'           => (!empty($gstAttrs['state']) && strtoupper((string)$gstAttrs['state']) !== 'NA') ? $gstAttrs['state'] : ($submittedState !== '' ? $submittedState : 'NA'),
+            'pincode'         => !empty($gstAttrs['pincode']) ? (int) $gstAttrs['pincode'] : ($submittedPin !== '' ? (int) $submittedPin : 0),
+            'address'         => !empty($gstAttrs['address']) ? $gstAttrs['address'] : ($submittedAddress !== '' ? $submittedAddress : null),
+            'user_id'         => $user->id,
+            'status'          => '1',
+            'minordervalue'   => '9999',
+            'maincategory_id' => $data['category_id'],
+        ]);
+
+        try {
+            if (Schema::hasTable('companies')) {
+                $existingCols = array_flip(Schema::getColumnListing('companies'));
+                $cmpary = array_intersect_key($cmpary, $existingCols);
+            }
+        } catch (\Throwable $e) {
+        }
+
+        $company = Company::create($cmpary);
+
+        if ($gstVerified && $company) {
+            try {
+                CompanyAuditLog::logChange(
+                    $company->id,
+                    'gst_verification_sync',
+                    'GST Verified & Synced at Registration',
+                    "Auto-fetched GST details via {$gstProvider} during factory registration ({$company->city}, {$company->state} - {$company->pincode}).",
+                    [],
+                    array_intersect_key($cmpary, array_flip(['gst', 'address', 'city', 'state', 'pincode', 'gst_legal_name', 'gst_status', 'gst_taxpayer_type', 'gst_registration_date']))
+                );
+            } catch (\Throwable $e) {
+            }
+        }
         $msg = 'Welcome To ApniFactory Family! Login Email: ' . $data['email'] . ' | Company: ' . $data['cmpname'];
         Helper::addnotificationindb($user->id, 'seller', 'Welcome To Apnifactory', $msg);
 

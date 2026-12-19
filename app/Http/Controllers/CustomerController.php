@@ -765,19 +765,37 @@ $data = [
 public function verifyGST_registration(Request $request)
 {
     $gst = trim((string)$request->input('gst', ''));
-    $array = app(\App\Services\GstVerificationService::class)->verify($gst);
+    $gstService = app(\App\Services\GstVerificationService::class);
+    $array = $gstService->verify($gst);
     if (!empty($array['status'])) {
+        $d = $array['data'] ?? [];
+        $addrData = is_array($d['address'] ?? null) ? $d['address'] : [];
+        $resolvedLoc = $gstService->resolveIndianAddressFromGst($addrData, (string)($d['gstin'] ?? $gst));
+
         return response()->json([
-            'status'  => true,
-            'message' => $array['message'] ?? 'GST verified successfully',
-            'data'    => [
-                'company_name' => $array['data']['business_name'] ?? '',
-                'legal_name'   => $array['data']['legal_name'] ?? '',
-                'city'         => $array['data']['address']['city'] ?? '',
-                'state'        => $array['data']['address']['state'] ?? '',
-                'pincode'      => $array['data']['address']['pincode'] ?? '',
-                'address'      => $array['data']['address']['full'] ?? '',
-                'gst_status'   => $array['data']['status'] ?? 'Active',
+            'status'   => true,
+            'message'  => $array['message'] ?? 'GST verified successfully',
+            'provider' => $array['provider'] ?? 'crm',
+            'data'     => [
+                'gstin'                    => $d['gstin'] ?? strtoupper($gst),
+                'company_name'             => $d['business_name'] ?? ($d['legal_name'] ?? ''),
+                'legal_name'               => $d['legal_name'] ?? '',
+                'trade_name'               => $d['trade_name'] ?? ($d['business_name'] ?? ''),
+                'city'                     => $resolvedLoc['city'] ?: ($addrData['city'] ?? ''),
+                'state'                    => ($resolvedLoc['state'] !== '' && strtoupper((string)$resolvedLoc['state']) !== 'NA') ? $resolvedLoc['state'] : ($addrData['state'] ?? ''),
+                'pincode'                  => !empty($resolvedLoc['pincode']) ? (string)$resolvedLoc['pincode'] : (string)($addrData['pincode'] ?? ''),
+                'address'                  => $resolvedLoc['address'] ?: ($addrData['full'] ?? ''),
+                'gst_status'               => $d['status'] ?? 'Active',
+                'taxpayer_type'            => $d['taxpayer_type'] ?? 'Regular',
+                'registration_date'        => $d['registration_date'] ?? '',
+                'constitution_of_business' => $d['constitution_of_business'] ?? '',
+                'nature_of_business'       => $d['nature_of_business'] ?? '',
+                'state_jurisdiction'       => $d['state_jurisdiction'] ?? '',
+                'central_jurisdiction'     => $d['central_jurisdiction'] ?? '',
+                'einvoice_status'          => $d['einvoice_status'] ?? '',
+                'cancellation_date'        => $d['cancellation_date'] ?? '',
+                'last_updated_date'        => $d['last_updated_date'] ?? '',
+                'address_details'          => $addrData,
             ]
         ]);
     }
