@@ -18,6 +18,8 @@ class Helper {
      private static $catCache = [];
      private static $mainCatCache = [];
      private static $shadeCardCache = [];
+     private static $productAttrShadeCache = [];
+     private static $shadeByNameCache = [];
      private static $boxPackingCache = [];
      private static $brandCache = [];
      private static $companyCache = [];
@@ -140,6 +142,154 @@ class Helper {
          self::$shadeCardCache[$id] = ShadeCard::where("id", $id)->first();
      }
      return self::$shadeCardCache[$id] ? self::$shadeCardCache[$id]->hexcode : '';
+ }
+
+ public static function normalizeHexColor(?string $raw): ?string
+ {
+     $val = trim((string) $raw);
+     if ($val === '' || in_array(strtolower($val), ['null', 'na', 'n/a', 'none'], true)) {
+         return null;
+     }
+
+     if (preg_match('/^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/', $val, $matches)) {
+         return '#' . strtoupper($matches[1]);
+     }
+
+     if (preg_match('/^(?:rgb|rgba|hsl|hsla)\([^)]+\)$/i', $val)) {
+         return $val;
+     }
+
+     return null;
+ }
+
+ public static function resolveOrderShadeVisual($attrRow, ?int $productId = null): array
+ {
+     $a = is_array($attrRow) ? $attrRow : (is_object($attrRow) ? (array) $attrRow : []);
+
+     $rawName = trim((string) ($a['color'] ?? ($a['shade_no'] ?? ($a['shade_name'] ?? ($a['finish'] ?? '')))));
+     $colorName = ($rawName === '' || in_array(strtolower($rawName), ['null'], true)) ? 'N/A' : $rawName;
+
+     $hex = self::normalizeHexColor($a['hexcode'] ?? ($a['hex'] ?? ($a['color_code'] ?? ($a['shade_hex'] ?? null))));
+     $image = trim((string) ($a['shade_image'] ?? ($a['color_image'] ?? '')));
+
+     if ($hex === null && $colorName !== 'N/A') {
+         $hex = self::normalizeHexColor($colorName);
+     }
+
+     $shadeFromAttr = null;
+
+     if ($hex === null && $image === '') {
+         $attrId = isset($a['product_attributes_id']) && is_numeric($a['product_attributes_id'])
+             ? (int) $a['product_attributes_id']
+             : 0;
+
+         if ($attrId > 0) {
+             try {
+                 if (!array_key_exists($attrId, self::$productAttrShadeCache)) {
+                     self::$productAttrShadeCache[$attrId] = \App\Models\ProductAttributes::select('id', 'product_id', 'color')
+                         ->where('id', $attrId)
+                         ->first();
+                 }
+                 $pa = self::$productAttrShadeCache[$attrId];
+                 if ($pa && !empty($pa->color)) {
+                     if (is_numeric($pa->color)) {
+                         $shadeId = (int) $pa->color;
+                         if (!array_key_exists($shadeId, self::$shadeCardCache)) {
+                             self::$shadeCardCache[$shadeId] = ShadeCard::where('id', $shadeId)->first();
+                         }
+                         $shadeFromAttr = self::$shadeCardCache[$shadeId];
+                         if ($shadeFromAttr && ($colorName === 'N/A' || strcasecmp(trim((string) $shadeFromAttr->name), $colorName) === 0)) {
+                             $hex = self::normalizeHexColor($shadeFromAttr->hexcode);
+                             $image = trim((string) ($shadeFromAttr->image ?? ''));
+                         }
+                     } elseif ($colorName === 'N/A') {
+                         $colorName = trim((string) $pa->color);
+                     }
+                 }
+             } catch (\Throwable $e) {
+                 // Keep fallback resolution resilient if DB lookup fails
+             }
+         }
+     }
+
+     if ($hex === null && $image === '' && $colorName !== 'N/A' && !in_array(strtolower($colorName), ['na', 'n/a', 'standard', 'none'], true)) {
+         try {
+             $productCatId = null;
+             $productMainCatId = null;
+             if ($productId !== null && $productId > 0) {
+                 if (!array_key_exists($productId, self::$productCache)) {
+                     self::$productCache[$productId] = Product::select('id', 'category_id', 'maincategory_id')
+                         ->where('id', $productId)
+                         ->first();
+                 }
+                 $prod = self::$productCache[$productId];
+                 $productCatId = $prod ? (int) ($prod->category_id ?? 0) : null;
+                 $productMainCatId = $prod ? (int) ($prod->maincategory_id ?? 0) : null;
+             }
+
+             $nameKey = strtolower($colorName);
+             if (!array_key_exists($nameKey, self::$shadeByNameCache)) {
+                 self::$shadeByNameCache[$nameKey] = ShadeCard::whereRaw('LOWER(TRIM(name)) = ?', [$nameKey])
+                     ->get(['id', 'name', 'hexcode', 'image', 'category_id', 'maincategory_id', 'status']);
+             }
+
+             $candidates = self::$shadeByNameCache[$nameKey];
+             if ($candidates && $candidates->isNotEmpty()) {
+                 $best = $candidates->sortByDesc(function ($cand) use ($productCatId, $productMainCatId) {
+                     $score = 0;
+                     if ($productCatId && (int) ($cand->category_id ?? 0) === $productCatId) {
+                         $score += 100;
+                     }
+                     if ($productMainCatId && (int) ($cand->maincategory_id ?? 0) === $productMainCatId) {
+                         $score += 30;
+                     }
+                     if (self::normalizeHexColor($cand->hexcode) !== null) {
+                         $score += 20;
+                     }
+                     if (!empty($cand->image)) {
+                         $score += 10;
+                     }
+                     if (in_array((string) ($cand->status ?? ''), ['1', 'Active'], true)) {
+                         $score += 5;
+                     }
+                     return $score;
+                 })->first();
+
+                 if ($best) {
+                     $hex = self::normalizeHexColor($best->hexcode);
+                     $image = trim((string) ($best->image ?? ''));
+                 }
+             }
+         } catch (\Throwable $e) {
+             // Keep rendering safe
+         }
+     }
+
+     if ($hex === null && $image === '' && $shadeFromAttr) {
+         $hex = self::normalizeHexColor($shadeFromAttr->hexcode);
+         $image = trim((string) ($shadeFromAttr->image ?? ''));
+     }
+
+     if ($hex === null && $image === '' && $colorName !== 'N/A') {
+         $namedCssColors = [
+             'red', 'blue', 'green', 'yellow', 'white', 'black', 'orange', 'purple',
+             'pink', 'brown', 'grey', 'gray', 'cyan', 'magenta', 'silver', 'gold',
+             'navy', 'teal', 'maroon', 'olive', 'lime', 'aqua', 'indigo', 'violet',
+         ];
+         $lowerName = strtolower($colorName);
+         if (in_array($lowerName, $namedCssColors, true)) {
+             $hex = $lowerName;
+         }
+     }
+
+     $imageUrl = $image !== '' ? self::imageUrl($image) : null;
+
+     return [
+         'name'      => $colorName,
+         'hex'       => $hex,
+         'image'     => $image !== '' ? $image : null,
+         'image_url' => $imageUrl,
+     ];
  }
  public static function formatBoxPackingWithPcs(?string $name, $pcs = null): string
  {

@@ -111,8 +111,8 @@
   .od-table tbody td { padding: 13px 16px; vertical-align: middle; }
   .product-name { font-weight: 600; }
   .product-cat  { font-size: .78rem; color: var(--text-muted); }
-  .color-dot { display: inline-block; width: 13px; height: 13px; border-radius: 50%; border: 2px solid #c4c4c4; margin-right: 6px; vertical-align: middle; background: #e5e7eb; flex-shrink: 0; }
-  .color-cell { display: flex; align-items: center; gap: 4px; }
+  .color-dot { display: inline-block; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid rgba(15, 23, 42, 0.28); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85) inset; margin-right: 4px; vertical-align: middle; background-color: #e5e7eb; background-size: cover; background-position: center; flex-shrink: 0; }
+  .color-cell { display: flex; align-items: center; gap: 6px; }
   .badge-gst { background: #fef3c7; color: #92400e; border-radius: 20px; padding: 3px 10px; font-size: .78rem; font-weight: 600; }
 
   /* ── Summary Table ── */
@@ -341,7 +341,10 @@
             @foreach($att as $rawAttri)
             @php
               $a = is_array($rawAttri) ? $rawAttri : (array)$rawAttri;
-              $itemColor = $a['color'] ?? ($a['shade_no'] ?? ($a['shade_name'] ?? ($a['finish'] ?? 'N/A')));
+              $shadeVisual = \App\Helper\Helper::resolveOrderShadeVisual($a, isset($od->product_id) ? (int) $od->product_id : null);
+              $itemColor = $shadeVisual['name'];
+              $shadeHex = $shadeVisual['hex'];
+              $shadeImg = $shadeVisual['image_url'];
               $itemQty = $a['qty'] ?? ($a['quantity'] ?? ($od->quantity ?? 1));
               $itemPacking = $a['boxpacking'] ?? ($a['packing'] ?? ($a['unit'] ?? '1 Box'));
               $itemRate = floatval($a['prprice'] ?? ($a['price'] ?? ($a['rate'] ?? 0)));
@@ -361,7 +364,13 @@
               <td>
                 <div class="color-cell">
                   @if($itemColor !== 'N/A')
-                    <span class="color-dot"></span>
+                    @if(!empty($shadeHex))
+                      <span class="color-dot" style="background-color: {{ $shadeHex }};" title="{{ $itemColor }} ({{ $shadeHex }})"></span>
+                    @elseif(!empty($shadeImg))
+                      <span class="color-dot" style="background-image: url('{{ $shadeImg }}');" title="{{ $itemColor }}"></span>
+                    @else
+                      <span class="color-dot" title="{{ $itemColor }}"></span>
+                    @endif
                   @endif
                   <span>{{ $itemColor }}</span>
                 </div>

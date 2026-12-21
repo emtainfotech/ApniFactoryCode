@@ -345,7 +345,19 @@
                                                     @endif
                                                 </td>
                                                 <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-800">
-                                                    {{ $attri->color ?? 'N/A' }}
+                                                    @php
+                                                        $shadeVisual = \App\Helper\Helper::resolveOrderShadeVisual($attri, isset($od->product_id) ? (int) $od->product_id : null);
+                                                    @endphp
+                                                    <div class="inline-flex items-center gap-2">
+                                                        @if($shadeVisual['name'] !== 'N/A')
+                                                            @if(!empty($shadeVisual['hex']))
+                                                                <span class="inline-block rounded-full" style="width:14px;height:14px;background-color:{{ $shadeVisual['hex'] }};border:1.5px solid rgba(15,23,42,0.28);flex-shrink:0;" title="{{ $shadeVisual['name'] }} ({{ $shadeVisual['hex'] }})"></span>
+                                                            @elseif(!empty($shadeVisual['image_url']))
+                                                                <span class="inline-block rounded-full" style="width:14px;height:14px;background-image:url('{{ $shadeVisual['image_url'] }}');background-size:cover;background-position:center;border:1.5px solid rgba(15,23,42,0.28);flex-shrink:0;" title="{{ $shadeVisual['name'] }}"></span>
+                                                            @endif
+                                                        @endif
+                                                        <span>{{ $shadeVisual['name'] }}</span>
+                                                    </div>
                                                 </td>
                                                 <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-900">
                                                     <span class="font-semibold">{{ $attri->qty ?? ($od->quantity ?? 1) }}</span>

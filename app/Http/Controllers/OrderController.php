@@ -479,6 +479,10 @@ class OrderController extends Controller
                     $attr["boxpacking"] = $fndpcs ? $fndpcs->name : ($attributedetail->quantity ?? '1 Unit');
                     $fndclr = $attributedetail ? ShadeCard::where("id",$attributedetail->color)->first() : null;
                     $attr["color"] = $fndclr ? $fndclr->name : ($attributedetail->color ?? 'Standard');
+                    $attr["hexcode"] = $fndclr ? Helper::normalizeHexColor($fndclr->hexcode) : null;
+                    if ($fndclr && !empty($fndclr->image)) {
+                        $attr["shade_image"] = $fndclr->image;
+                    }
                     $attr["qty"] = $crtatrbt->qty;
                     $attr["boxpcs"] = $crtatrbt->boxpcs;
                     $attr["prprice"] = $crtatrbt->prprice;
@@ -734,11 +738,14 @@ class OrderController extends Controller
                 $pack = trim((string)($row['boxpacking'] ?? $row['pack_size'] ?? $row['size'] ?? ''));
                 $pcsRaw = $row['boxpcs'] ?? $row['pcs'] ?? null;
                 $pcs = ($pcsRaw !== null && trim((string)$pcsRaw) !== '' && strtolower((string)$pcsRaw) !== 'null') ? (int)$pcsRaw : null;
+                $shadeVisual = Helper::resolveOrderShadeVisual($row, $orderdetail->product_id ?? null);
 
                 $normalizedAttrs[] = [
                     'product_attributes_id' => isset($row['product_attributes_id']) ? (int)$row['product_attributes_id'] : null,
                     'boxpacking'    => $pack !== '' ? $pack : 'Standard Pack',
-                    'color'         => trim((string)($row['color'] ?? $row['shade'] ?? 'Standard')) ?: 'Standard',
+                    'color'         => $shadeVisual['name'] !== 'N/A' ? $shadeVisual['name'] : 'Standard',
+                    'hexcode'       => $shadeVisual['hex'],
+                    'shade_image'   => $shadeVisual['image_url'],
                     'qty'           => $qtyVal,
                     'boxpcs'        => $pcs,
                     'prprice'       => (float)($row['prprice'] ?? $unitVal),
