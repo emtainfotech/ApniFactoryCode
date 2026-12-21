@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Admin;
 use App\Models\Company;
+use App\Services\SellerDashboardService;
 use Illuminate\Http\Request;
 use DB;
 use Auth;
@@ -19,9 +20,10 @@ class AdminController extends Controller
         $this->middleware('auth')->except('logout');
     }
     
-    public function index()
+    public function index(SellerDashboardService $dashboardService)
     {
-        return view('seller.dashboard');
+        $dashboard = $dashboardService->buildForSeller((int) Auth::id());
+        return view('seller.dashboard', compact('dashboard'));
     }
     
     public function login()
