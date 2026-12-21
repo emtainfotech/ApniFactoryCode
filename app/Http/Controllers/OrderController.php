@@ -487,7 +487,7 @@ class OrderController extends Controller
                     $attr["boxpcs"] = $crtatrbt->boxpcs;
                     $attr["prprice"] = $crtatrbt->prprice;
                     $attr["coupon"] = $crtatrbt->coupon ?? 0;
-                    $attr["amntaftrcoupn"] = $crtatrbt->amntaftrcoupn ?? $crtatrbt->totalprice;
+                    $attr["amntaftrcoupn"] = $crtatrbt->amntaftrcoupn ?? round(max(0, (float) $crtatrbt->prprice - (float) ($crtatrbt->coupon ?? 0)), 2);
                     $attr["unitprice"] = $crtatrbt->unitprice;
                     $attr["totalprice"] = $crtatrbt->totalprice;
                     $attr["tax"] = $crtatrbt->tax;
@@ -739,6 +739,10 @@ class OrderController extends Controller
                 $pcsRaw = $row['boxpcs'] ?? $row['pcs'] ?? null;
                 $pcs = ($pcsRaw !== null && trim((string)$pcsRaw) !== '' && strtolower((string)$pcsRaw) !== 'null') ? (int)$pcsRaw : null;
                 $shadeVisual = Helper::resolveOrderShadeVisual($row, $orderdetail->product_id ?? null);
+                $pricingInfo = Helper::resolveOrderLinePricing($row, $qtyVal);
+                if ($pcs === null && $pricingInfo['box_pcs'] > 0) {
+                    $pcs = $pricingInfo['box_pcs'];
+                }
 
                 $normalizedAttrs[] = [
                     'product_attributes_id' => isset($row['product_attributes_id']) ? (int)$row['product_attributes_id'] : null,
@@ -748,11 +752,11 @@ class OrderController extends Controller
                     'shade_image'   => $shadeVisual['image_url'],
                     'qty'           => $qtyVal,
                     'boxpcs'        => $pcs,
-                    'prprice'       => (float)($row['prprice'] ?? $unitVal),
-                    'coupon'        => (float)($row['coupon'] ?? 0),
-                    'amntaftrcoupn' => (float)($row['amntaftrcoupn'] ?? $totalVal),
-                    'unitprice'     => $unitVal,
-                    'totalprice'    => $totalVal,
+                    'prprice'       => $pricingInfo['rate'],
+                    'coupon'        => $pricingInfo['discount'],
+                    'amntaftrcoupn' => $pricingInfo['after_disc'],
+                    'unitprice'     => $pricingInfo['box_price'],
+                    'totalprice'    => $pricingInfo['subtotal'],
                     'tax'           => (int)preg_replace('/[^0-9]/', '', (string)($row['tax'] ?? '18')),
                     'taxamount'     => (float)($row['taxamount'] ?? 0),
                 ];
@@ -1519,21 +1523,33 @@ class OrderController extends Controller
         }
         }       */
         if($action=='stausupdate'){ 
+            $newStatus = trim((string) $request->status);
+            if ($newStatus === '') {
+                return back()->withErrors(["Please select a status before adding."]);
+            }
+            $statusMsg = trim((string) ($request->msg ?? ''));
+            $nowTs = now();
             $arry = array( 
-                            "order_id"=> $request->orderid,
-                            "order_no"=> $request->orderno,
-                            "user_id"=> $request->userid,
-                            "status"=> $request->status,
-                            "msg" => $request->msg
-                        );
-        $track = DB::table("order_status")->insert($arry);
+                "order_id"   => $request->orderid ?: $order->id,
+                "order_no"   => $request->orderno ?: $order->orderno,
+                "user_id"    => $request->userid ?: $order->user_id,
+                "status"     => $newStatus,
+                "msg"        => $statusMsg,
+                "created_at" => $nowTs,
+                "updated_at" => $nowTs,
+            );
+            $track = DB::table("order_status")->insert($arry);
+            try {
+                \Illuminate\Support\Facades\Cache::forget("seller_pending_orders_{$order->user_id}");
+                \App\Helper\Helper::$orderStatusCache = [];
+            } catch (\Throwable $e) {}
          ///////////////////SEND TO buyer that order status updated
-            $formatted_date = date('F j, Y');
+            $formatted_date = \App\Helper\Helper::formatIndianDateTime($nowTs, 'F j, Y, h:i A');
          $extra[0] = $request->orderno;
-         $extra[1] = $request->status;
+         $extra[1] = $newStatus;
          $extra[2] = $formatted_date;
-         $extra[3] = $request->msg; 
-         $sendwhatsapp = static::sendtobuyerthatorderstatuschangedororderplaced((string)$request->buyermobile, (string)$request->status, (string)$request->orderno, (string)$request->msg);
+         $extra[3] = $statusMsg; 
+         $sendwhatsapp = static::sendtobuyerthatorderstatuschangedororderplaced((string)$request->buyermobile, (string)$newStatus, (string)$request->orderno, (string)$statusMsg);
          ///////////////panel notification to seller
          try {
              $bodybuy = "Your Order #{$request->orderno} Status has changed to : {$request->status}. Please Check The Details in Order Detail.";
@@ -1578,6 +1594,7 @@ class OrderController extends Controller
                  DB::table("notifications")->insert($savenotification); 
              }
          } catch (\Throwable $e) {}
+            return back()->withSuccess(["Order status updated to {$newStatus}."]);
         }
         // =========================================================================
         // ORDER WORKFLOW ACTIONS: Accept, Dispatch/Tracking, Update Tracking, Reject

@@ -186,7 +186,7 @@ class Helper {
          if ($attrId > 0) {
              try {
                  if (!array_key_exists($attrId, self::$productAttrShadeCache)) {
-                     self::$productAttrShadeCache[$attrId] = \App\Models\ProductAttributes::select('id', 'product_id', 'color')
+                     self::$productAttrShadeCache[$attrId] = \App\Models\ProductAttributes::select('id', 'product_id', 'color', 'quantity')
                          ->where('id', $attrId)
                          ->first();
                  }
@@ -289,6 +289,117 @@ class Helper {
          'hex'       => $hex,
          'image'     => $image !== '' ? $image : null,
          'image_url' => $imageUrl,
+     ];
+ }
+
+ public static function formatIndianDateTime($value, string $format = 'd M Y, h:i A', string $fallback = '—', bool $withIstSuffix = true): string
+ {
+     if ($value === null || $value === '') {
+         return $fallback;
+     }
+
+     try {
+         if ($value instanceof \DateTimeInterface) {
+             $dt = \Carbon\Carbon::instance($value)->copy();
+         } else {
+             $raw = trim((string) $value);
+             if ($raw === '' || in_array(strtolower($raw), ['null', 'na', 'n/a', '0000-00-00', '0000-00-00 00:00:00'], true)) {
+                 return $fallback;
+             }
+             if (preg_match('/^1970-01-01/', $raw)) {
+                 return $fallback;
+             }
+             $sourceTz = config('app.timezone', 'UTC') ?: 'UTC';
+             $dt = \Carbon\Carbon::parse($raw, $sourceTz);
+         }
+
+         if ($dt->year <= 1971) {
+             return $fallback;
+         }
+
+         $ist = $dt->setTimezone('Asia/Kolkata');
+         return $ist->format($format) . ($withIstSuffix ? ' IST' : '');
+     } catch (\Throwable $e) {
+         return $fallback;
+     }
+ }
+
+ public static function resolveOrderLinePricing($attrRow, $fallbackQty = 1): array
+ {
+     $a = is_array($attrRow) ? $attrRow : (is_object($attrRow) ? (array) $attrRow : []);
+
+     $qty = max(1, (int) ($a['qty'] ?? ($a['quantity'] ?? ($fallbackQty ?: 1))));
+     $packLabel = trim((string) ($a['boxpacking'] ?? ($a['packing'] ?? ($a['unit'] ?? '1 Box'))));
+     if ($packLabel === '') {
+         $packLabel = '1 Box';
+     }
+
+     $rate = round((float) ($a['prprice'] ?? ($a['price'] ?? ($a['rate'] ?? 0))), 2);
+     $discount = round((float) ($a['coupon'] ?? 0), 2);
+     $boxPrice = round((float) ($a['unitprice'] ?? $rate), 2);
+     $tax = round((float) ($a['tax'] ?? 0), 2);
+     $subtotal = round((float) ($a['totalprice'] ?? ($boxPrice * $qty)), 2);
+
+     if ($discount <= 0 && $rate > 0) {
+         $afterDisc = $rate;
+     } elseif (isset($a['amntaftrcoupn']) && is_numeric($a['amntaftrcoupn']) && (float) $a['amntaftrcoupn'] <= $rate + 0.001) {
+         $afterDisc = round(max(0.0, (float) $a['amntaftrcoupn']), 2);
+     } else {
+         $afterDisc = round(max(0.0, $rate - $discount), 2);
+     }
+
+     $pcsRaw = $a['boxpcs'] ?? ($a['pcs'] ?? null);
+     $boxPcs = (is_numeric($pcsRaw) && (int) $pcsRaw > 0) ? (int) $pcsRaw : 0;
+
+     if ($boxPcs <= 0) {
+         $attrId = isset($a['product_attributes_id']) && is_numeric($a['product_attributes_id'])
+             ? (int) $a['product_attributes_id']
+             : 0;
+         if ($attrId > 0) {
+             try {
+                 if (!array_key_exists($attrId, self::$productAttrShadeCache)) {
+                     self::$productAttrShadeCache[$attrId] = \App\Models\ProductAttributes::select('id', 'product_id', 'color', 'quantity')
+                         ->where('id', $attrId)
+                         ->first();
+                 }
+                 $pa = self::$productAttrShadeCache[$attrId];
+                 if ($pa && is_numeric($pa->quantity)) {
+                     $bpId = (int) $pa->quantity;
+                     if (!array_key_exists($bpId, self::$boxPackingCache)) {
+                         self::$boxPackingCache[$bpId] = BoxPacking::where('id', $bpId)->first();
+                     }
+                     $bp = self::$boxPackingCache[$bpId];
+                     if ($bp && is_numeric($bp->pcs) && (int) $bp->pcs > 0) {
+                         $boxPcs = (int) $bp->pcs;
+                     }
+                 }
+             } catch (\Throwable $e) {
+                 // Keep calculation resilient without failing on DB errors
+             }
+         }
+     }
+
+     if ($boxPcs <= 0 && $afterDisc > 0 && $boxPrice > $afterDisc) {
+         $ratio = $boxPrice / $afterDisc;
+         $rounded = (int) round($ratio);
+         if ($rounded >= 1 && abs($ratio - $rounded) < 0.02) {
+             $boxPcs = $rounded;
+         }
+     }
+
+     $totalPcs = $boxPcs > 0 ? ($qty * $boxPcs) : 0;
+
+     return [
+         'qty'        => $qty,
+         'pack_label' => $packLabel,
+         'box_pcs'    => $boxPcs,
+         'total_pcs'  => $totalPcs,
+         'rate'       => $rate,
+         'discount'   => $discount,
+         'after_disc' => $afterDisc,
+         'box_price'  => $boxPrice,
+         'tax'        => $tax,
+         'subtotal'   => $subtotal,
      ];
  }
  public static function formatBoxPackingWithPcs(?string $name, $pcs = null): string

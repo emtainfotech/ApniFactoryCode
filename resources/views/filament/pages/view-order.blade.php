@@ -18,7 +18,7 @@
                     </h3>
                     <div class="mt-2 text-sm text-red-700">
                         <p><strong>Reason:</strong> {{ $rejection->msg ?? 'No explicit reason provided.' }}</p>
-                        <p class="mt-1 text-xs text-red-600"><strong>Logged At:</strong> {{ \Carbon\Carbon::parse($rejection->created_at)->format('d M Y, h:i A') }}</p>
+                        <p class="mt-1 text-xs text-red-600"><strong>Logged At (IST):</strong> {{ \App\Helper\Helper::formatIndianDateTime($rejection->created_at ?? ($rejection->updated_at ?? null)) }}</p>
                     </div>
                 </div>
             </div>
@@ -69,8 +69,8 @@
                         <dd class="mt-1 text-base font-mono font-bold text-gray-900">{{ $record->orderno }}</dd>
                     </div>
                     <div class="rounded-lg p-3" style="background:#f8fafc;border:1px solid #e2e8f0;">
-                        <dt class="text-xs font-medium text-gray-500 uppercase tracking-wider">Order Date</dt>
-                        <dd class="mt-1 text-sm font-semibold text-gray-900">{{ $record->created_at ? $record->created_at->format('d M Y, h:i A') : 'N/A' }}</dd>
+                        <dt class="text-xs font-medium text-gray-500 uppercase tracking-wider">Order Date (IST)</dt>
+                        <dd class="mt-1 text-sm font-semibold text-gray-900">{{ \App\Helper\Helper::formatIndianDateTime($record->created_at ?? null, 'd M Y, h:i A', 'N/A') }}</dd>
                     </div>
                     <div class="rounded-lg p-3" style="background:#f8fafc;border:1px solid #e2e8f0;">
                         <dt class="text-xs font-medium text-gray-500 uppercase tracking-wider">Logistics Invoice / L.R. No.</dt>
@@ -359,27 +359,30 @@
                                                         <span>{{ $shadeVisual['name'] }}</span>
                                                     </div>
                                                 </td>
+                                                @php
+                                                    $linePricing = \App\Helper\Helper::resolveOrderLinePricing($attri, $od->quantity ?? 1);
+                                                @endphp
                                                 <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-900">
-                                                    <span class="font-semibold">{{ $attri->qty ?? ($od->quantity ?? 1) }}</span>
-                                                    <span class="text-xs text-gray-500">({{ $attri->boxpacking ?? '1 Box' }})</span>
+                                                    <span class="font-semibold">{{ $linePricing['qty'] }} {{ $linePricing['qty'] === 1 ? 'Box' : 'Boxes' }}</span>
+                                                    <span class="block text-xs text-gray-500">({{ $linePricing['pack_label'] }}{{ $linePricing['box_pcs'] > 0 ? ' • ' . $linePricing['box_pcs'] . ($linePricing['box_pcs'] === 1 ? ' pc' : ' pcs') . '/box' : '' }})</span>
                                                 </td>
                                                 <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-900 text-right font-mono">
-                                                    ₹{{ number_format((float) ($attri->prprice ?? 0), 2) }}
+                                                    ₹{{ number_format($linePricing['rate'], 2) }}
                                                 </td>
                                                 <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-900 text-right font-mono">
-                                                    ₹{{ number_format((float) ($attri->coupon ?? 0), 2) }}
+                                                    ₹{{ number_format($linePricing['discount'], 2) }}
                                                 </td>
                                                 <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-900 text-right font-mono">
-                                                    ₹{{ number_format((float) ($attri->amntaftrcoupn ?? 0), 2) }}
+                                                    ₹{{ number_format($linePricing['after_disc'], 2) }}
                                                 </td>
                                                 <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-900 text-right font-mono">
-                                                    ₹{{ number_format((float) ($attri->unitprice ?? 0), 2) }}
+                                                    ₹{{ number_format($linePricing['box_price'], 2) }}
                                                 </td>
                                                 <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-700 text-right font-mono">
-                                                    {{ number_format((float) ($attri->tax ?? 0), 2) }}%
+                                                    {{ number_format($linePricing['tax'], 2) }}%
                                                 </td>
                                                 <td class="px-4 py-3 whitespace-nowrap text-sm font-bold text-gray-900 text-right font-mono">
-                                                    ₹{{ number_format((float) ($attri->totalprice ?? 0), 2) }}
+                                                    ₹{{ number_format($linePricing['subtotal'], 2) }}
                                                 </td>
                                             </tr>
                                         @endforeach
@@ -462,8 +465,8 @@
                                 <tr>
                                     <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
                                     <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Message</th>
-                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Created At</th>
-                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Updated At</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Created At (IST)</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Updated At (IST)</th>
                                 </tr>
                             </thead>
                             <tbody class="bg-white divide-y divide-gray-200">
@@ -482,9 +485,9 @@
                                                 {{ ucwords((string) ($orst->status ?? 'N/A')) }}
                                             </span>
                                         </td>
-                                        <td class="px-6 py-4 text-sm text-gray-900">{{ $orst->msg ?? 'N/A' }}</td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{{ $orst->created_at ?? 'N/A' }}</td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{{ $orst->updated_at ?? 'N/A' }}</td>
+                                        <td class="px-6 py-4 text-sm text-gray-900">{{ !empty(trim((string) ($orst->msg ?? ''))) ? $orst->msg : '—' }}</td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{{ \App\Helper\Helper::formatIndianDateTime($orst->created_at ?? ($orst->updated_at ?? null), 'd M Y, h:i A', 'Timestamp not recorded') }}</td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{{ \App\Helper\Helper::formatIndianDateTime($orst->updated_at ?? ($orst->created_at ?? null), 'd M Y, h:i A', '—') }}</td>
                                     </tr>
                                 @endforeach
                             </tbody>
@@ -559,12 +562,7 @@
                         ?? (($parsedTxnDetail['error_Message'] ?? '') !== 'No Error' ? ($parsedTxnDetail['error_Message'] ?? null) : null);
 
                     $formatDate = static function ($dt): string {
-                        if (empty($dt)) return 'N/A';
-                        try {
-                            return \Carbon\Carbon::parse($dt)->format('d M Y, h:i:s A');
-                        } catch (\Throwable $e) {
-                            return (string) $dt;
-                        }
+                        return \App\Helper\Helper::formatIndianDateTime($dt, 'd M Y, h:i:s A', 'N/A');
                     };
                 @endphp
 

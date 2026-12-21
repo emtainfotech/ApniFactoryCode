@@ -107,8 +107,8 @@ public static function getNavigationBadge(): ?string
             Columns\TextColumn::make('taxamount')->searchable(),
             Columns\TextColumn::make('grandtotal')->color('success'),
             Columns\TextColumn::make('created_at')
-                ->label('Date')
-                ->dateTime()
+                ->label('Date (IST)')
+                ->dateTime('d M Y, h:i A', 'Asia/Kolkata')
                 ->sortable(),
        
         ])

@@ -103,7 +103,7 @@
                                                  </a>
                                                  @endif
                                              </td>
-                                             <td>{{ $createdAt->format('d-m-Y H:i') }}</td>
+                                             <td>{{ \App\Helper\Helper::formatIndianDateTime($lt->created_at ?? null, 'd M Y, h:i A') }}</td>
                                              <td><strong>#{{ $lt->orderno }}</strong></td>
                                              <td>₹{{ number_format($lt->netamount, 2) }}</td>
                                              <td><strong>₹{{ number_format($lt->grandtotal, 2) }}</strong></td>

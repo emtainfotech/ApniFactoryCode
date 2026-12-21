@@ -177,7 +177,7 @@
       <h1><i class="bi bi-receipt-cutoff me-2"></i>Order Detail</h1>
       <div class="meta">
         <span><i class="bi bi-hash"></i> {{ $order->orderno }}</span>
-        <span><i class="bi bi-calendar3"></i> {{ date("d M Y") }}</span>
+        <span><i class="bi bi-calendar3"></i> {{ \App\Helper\Helper::formatIndianDateTime($order->created_at ?? null) }}</span>
       </div>
       <div class="mt-3 d-flex flex-wrap gap-2">
         <a href="{{ route('order.orderinvoice', $order->id) }}" target="_blank" class="btn btn-sm btn-light text-primary fw-bold">
@@ -345,14 +345,17 @@
               $itemColor = $shadeVisual['name'];
               $shadeHex = $shadeVisual['hex'];
               $shadeImg = $shadeVisual['image_url'];
-              $itemQty = $a['qty'] ?? ($a['quantity'] ?? ($od->quantity ?? 1));
-              $itemPacking = $a['boxpacking'] ?? ($a['packing'] ?? ($a['unit'] ?? '1 Box'));
-              $itemRate = floatval($a['prprice'] ?? ($a['price'] ?? ($a['rate'] ?? 0)));
-              $itemCoupon = floatval($a['coupon'] ?? 0);
-              $itemAfterDisc = floatval($a['amntaftrcoupn'] ?? ($itemRate - $itemCoupon));
-              $itemBoxPrice = floatval($a['unitprice'] ?? $itemRate);
-              $itemTax = floatval($a['tax'] ?? 0);
-              $itemSubtotal = floatval($a['totalprice'] ?? ($itemBoxPrice * $itemQty));
+              $linePricing = \App\Helper\Helper::resolveOrderLinePricing($a, $od->quantity ?? 1);
+              $itemQty = $linePricing['qty'];
+              $itemPacking = $linePricing['pack_label'];
+              $itemBoxPcs = $linePricing['box_pcs'];
+              $itemTotalPcs = $linePricing['total_pcs'];
+              $itemRate = $linePricing['rate'];
+              $itemCoupon = $linePricing['discount'];
+              $itemAfterDisc = $linePricing['after_disc'];
+              $itemBoxPrice = $linePricing['box_price'];
+              $itemTax = $linePricing['tax'];
+              $itemSubtotal = $linePricing['subtotal'];
               $totl += $itemSubtotal;
             @endphp
             <tr>
@@ -375,7 +378,10 @@
                   <span>{{ $itemColor }}</span>
                 </div>
               </td>
-              <td>{{ $itemQty }} <small class="text-muted">({{ $itemPacking }})</small></td>
+              <td>
+                <strong>{{ $itemQty }} {{ $itemQty === 1 ? 'Box' : 'Boxes' }}</strong>
+                <small class="text-muted d-block">({{ $itemPacking }}{{ $itemBoxPcs > 0 ? ' • ' . $itemBoxPcs . ($itemBoxPcs === 1 ? ' pc' : ' pcs') . '/box' : '' }}{{ ($itemBoxPcs > 0 && $itemQty > 1) ? ' • ' . $itemTotalPcs . ' pcs' : '' }})</small>
+              </td>
               <td>₹{{ number_format($itemRate, 2) }}</td>
               <td>₹{{ number_format($itemCoupon, 2) }}</td>
               <td>₹{{ number_format($itemAfterDisc, 2) }}</td>
@@ -412,31 +418,31 @@
         <table class="summary-table">
           <tr>
             <td><i class="bi bi-list-ul"></i> Total Amount</td>
-            <td>₹{{ $totl }}</td>
+            <td>₹{{ number_format((float) $totl, 2) }}</td>
           </tr>
           <tr>
             <td><i class="bi bi-tag"></i> Seller Discount</td>
-            <td style="color:var(--success)">− ₹{{ $order->sellercouponamount }}</td>
+            <td style="color:var(--success)">− ₹{{ number_format((float) ($order->sellercouponamount ?? 0), 2) }}</td>
           </tr>
           <tr>
             <td><i class="bi bi-percent"></i> ApniFactory Discount</td>
-            <td style="color:var(--success)">− ₹{{ $order->admincouponamount }}</td>
+            <td style="color:var(--success)">− ₹{{ number_format((float) ($order->admincouponamount ?? 0), 2) }}</td>
           </tr>
           <tr class="summary-divider">
             <td><i class="bi bi-receipt"></i> Net After Discount</td>
-            <td>₹{{ $order->netamount }}</td>
+            <td>₹{{ number_format((float) ($order->netamount ?? 0), 2) }}</td>
           </tr>
           @if(!empty($taxdetail) && (is_array($taxdetail) || is_object($taxdetail)))
           @foreach($taxdetail as $taxdt)
           <tr>
             <td><i class="bi bi-plus-circle"></i> {{ is_array($taxdt) ? ($taxdt['name'] ?? '') : ($taxdt->name ?? '') }}</td>
-            <td>₹{{ is_array($taxdt) ? ($taxdt['value'] ?? '') : ($taxdt->value ?? '') }}</td>
+            <td>₹{{ number_format((float) (is_array($taxdt) ? ($taxdt['value'] ?? 0) : ($taxdt->value ?? 0)), 2) }}</td>
           </tr>
           @endforeach
           @endif
           <tr class="summary-divider grand-row">
             <td><i class="bi bi-currency-rupee"></i> Grand Total Payable</td>
-            <td>₹{{ $order->grandtotal }}</td>
+            <td>₹{{ number_format((float) ($order->grandtotal ?? 0), 2) }}</td>
           </tr>
           @php $sellerComm = floatval($seller->comission ?? 12.0); @endphp
           <tr class="credit-row">
@@ -823,7 +829,7 @@
             <th>#</th>
             <th>Status</th>
             <th>Message</th>
-            <th>Date</th>
+            <th>Date &amp; Time (IST)</th>
           </tr>
         </thead>
         <tbody>
@@ -838,12 +844,15 @@
               'Returned'          => 'background:#fee2e2;color:#991b1b',
               default             => 'background:#f1f5f9;color:#475569',
             };
+            $statusTimestamp = !empty($lt->created_at) ? $lt->created_at : ($lt->updated_at ?? null);
+            $formattedStatusDt = \App\Helper\Helper::formatIndianDateTime($statusTimestamp, 'd M Y, h:i A', 'Timestamp not recorded');
+            $statusMsgText = trim((string) ($lt->msg ?? ''));
           @endphp
           <tr>
             <td>{{ $key + 1 }}</td>
             <td><span class="status-pill" style="{{ $pillColor }}">{{ $lt->status }}</span></td>
-            <td>{{ $lt->msg }}</td>
-            <td><i class="bi bi-calendar3 me-1 text-muted"></i>{{ date("d M Y", strtotime($lt->created_at)) }}</td>
+            <td>{{ $statusMsgText !== '' ? $statusMsgText : '—' }}</td>
+            <td><i class="bi bi-clock me-1 text-muted"></i>{{ $formattedStatusDt }}</td>
           </tr>
           @endforeach
 

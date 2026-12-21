@@ -48,19 +48,80 @@ class OrderDetailShadeColorTest extends TestCase
         $this->assertNull($empty['hex']);
     }
 
-    public function test_seller_and_admin_order_views_render_shade_color_swatch(): void
+    public function test_format_indian_date_time_converts_utc_to_ist_and_guards_epoch_null(): void
+    {
+        $this->assertSame('21 Dec 2026, 02:59 PM IST', Helper::formatIndianDateTime('2026-12-21 09:29:00'));
+        $this->assertSame('Timestamp not recorded', Helper::formatIndianDateTime(null, 'd M Y, h:i A', 'Timestamp not recorded'));
+        $this->assertSame('Timestamp not recorded', Helper::formatIndianDateTime('', 'd M Y, h:i A', 'Timestamp not recorded'));
+        $this->assertSame('Timestamp not recorded', Helper::formatIndianDateTime('1970-01-01 00:00:00', 'd M Y, h:i A', 'Timestamp not recorded'));
+        $this->assertSame('—', Helper::formatIndianDateTime('0000-00-00 00:00:00'));
+    }
+
+    public function test_resolve_order_line_pricing_fixes_after_disc_and_infers_pcs(): void
+    {
+        // Legacy order row where amntaftrcoupn fell back to totalprice=0.20 while rate=0.01 and coupon=0
+        $legacyNoDiscount = Helper::resolveOrderLinePricing([
+            'qty'           => 1,
+            'boxpacking'    => '1 Ltr',
+            'prprice'       => 0.01,
+            'coupon'        => 0,
+            'amntaftrcoupn' => 0.20,
+            'unitprice'     => 0.20,
+            'totalprice'    => 0.20,
+            'tax'           => 18,
+        ]);
+        $this->assertSame(1, $legacyNoDiscount['qty']);
+        $this->assertSame(20, $legacyNoDiscount['box_pcs']);
+        $this->assertSame(20, $legacyNoDiscount['total_pcs']);
+        $this->assertSame(0.01, $legacyNoDiscount['rate']);
+        $this->assertSame(0.01, $legacyNoDiscount['after_disc']);
+        $this->assertSame(0.20, $legacyNoDiscount['box_price']);
+        $this->assertSame(0.20, $legacyNoDiscount['subtotal']);
+
+        // Discounted order row where coupon was applied
+        $discounted = Helper::resolveOrderLinePricing([
+            'qty'           => 2,
+            'boxpcs'        => 10,
+            'boxpacking'    => '1 Ltr',
+            'prprice'       => 50.00,
+            'coupon'        => 5.00,
+            'amntaftrcoupn' => 45.00,
+            'unitprice'     => 450.00,
+            'totalprice'    => 900.00,
+            'tax'           => 18,
+        ]);
+        $this->assertSame(10, $discounted['box_pcs']);
+        $this->assertSame(20, $discounted['total_pcs']);
+        $this->assertSame(45.00, $discounted['after_disc']);
+        $this->assertSame(900.00, $discounted['subtotal']);
+    }
+
+    public function test_seller_and_admin_order_views_and_controller_contain_fixes_and_compile(): void
     {
         $sellerHtml = file_get_contents(resource_path('views/order/detail.blade.php'));
         $this->assertStringContainsString('resolveOrderShadeVisual', $sellerHtml);
-        $this->assertStringContainsString('background-color: {{ $shadeHex }};', $sellerHtml);
-        $this->assertStringContainsString('background-image: url(', $sellerHtml);
+        $this->assertStringContainsString('resolveOrderLinePricing', $sellerHtml);
+        $this->assertStringContainsString('formatIndianDateTime', $sellerHtml);
+        $this->assertStringContainsString('Date &amp; Time (IST)', $sellerHtml);
+        $this->assertStringNotContainsString('strtotime($lt->created_at)', $sellerHtml);
+
+        $listHtml = file_get_contents(resource_path('views/order/list.blade.php'));
+        $this->assertStringContainsString('formatIndianDateTime', $listHtml);
 
         $adminHtml = file_get_contents(resource_path('views/filament/pages/view-order.blade.php'));
         $this->assertStringContainsString('resolveOrderShadeVisual', $adminHtml);
-        $this->assertStringContainsString('background-color:{{ $shadeVisual[\'hex\'] }}', $adminHtml);
+        $this->assertStringContainsString('resolveOrderLinePricing', $adminHtml);
+        $this->assertStringContainsString('formatIndianDateTime', $adminHtml);
 
         $controllerSrc = file_get_contents(app_path('Http/Controllers/OrderController.php'));
         $this->assertStringContainsString('$attr["hexcode"]', $controllerSrc);
+        $this->assertStringContainsString('"created_at" => $nowTs', $controllerSrc);
+        $this->assertStringContainsString('"updated_at" => $nowTs', $controllerSrc);
+
+        foreach (['resources/views/order/detail.blade.php', 'resources/views/order/list.blade.php', 'resources/views/filament/pages/view-order.blade.php'] as $viewFile) {
+            $compiled = Blade::compileString(file_get_contents(base_path($viewFile)));
+            $this->assertNotEmpty($compiled);
+        }
 
         $snippet = Blade::render(
             '@php $v = \App\Helper\Helper::resolveOrderShadeVisual($row); @endphp<span class="color-dot" style="background-color: {{ $v[\'hex\'] }};"></span><span>{{ $v[\'name\'] }}</span>',
