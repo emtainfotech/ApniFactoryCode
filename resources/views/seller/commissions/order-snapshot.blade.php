@@ -65,7 +65,6 @@
                                 <th>Quantity</th>
                                 <th>Unit Price</th>
                                 <th>Base Amount</th>
-                                <th>Commission %</th>
                                 <th>Platform Fee</th>
                                 <th>GST (18%)</th>
                                 <th>Net Payable</th>
@@ -81,7 +80,6 @@
                                     <td>{{ $item->quantity }}</td>
                                     <td>₹{{ number_format($item->unit_price, 2) }}</td>
                                     <td>₹{{ number_format($item->base_amount, 2) }}</td>
-                                    <td><span class="badge bg-light-primary text-primary">{{ number_format($item->commission_percentage, 2) }}%</span></td>
                                     <td class="fw-bold text-danger">₹{{ number_format($item->commission_amount, 2) }}</td>
                                     <td class="small text-muted">₹{{ number_format($item->gst_amount, 2) }}</td>
                                     <td class="fw-bold text-success">₹{{ number_format($item->seller_payable, 2) }}</td>

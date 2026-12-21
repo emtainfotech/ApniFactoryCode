@@ -368,7 +368,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <p class="text-muted small">Adjust seller prices across selected items. Selling price and commissions are automatically recalibrated.</p>
+                <p class="text-muted small">Adjust seller prices across selected items. Customer display prices are automatically recalibrated.</p>
                 <div class="mb-3">
                     <label class="form-label font-weight-bold">Adjustment Type</label>
                     <select id="modalPriceMode" class="form-select" onchange="togglePriceFields()">

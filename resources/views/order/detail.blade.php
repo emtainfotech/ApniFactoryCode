@@ -447,12 +447,10 @@
             <td><i class="bi bi-currency-rupee"></i> Grand Total Payable</td>
             <td>₹{{ number_format((float) ($order->grandtotal ?? 0), 2) }}</td>
           </tr>
-          @php $sellerComm = floatval($seller->comission ?? 12.0); @endphp
-          <tr class="credit-row">
-            <td><i class="bi bi-arrow-return-left"></i> Credit Rate</td>
-            <td>{{ $sellerComm }}%</td>
-          </tr>
-          @php $credit = ($order->grandtotal * (100 - $sellerComm)) / 100; @endphp
+          @php
+            $sellerComm = floatval($seller->comission ?? 12.0);
+            $credit = ($order->grandtotal * (100 - $sellerComm)) / 100;
+          @endphp
           <tr class="credit-row">
             <td><i class="bi bi-wallet2"></i> Credit Amount</td>
             <td>₹{{ number_format($credit, 2) }}</td>

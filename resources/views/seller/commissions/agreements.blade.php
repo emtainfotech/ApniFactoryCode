@@ -29,7 +29,7 @@
                                 <tr>
                                     <th>Agreement Ref</th>
                                     <th>Agreement Name</th>
-                                    <th>Commission Rate</th>
+                                    <th>Calculation Basis</th>
                                     <th>Effective Period</th>
                                     <th>Status</th>
                                 </tr>
@@ -39,7 +39,7 @@
                                     <tr>
                                         <td class="fw-bold">{{ $sr->agreement_ref ?: $sr->rule_code }}</td>
                                         <td>{{ $sr->name }}</td>
-                                        <td class="fw-bold text-success fs-6">{{ number_format($sr->commission_percentage, 2) }}%</td>
+                                        <td>{{ ucfirst(str_replace('_', ' ', $sr->calculation_basis ?? 'factory_base')) }}</td>
                                         <td>{{ $sr->effective_from->format('d M Y') }} &rarr; {{ $sr->effective_to ? $sr->effective_to->format('d M Y') : 'Active' }}</td>
                                         <td><span class="badge bg-success">{{ ucfirst($sr->status) }}</span></td>
                                     </tr>
@@ -68,7 +68,6 @@
                                 <tr>
                                     <th>SKU Target</th>
                                     <th>Rule Name</th>
-                                    <th>Commission %</th>
                                     <th>Fixed Fee</th>
                                     <th>Effective Period</th>
                                     <th>Status</th>
@@ -79,7 +78,6 @@
                                     <tr>
                                         <td class="fw-bold">{{ $skr->scope_label }}</td>
                                         <td>{{ $skr->name }}</td>
-                                        <td class="fw-bold text-success">{{ number_format($skr->commission_percentage, 2) }}%</td>
                                         <td>{{ $skr->fixed_fee > 0 ? '₹' . number_format($skr->fixed_fee, 2) : '—' }}</td>
                                         <td>{{ $skr->effective_from->format('d M Y') }} &rarr; {{ $skr->effective_to ? $skr->effective_to->format('d M Y') : 'Active' }}</td>
                                         <td><span class="badge bg-success">{{ ucfirst($skr->status) }}</span></td>
@@ -96,10 +94,10 @@
             </div>
         </div>
 
-        <!-- Category Level Rates -->
+        <!-- Category Level Terms -->
         <div class="card radius-10 border-start border-0 border-3 border-dark">
             <div class="card-header bg-transparent py-3">
-                <h6 class="mb-0 font-weight-bold">3. Applicable Category Commission Rates</h6>
+                <h6 class="mb-0 font-weight-bold">3. Applicable Category Commercial Terms</h6>
             </div>
             <div class="card-body">
                 @if($categoryRules->isNotEmpty())
@@ -108,7 +106,6 @@
                             <thead class="table-light">
                                 <tr>
                                     <th>Category</th>
-                                    <th>Standard Commission Rate</th>
                                     <th>Calculation Basis</th>
                                     <th>GST on Platform Fee</th>
                                 </tr>
@@ -117,7 +114,6 @@
                                 @foreach($categoryRules as $cr)
                                     <tr>
                                         <td class="fw-bold">{{ $cr->scope_label }}</td>
-                                        <td class="fw-bold text-success">{{ number_format($cr->commission_percentage, 2) }}%</td>
                                         <td>{{ ucfirst(str_replace('_', ' ', $cr->calculation_basis)) }}</td>
                                         <td>{{ number_format($cr->gst_rate, 2) }}% (GST Invoice Issued)</td>
                                     </tr>
@@ -127,7 +123,7 @@
                     </div>
                 @else
                     <div class="p-3 bg-light rounded text-muted">
-                        Platform default commission rate: <strong>{{ $globalRule ? number_format($globalRule->commission_percentage, 2) : '10.00' }}%</strong>
+                        Standard platform seller commercial terms are active for your account. Contact Apni Factory support for contract details.
                     </div>
                 @endif
             </div>

@@ -192,7 +192,6 @@
                                 <span><strong>Category:</strong> {{ $mainCategoryName ?? 'N/A' }}</span>
                             </div>
                             <div class="d-flex flex-wrap gap-2">
-                                <span class="sp-pill"><i class="fa-solid fa-percent"></i> Commission: {{ number_format((float) ($detail->comission ?? 0), 2) }}%</span>
                                 <span class="sp-pill"><i class="fa-solid fa-indian-rupee-sign"></i> Min Order: ₹{{ number_format((float) ($detail->minordervalue ?? 0), 2) }}</span>
                                 <span class="sp-pill">
                                     <i class="fa-solid {{ $isPurchasable ? 'fa-bag-shopping' : 'fa-eye' }}"></i>

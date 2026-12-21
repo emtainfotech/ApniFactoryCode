@@ -380,7 +380,7 @@
                 </tr>
                 <tr>
                     <td style="padding: 8px 10px;">
-                        Less: Marketplace commission ({{ number_format($commission_rate ?? 0, 2) }}%)
+                        Less: Marketplace commission @if(auth()->check() && auth()->user()->isAdmin()) ({{ number_format($commission_rate ?? 0, 2) }}%) @endif
                     </td>
                     <td class="text-right text-danger" style="padding: 8px 10px;">
                         ({{ number_format($subtotal, 2) }})

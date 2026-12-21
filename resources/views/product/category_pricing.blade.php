@@ -32,13 +32,8 @@
                             <i class="fa-solid fa-tags text-warning me-2"></i>Category Product Pricing & Offer Manager
                         </h4>
                         <p class="text-muted mb-0 small">
-                            Update your <strong>Factory Price</strong> to configure offers. Display prices recalculate automatically using the category commission structure without affecting other companies.
+                            Update your <strong>Factory Price</strong> to configure offers. Display prices recalculate automatically without affecting other companies.
                         </p>
-                    </div>
-                    <div class="text-end">
-                        <span class="badge bg-light-primary text-primary px-3 py-2 fs-6 rounded-pill border border-primary">
-                            <i class="fa-solid fa-percent me-1"></i> Commission: <strong>{{ number_format($effectiveCommissionRate, 2) }}%</strong>
-                        </span>
                     </div>
                 </div>
 
@@ -46,7 +41,7 @@
                 <div class="alert alert-info border-0 bg-light-info text-dark d-flex align-items-center mt-3 mb-0">
                     <i class="fa-solid fa-shield-halved fs-4 text-info me-3"></i>
                     <div class="small">
-                        <strong>Manufacturer Price Sovereignty:</strong> You edit the <strong>Factory Price</strong> (your base manufacturing payout). The customer display price is dynamically updated using the category commission rate. Changes strictly apply to your products only.
+                        <strong>Manufacturer Price Sovereignty:</strong> You edit the <strong>Factory Price</strong> (your base manufacturing payout). The customer display price is dynamically updated automatically by the platform. Changes strictly apply to your products only.
                     </div>
                 </div>
             </div>
@@ -111,9 +106,6 @@
                     <div class="fw-bold text-dark">
                         <i class="fa-solid fa-box-open text-primary me-2"></i>Products in {{ $selectedCategory->name }} ({{ $products->count() }} Products)
                     </div>
-                    <div class="small text-muted">
-                        Category Commission Rate: <strong>{{ number_format($effectiveCommissionRate, 2) }}%</strong>
-                    </div>
                 </div>
 
                 <div class="card-body p-0">
@@ -125,7 +117,6 @@
                                     <th style="min-width: 120px;">Packing</th>
                                     <th style="min-width: 130px;">Color / Shade</th>
                                     <th style="min-width: 170px;">Factory Price (₹)</th>
-                                    <th style="min-width: 130px; text-align: center;">Commission</th>
                                     <th style="min-width: 170px;">Display Price (₹)</th>
                                     <th style="min-width: 120px; text-align: center;">Actions</th>
                                 </tr>
@@ -175,11 +166,6 @@
                                                         placeholder="0.00">
                                                 </div>
                                             </td>
-                                            <td class="text-center">
-                                                <span class="badge bg-light-primary text-primary border border-primary px-2 py-1">
-                                                    +{{ number_format($effectiveCommissionRate, 2) }}%
-                                                </span>
-                                            </td>
                                             <td>
                                                 <div class="input-group input-group-sm">
                                                     <span class="input-group-text bg-light-success text-success fw-bold">₹</span>
@@ -197,12 +183,12 @@
                                         </tr>
                                     @empty
                                         <tr>
-                                            <td colspan="7" class="text-muted text-center py-2">No variants found for product {{ $prod->name }}.</td>
+                                            <td colspan="6" class="text-muted text-center py-2">No variants found for product {{ $prod->name }}.</td>
                                         </tr>
                                     @endforelse
                                 @empty
                                     <tr>
-                                        <td colspan="7" class="text-center text-muted py-4">No products found in this category.</td>
+                                        <td colspan="6" class="text-center text-muted py-4">No products found in this category.</td>
                                     </tr>
                                 @endforelse
                             </tbody>

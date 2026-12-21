@@ -54,7 +54,6 @@
                 <li><a href="{{route('seller.paint-pricing.index')}}"><i class="fa-solid fa-paint-roller me-2" style="color: #6f42c1;"></i>Paint Pricing Manager</a></li>
                 <li><a href="{{route('seller.category-pricing.index')}}"><i class="fa-solid fa-tags me-2 text-warning"></i>Category Pricing / Offers</a></li>
                 <li><a href="{{route('seller.pricing.revisions.index')}}"><i class="fa-solid fa-tags me-2 text-danger"></i>Price Revisions</a></li>
-                <li><a href="{{route('seller.commissions.agreements')}}"><i class="fa-solid fa-percent me-2 text-success"></i>Commission Agreements</a></li>
                 <li><a href="{{route('seller.catalogue.submissions')}}"><i class="fa-solid fa-clipboard-check me-2" style="color: #6f42c1;"></i>Approval Submissions</a></li>
                 <li><a href="{{route('seller.catalogue.analytics')}}"><i class="fa-solid fa-chart-line me-2 text-primary"></i>Catalogue Analytics</a></li>
             </ul>
@@ -85,12 +84,9 @@
             <ul>
                 <li><a href="{{route('order.list')}}"><i class="fa-solid fa-boxes-stacked me-2"></i>All Orders</a></li>
                 <li><a href="{{route('order.list', ['status' => 'Order Received'])}}"><i class="fa-solid fa-bell me-2" style="color: #ffc107;"></i>Order Received</a></li>
-                <li><a href="{{route('order.list', ['status' => 'Order Processed'])}}"><i class="fa-solid fa-gears me-2" style="color: #0dcaf0;"></i>Order Processed</a></li>
-                <li><a href="{{route('order.list', ['status' => 'In Transit'])}}"><i class="fa-solid fa-truck me-2" style="color: #fd7e14;"></i>In Transit</a></li>
-                <li><a href="{{route('order.list', ['status' => 'Out for Delivery'])}}"><i class="fa-solid fa-truck-ramp-box me-2" style="color: #6f42c1;"></i>Out for Delivery</a></li>
-                <li><a href="{{route('order.list', ['status' => 'Delivered'])}}"><i class="fa-solid fa-circle-check me-2" style="color: #198754;"></i>Delivered</a></li>
-                <li><a href="{{route('order.list', ['status' => 'Pending'])}}"><i class="fa-solid fa-clock-rotate-left me-2" style="color: #6c757d;"></i>Pending</a></li>
-                <li><a href="{{route('order.list', ['status' => 'Returned'])}}"><i class="fa-solid fa-arrow-rotate-left me-2" style="color: #dc3545;"></i>Returned</a></li>
+                <li><a href="{{route('order.list', ['status' => 'Order Processing'])}}"><i class="fa-solid fa-gears me-2" style="color: #0dcaf0;"></i>Order Processing</a></li>
+                <li><a href="{{route('order.list', ['status' => 'Out For Delivery'])}}"><i class="fa-solid fa-truck-ramp-box me-2" style="color: #6f42c1;"></i>Out For Delivery</a></li>
+                <li><a href="{{route('order.list', ['status' => 'Successfully Delivered'])}}"><i class="fa-solid fa-circle-check me-2" style="color: #198754;"></i>Delivered</a></li>
                 <li><a href="{{route('seller.returns.index')}}"><i class="fa-solid fa-box-archive me-2 text-danger"></i>Return Management</a></li>
             </ul>
         </li>
@@ -125,7 +121,7 @@
         <li>
             <a href="{{ route('seller.invoices.index', ['tab' => 'commission']) }}">
                 <div class="parent-icon i-credit"><i class="fa-solid fa-receipt"></i></div>
-                <div class="menu-title">Commission &amp; Settlements</div>
+                <div class="menu-title">Settlements &amp; Statements</div>
             </a>
         </li>
         <li>

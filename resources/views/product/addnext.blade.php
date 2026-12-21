@@ -109,9 +109,6 @@
                         </p>
                     </div>
                     <div class="text-end mt-2 mt-md-0 d-flex align-items-center gap-2">
-                        <span class="badge bg-light-primary text-primary px-3 py-2 fs-6 rounded-pill border border-primary">
-                            <i class="fa-solid fa-percent me-1"></i> Category Commission: <strong>{{ number_format($effectiveCommission, 2) }}%</strong>
-                        </span>
                         <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3" onclick="addNewShadeGroup()">
                             <i class="fa-solid fa-plus me-1"></i> + Add Another Group
                         </button>
@@ -126,8 +123,8 @@
                             <strong>Pricing & Admin Review Guidelines:</strong>
                             <ul class="mb-0 mt-1 ps-3">
                                 <li><strong>Factory Price:</strong> Base manufacturing rate you enter for all shades in this group.</li>
-                                <li><strong>GST Included in Factory Price:</strong> If checked, enter <strong>How much GST (%)</strong> (e.g. 5%, 12%, 18%, 28%). The system deducts that GST using the proper GST formula (<code>Factory Price &divide; (1 + GST%/100)</code>) and then adds <strong>{{ number_format($effectiveCommission, 2) }}%</strong> commission.</li>
-                                <li><strong>Display Price (Locked / Non-Editable):</strong> Calculated automatically as <code>Ex-GST Base + {{ number_format($effectiveCommission, 2) }}%</code> commission.</li>
+                                <li><strong>GST Included in Factory Price:</strong> If checked, enter <strong>How much GST (%)</strong> (e.g. 5%, 12%, 18%, 28%). The system deducts that GST using the proper GST formula (<code>Factory Price &divide; (1 + GST%/100)</code>) before computing the Customer Display Price.</li>
+                                <li><strong>Display Price (Locked / Non-Editable):</strong> Calculated automatically from your Ex-GST Base Factory Price.</li>
                             </ul>
                         </div>
                     </div>
@@ -489,7 +486,7 @@ function renderGroups() {
                 ${group.is_gst_included ? `
                     <div class="alert alert-warning py-1.5 px-3 mt-2 mb-0 small border-warning d-flex align-items-center gap-2">
                         <i class="fa-solid fa-calculator text-warning"></i>
-                        <span><strong>GST (${group.gst_rate}%) Included in Factory Price:</strong> Deducting GST via <code>Price &divide; ${(1 + (parseFloat(group.gst_rate || defaultTaxRate) / 100)).toFixed(2)}</code>, then adding <strong>${commissionRate}%</strong> commission to compute Display Price.</span>
+                        <span><strong>GST (${group.gst_rate}%) Included in Factory Price:</strong> Deducting GST via <code>Price &divide; ${(1 + (parseFloat(group.gst_rate || defaultTaxRate) / 100)).toFixed(2)}</code> to calculate Ex-GST Base &amp; Customer Display Price.</span>
                     </div>
                 ` : ''}
 
@@ -593,7 +590,7 @@ function renderGroups() {
                                 <td class="text-start ps-3 fw-bold text-primary">
                                     <span class="badge bg-primary me-1 tier-badge">2. Display Price</span>
                                     <span class="badge bg-light text-secondary border ms-1" style="font-size:0.68rem;"><i class="fa-solid fa-lock me-1"></i>Locked</span>
-                                    <div class="small text-muted fw-normal">${group.is_gst_included ? `Ex-GST + ${commissionRate}% comm.` : `+${commissionRate}% comm. (Auto)`}</div>
+                                    <div class="small text-muted fw-normal">${group.is_gst_included ? 'Auto from Ex-GST Base (Locked)' : 'Auto-Calculated (Locked)'}</div>
                                 </td>
                                 ${groupPackIds.map(pid => {
                                     const dVal = calcDisplayPrice(group.packs[pid] ? group.packs[pid].seller_price : '', group.is_gst_included, group.gst_rate);

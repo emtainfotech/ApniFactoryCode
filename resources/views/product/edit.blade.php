@@ -249,9 +249,6 @@
                         </p>
                     </div>
                     <div class="d-flex align-items-center gap-2">
-                        <span class="badge bg-light-primary text-primary px-3 py-2 fs-6 rounded-pill border border-primary">
-                            Commission: <strong>+{{ number_format($commissionRate ?? 0, 2) }}%</strong>
-                        </span>
                         <button type="button" class="btn btn-outline-primary btn-sm rounded-pill" data-bs-toggle="collapse" data-bs-target="#newGroupCollapse" aria-expanded="false">
                             <i class="fa-solid fa-plus me-1"></i> Add New Shade Group
                         </button>
@@ -557,7 +554,7 @@
                                             <tr style="background-color: #f0f7ff;">
                                                 <td class="text-start ps-3 fw-bold text-primary">
                                                     <span class="badge bg-primary me-1 tier-badge">2. Display Price</span>
-                                                    <div class="small text-muted fw-normal">+{{ number_format($commissionRate, 2) }}% comm. (Locked)</div>
+                                                    <div class="small text-muted fw-normal">Auto-Calculated (Locked)</div>
                                                 </td>
                                                 @foreach($groupPackIds as $pid)
                                                     @php
@@ -726,7 +723,7 @@
                                 <i class="fa fa-plus-circle me-1"></i> Add New Shade / SKU Combination (Top Form)
                             </div>
                             <span class="badge bg-light-primary text-primary border border-primary small" style="font-size: 11px;">
-                                Display Price (+{{ number_format($commissionRate ?? 0, 2) }}%) Auto-Calculated & Locked
+                                Display Price Auto-Calculated & Locked
                             </span>
                         </div>
                         <form method="post" action="{{route('product.addproductattribute')}}">
@@ -861,7 +858,7 @@
                                 <th>Group</th>
                                 <th style="min-width: 140px;">Factory Price (₹)</th>
                                 <th class="text-center" style="min-width: 130px;">GST Included?</th>
-                                <th style="min-width: 150px;">Display Price (+{{ number_format($commissionRate ?? 0, 2) }}%)</th>
+                                <th style="min-width: 150px;">Display Price (₹)</th>
                                 <th style="min-width: 120px;">MRP Price (₹)</th>
                                 <th style="min-width: 130px;" class="text-center">Actions</th>
                             </tr>

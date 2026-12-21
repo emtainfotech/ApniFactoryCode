@@ -43,15 +43,9 @@
             <select class="form-control" id="status" name="status">
                 <option value="">Select Status</option>
                 <option value="Order Received" {{ request('status') == 'Order Received' ? 'selected' : '' }}>Order Received</option>
-                                            <option value="Order Processed" {{ request('status') == 'Order Processed' ? 'selected' : '' }}>Order Processed</option>
-                                            <option value="In Transit" {{ request('status') == 'In Transit' ? 'selected' : '' }}>In Transit</option>
-                                            <option value="Out for Delivery" {{ request('status') == 'Out for Delivery' ? 'selected' : '' }}>Out for Delivery</option>
-                                            <option value="Delivered" {{ request('status') == 'Delivered' ? 'selected' : '' }}>Delivered</option>
-                                            <option value="Pending" {{ request('status') == 'Pending' ? 'selected' : '' }}>Pending</option>
-                                            <option value="Returned" {{ request('status') == 'Returned' ? 'selected' : '' }}>Returned</option>
-                <option value="pending" {{ request('status') == 'pending' ? 'selected' : '' }}>Pending</option>
-                <option value="completed" {{ request('status') == 'completed' ? 'selected' : '' }}>Completed</option>
-                <option value="failed" {{ request('status') == 'failed' ? 'selected' : '' }}>Failed</option>
+                <option value="Order Processing" {{ in_array(request('status'), ['Order Processing', 'Order Processed']) ? 'selected' : '' }}>Order Processing</option>
+                <option value="Out For Delivery" {{ in_array(request('status'), ['Out For Delivery', 'Out for Delivery']) ? 'selected' : '' }}>Out For Delivery</option>
+                <option value="Successfully Delivered" {{ in_array(request('status'), ['Successfully Delivered', 'Delivered']) ? 'selected' : '' }}>Successfully Delivered</option>
             </select>
         </div>
         <div class="form-group col-md-2">

@@ -460,7 +460,7 @@
               <td>{{$creditnote->refundtobuyer}}</td>
           </tr>
           <tr>
-              <td>Apnifactory Commission @ {{$seller->comission}}%</td>
+              <td>Platform Settlement Fee</td>
               <td>{{$credit = ($order->grandtotal*$seller->comission)/100}}</td>
           </tr>
           <tr>

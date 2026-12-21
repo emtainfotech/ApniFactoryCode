@@ -121,12 +121,11 @@
                                 </div>
                             </div>
 
-                            <!-- Commission & Pricing Info -->
+                            <!-- Pricing Info -->
                             <div class="alert alert-info py-2 px-3 mb-4 small d-flex align-items-center justify-content-between">
                                 <div>
                                     <i class="fa-solid fa-calculator me-1"></i>
-                                    <strong>Your Commission Rate:</strong> {{ $company->comission ?? 5 }}% 
-                                    <span class="text-muted ms-2">(Wholesale Customer Price = Seller Base Price + {{ $company->comission ?? 5 }}%)</span>
+                                    <strong>Automatic Display Pricing:</strong> Customer Display Price is calculated automatically from your Seller Base Price upon import.
                                 </div>
                                 <span class="badge bg-primary">Auto-Calculated</span>
                             </div>

@@ -83,11 +83,10 @@
                                 <div>
                                     <span class="badge bg-primary px-3 py-1 text-uppercase">Two-Price Engine</span>
                                     <h6 class="mt-1 mb-0 fw-bold">Factory Price vs Customer Price</h6>
-                                    <small class="text-muted">Seller enters Factory Price. Platform adds {{ $company->comission ?? 33.33 }}% markup.</small>
+                                    <small class="text-muted">Seller enters Factory Price. Customer Display Price is calculated automatically.</small>
                                 </div>
                                 <div class="text-end">
-                                    <span class="fs-4 fw-bold text-success">{{ $company->comission ?? 33.33 }}%</span>
-                                    <div class="text-muted small">Markup Rate</div>
+                                    <span class="badge bg-success-subtle text-success border border-success px-3 py-2">Auto-Synced</span>
                                 </div>
                             </div>
                         </div>

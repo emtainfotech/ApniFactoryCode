@@ -1172,10 +1172,17 @@ class OrderController extends Controller
                     $sub->selectRaw('MAX(id)')->from('order_status')->groupBy('order_no');
                 })
                 ->where(function ($q) use ($cleanStatus) {
+                    $lowerStatus = strtolower($cleanStatus);
                     $q->where('os1.status', $cleanStatus)
-                      ->orWhere('os1.status', strtolower($cleanStatus));
-                    if (in_array(strtolower($cleanStatus), ['order received', 'pending', 'wait for confirmation'])) {
+                      ->orWhere('os1.status', $lowerStatus);
+                    if (in_array($lowerStatus, ['order received', 'pending', 'wait for confirmation'])) {
                         $q->orWhereIn('os1.status', ['pending', 'Wait For Confirmation', 'Order Received']);
+                    } elseif (in_array($lowerStatus, ['order processing', 'order processed'])) {
+                        $q->orWhereIn('os1.status', ['Order Processing', 'Order Processed']);
+                    } elseif (in_array($lowerStatus, ['out for delivery', 'in transit'])) {
+                        $q->orWhereIn('os1.status', ['Out For Delivery', 'Out for Delivery', 'In Transit']);
+                    } elseif (in_array($lowerStatus, ['delivered', 'successfully delivered', 'completed'])) {
+                        $q->orWhereIn('os1.status', ['Delivered', 'Successfully Delivered', 'completed', 'Completed']);
                     }
                 })
                 ->pluck('order_no');
