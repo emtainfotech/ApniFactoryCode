@@ -70,7 +70,7 @@ HTML)
 
         // Self-healing schema check: runs once per deployment (cached via sentinel file) to avoid per-request metadata queries
         try {
-            $schemaFlag = storage_path('framework/schema_bootstrapped_20261221_v8.flag');
+            $schemaFlag = storage_path('framework/schema_bootstrapped_20261221_v9.flag');
             $shouldRunSchemaCheck = app()->runningUnitTests() || !file_exists($schemaFlag);
 
             if ($shouldRunSchemaCheck) {
@@ -176,6 +176,14 @@ HTML)
                     }
                 }
 
+                if (\Illuminate\Support\Facades\Schema::hasTable('order_tracks') &&
+                    !\Illuminate\Support\Facades\Schema::hasColumn('order_tracks', 'transname')) {
+                    $m8 = include base_path('database/migrations/2026_12_21_110001_add_transname_to_order_tracks_table.php');
+                    if (is_object($m8) && method_exists($m8, 'up')) {
+                        $m8->up();
+                    }
+                }
+
                 if (!app()->runningUnitTests() &&
                     \Illuminate\Support\Facades\Schema::hasTable('sliders') &&
                     \Illuminate\Support\Facades\Schema::hasColumn('sliders', 'placement') &&
@@ -190,7 +198,9 @@ HTML)
                     \Illuminate\Support\Facades\Schema::hasColumn('companies', 'address') &&
                     \Illuminate\Support\Facades\Schema::hasColumn('companies', 'allow_purchase') &&
                     \Illuminate\Support\Facades\Schema::hasTable('seller_settlements') &&
-                    \Illuminate\Support\Facades\Schema::hasColumn('seller_settlements', 'commission_invoice_no')) {
+                    \Illuminate\Support\Facades\Schema::hasColumn('seller_settlements', 'commission_invoice_no') &&
+                    \Illuminate\Support\Facades\Schema::hasTable('order_tracks') &&
+                    \Illuminate\Support\Facades\Schema::hasColumn('order_tracks', 'transname')) {
                     @file_put_contents($schemaFlag, date('c'));
                 }
             }

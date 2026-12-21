@@ -685,4 +685,90 @@ class Helper {
 
      return $raw;
  }
+
+ /**
+  * Ensure order_tracks has the transname column and return existing column names.
+  */
+ public static function ensureOrderTracksColumns(): array
+ {
+     static $cachedColumns = null;
+     if ($cachedColumns !== null) {
+         return $cachedColumns;
+     }
+
+     try {
+         if (!\Illuminate\Support\Facades\Schema::hasTable('order_tracks')) {
+             return [];
+         }
+
+         if (!\Illuminate\Support\Facades\Schema::hasColumn('order_tracks', 'transname')) {
+             \Illuminate\Support\Facades\Schema::table('order_tracks', function (\Illuminate\Database\Schema\Blueprint $table) {
+                 $table->string('transname')->nullable()->after('orderno');
+             });
+         }
+
+         $cachedColumns = \Illuminate\Support\Facades\Schema::getColumnListing('order_tracks');
+         return $cachedColumns;
+     } catch (\Throwable $e) {
+         return [
+             'id', 'order_id', 'orderno', 'text', 'transcontact', 'lrno',
+             'invoiceno', 'status', 'creditamnt', 'billty', 'invoice',
+             'created_at', 'updated_at',
+         ];
+     }
+ }
+
+ /**
+  * Safely insert or update an order_tracks record filtered to existing columns.
+  */
+ public static function upsertOrderTrack(int $orderId, array $trackData, ?string $orderNo = null): void
+ {
+     $columns = self::ensureOrderTracksColumns();
+     $data = $trackData;
+     if (!isset($data['order_id']) && $orderId > 0) {
+         $data['order_id'] = $orderId;
+     }
+     if ($orderNo !== null && $orderNo !== '' && !isset($data['orderno'])) {
+         $data['orderno'] = $orderNo;
+     }
+
+     if (!empty($columns)) {
+         $data = array_intersect_key($data, array_flip($columns));
+     }
+
+     $existing = DB::table('order_tracks')->where('order_id', $orderId)->first();
+     if (!$existing && $orderNo) {
+         $existing = DB::table('order_tracks')->where('orderno', $orderNo)->first();
+     }
+
+     $now = now();
+     if (!$existing) {
+         if (in_array('created_at', $columns, true) && !isset($data['created_at'])) {
+             $data['created_at'] = $now;
+         }
+         if (in_array('updated_at', $columns, true) && !isset($data['updated_at'])) {
+             $data['updated_at'] = $now;
+         }
+         DB::table('order_tracks')->insert($data);
+     } else {
+         if (in_array('updated_at', $columns, true) && !isset($data['updated_at'])) {
+             $data['updated_at'] = $now;
+         }
+         DB::table('order_tracks')->where('id', $existing->id)->update($data);
+     }
+ }
+
+ /**
+  * Store an uploaded document while preserving image/PDF extensions instead of falling back to .bin.
+  */
+ public static function storeUploadedDocument(\Illuminate\Http\UploadedFile $file, string $dir = 'tracking'): string
+ {
+     $ext = strtolower((string) $file->guessExtension());
+     if ($ext === '' || $ext === 'bin') {
+         $clientExt = strtolower(preg_replace('/[^a-zA-Z0-9]/', '', (string) $file->getClientOriginalExtension()));
+         $ext = $clientExt !== '' ? $clientExt : 'pdf';
+     }
+     $filename = \Illuminate\Support\Str::random(40) . '.' . $ext;
+     return $file->storeAs($dir, $filename, 'public');
+ }
 }

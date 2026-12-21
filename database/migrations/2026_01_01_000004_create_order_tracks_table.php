@@ -17,6 +17,7 @@ class CreateOrderTracksTable extends Migration
             $table->id();
             $table->unsignedBigInteger('order_id')->nullable();
             $table->string('orderno')->nullable();
+            $table->string('transname')->nullable();
             $table->text('text')->nullable();
             $table->string('transcontact')->nullable();
             $table->string('lrno')->nullable();

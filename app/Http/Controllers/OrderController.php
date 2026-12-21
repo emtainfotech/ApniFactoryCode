@@ -1617,7 +1617,6 @@ class OrderController extends Controller
                 "updated_at" => now(),
             ]);
 
-            $trackRecord = DB::table('order_tracks')->where("order_id", $order->id)->first();
             $trackData = [
                 "order_id"     => $order->id,
                 "transname"    => '',
@@ -1631,11 +1630,7 @@ class OrderController extends Controller
                 "billty"       => 'NA',
                 "invoice"      => 'NA',
             ];
-            if (is_null($trackRecord)) {
-                DB::table('order_tracks')->insert($trackData);
-            } else {
-                DB::table('order_tracks')->where("order_id", $order->id)->update($trackData);
-            }
+            \App\Helper\Helper::upsertOrderTrack((int) $order->id, $trackData, (string) $orderno);
 
             try {
                 if ($company?->mobile) {
@@ -1675,8 +1670,8 @@ class OrderController extends Controller
             $invoiceno    = $request->input('invoiceno', '');
             $note         = $request->input('anote', '');
 
-            $billty = $request->hasFile('builty_file') ? $request->file('builty_file')->store('tracking', 'public') : null;
-            $invoice = $request->hasFile('invoice_file') ? $request->file('invoice_file')->store('tracking', 'public') : null;
+            $billty = $request->hasFile('builty_file') ? \App\Helper\Helper::storeUploadedDocument($request->file('builty_file'), 'tracking') : null;
+            $invoice = $request->hasFile('invoice_file') ? \App\Helper\Helper::storeUploadedDocument($request->file('invoice_file'), 'tracking') : null;
 
             $record = DB::table('order_tracks')->where("order_id", $order->id)->first();
             $trackData = [
@@ -1703,11 +1698,7 @@ class OrderController extends Controller
                 $trackData['invoice'] = 'NA';
             }
 
-            if (is_null($record)) {
-                DB::table('order_tracks')->insert($trackData);
-            } else {
-                DB::table('order_tracks')->where("order_id", $order->id)->update($trackData);
-            }
+            \App\Helper\Helper::upsertOrderTrack((int) $order->id, $trackData, (string) $orderno);
 
             // Insert "In Transit" status
             $dispatchMsg = "Order dispatched via {$transname}. LR No: {$lrno}" . ($invoiceno ? ", Invoice No: {$invoiceno}" : "");
@@ -1777,10 +1768,10 @@ class OrderController extends Controller
 
             $record = DB::table('order_tracks')->where("order_id", $order->id)->first();
             $invoicePath = $request->hasFile('invoice_file')
-                ? $request->file('invoice_file')->store('tracking', 'public')
+                ? \App\Helper\Helper::storeUploadedDocument($request->file('invoice_file'), 'tracking')
                 : ($record?->invoice ?? 'NA');
             $billtyPath = $request->hasFile('builty_file')
-                ? $request->file('builty_file')->store('tracking', 'public')
+                ? \App\Helper\Helper::storeUploadedDocument($request->file('builty_file'), 'tracking')
                 : ($record?->billty ?? 'NA');
 
             $trackData = [
@@ -1797,11 +1788,7 @@ class OrderController extends Controller
                 "billty"       => $billtyPath,
             ];
 
-            if (is_null($record)) {
-                DB::table('order_tracks')->insert($trackData);
-            } else {
-                DB::table('order_tracks')->where("order_id", $order->id)->update($trackData);
-            }
+            \App\Helper\Helper::upsertOrderTrack((int) $order->id, $trackData, (string) $orderno);
 
             $this->syncOrderInvoiceAndTrackingLinkage($order, [
                 'invoiceno'    => $trackData['invoiceno'],
@@ -1832,13 +1819,13 @@ class OrderController extends Controller
             ];
 
             if ($request->hasFile('builty_file')) {
-                $trackData['billty'] = $request->file('builty_file')->store('tracking', 'public');
+                $trackData['billty'] = \App\Helper\Helper::storeUploadedDocument($request->file('builty_file'), 'tracking');
             }
             if ($request->hasFile('invoice_file')) {
-                $trackData['invoice'] = $request->file('invoice_file')->store('tracking', 'public');
+                $trackData['invoice'] = \App\Helper\Helper::storeUploadedDocument($request->file('invoice_file'), 'tracking');
             }
 
-            DB::table('order_tracks')->where("order_id", $order->id)->update($trackData);
+            \App\Helper\Helper::upsertOrderTrack((int) $order->id, $trackData, (string) $orderno);
 
             $this->syncOrderInvoiceAndTrackingLinkage($order, [
                 'invoiceno'    => $invoiceno,
@@ -1884,10 +1871,8 @@ class OrderController extends Controller
                 $trackData['invoiceno']    = '';
                 $trackData['billty']       = 'NA';
                 $trackData['invoice']      = 'NA';
-                DB::table('order_tracks')->insert($trackData);
-            } else {
-                DB::table('order_tracks')->where("order_id", $order->id)->update($trackData);
             }
+            \App\Helper\Helper::upsertOrderTrack((int) $order->id, $trackData, (string) $orderno);
 
             try {
                 if ($company?->mobile) {

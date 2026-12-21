@@ -156,10 +156,10 @@ class SellerInvoiceHubController extends Controller
 
         $record = DB::table('order_tracks')->where('order_id', $order->id)->first();
         $invoicePath = $request->hasFile('invoice_file')
-            ? $request->file('invoice_file')->store('tracking', 'public')
+            ? \App\Helper\Helper::storeUploadedDocument($request->file('invoice_file'), 'tracking')
             : ($record?->invoice ?? 'NA');
         $billtyPath = $request->hasFile('builty_file')
-            ? $request->file('builty_file')->store('tracking', 'public')
+            ? \App\Helper\Helper::storeUploadedDocument($request->file('builty_file'), 'tracking')
             : ($record?->billty ?? 'NA');
 
         $trackData = [
@@ -176,11 +176,7 @@ class SellerInvoiceHubController extends Controller
             'billty'       => $billtyPath,
         ];
 
-        if (is_null($record)) {
-            DB::table('order_tracks')->insert($trackData);
-        } else {
-            DB::table('order_tracks')->where('order_id', $order->id)->update($trackData);
-        }
+        \App\Helper\Helper::upsertOrderTrack((int) $order->id, $trackData, (string) $order->orderno);
 
         app(OrderController::class)->syncOrderInvoiceAndTrackingLinkage($order, [
             'invoiceno'    => $trackData['invoiceno'],

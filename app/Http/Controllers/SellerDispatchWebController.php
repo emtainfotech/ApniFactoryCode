@@ -101,7 +101,7 @@ class SellerDispatchWebController extends Controller
 
         // 2b. Save Seller Invoice file & number + sync order_tracks/settlements linkage
         $sellerInvoicePath = $request->hasFile('seller_invoice_file')
-            ? $request->file('seller_invoice_file')->store('tracking', 'public')
+            ? \App\Helper\Helper::storeUploadedDocument($request->file('seller_invoice_file'), 'tracking')
             : '';
         $sellerInvoiceNo = trim((string) ($validated['seller_invoice_no'] ?? ''));
 
@@ -133,11 +133,7 @@ class SellerDispatchWebController extends Controller
             'billty'       => $freshFulfilment?->lr_document_path ?: ($trackRecord?->billty ?? 'NA'),
             'invoice'      => $sellerInvoicePath !== '' ? $sellerInvoicePath : ($trackRecord?->invoice ?? 'NA'),
         ];
-        if (is_null($trackRecord)) {
-            \Illuminate\Support\Facades\DB::table('order_tracks')->insert($trackSync);
-        } else {
-            \Illuminate\Support\Facades\DB::table('order_tracks')->where('order_id', $order->id)->update($trackSync);
-        }
+        \App\Helper\Helper::upsertOrderTrack((int) $order->id, $trackSync, (string) $order->orderno);
 
         app(OrderController::class)->syncOrderInvoiceAndTrackingLinkage($order, [
             'invoiceno'    => $trackSync['invoiceno'],

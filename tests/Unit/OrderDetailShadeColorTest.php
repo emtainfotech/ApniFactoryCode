@@ -130,4 +130,31 @@ class OrderDetailShadeColorTest extends TestCase
         $this->assertStringContainsString('background-color: #F59E0B;', $snippet);
         $this->assertStringContainsString('Citrus', $snippet);
     }
+
+    public function test_order_tracks_transname_migration_self_heal_and_document_extension_preservation(): void
+    {
+        $migrationSrc = file_get_contents(database_path('migrations/2026_12_21_110001_add_transname_to_order_tracks_table.php'));
+        $this->assertStringContainsString("Schema::hasColumn('order_tracks', 'transname')", $migrationSrc);
+
+        $providerSrc = file_get_contents(app_path('Providers/AppServiceProvider.php'));
+        $this->assertStringContainsString('schema_bootstrapped_20261221_v9.flag', $providerSrc);
+        $this->assertStringContainsString('2026_12_21_110001_add_transname_to_order_tracks_table.php', $providerSrc);
+
+        foreach ([
+            app_path('Http/Controllers/OrderController.php'),
+            app_path('Http/Controllers/SellerDispatchWebController.php'),
+            app_path('Http/Controllers/SellerInvoiceHubController.php'),
+        ] as $ctrlPath) {
+            $src = file_get_contents($ctrlPath);
+            $this->assertStringContainsString('upsertOrderTrack(', $src);
+            $this->assertStringNotContainsString("DB::table('order_tracks')->insert(", $src);
+        }
+
+        \Illuminate\Support\Facades\Storage::fake('public');
+        $fakePdf = \Illuminate\Http\UploadedFile::fake()->create('billty-doc.pdf', 10, 'application/octet-stream');
+        $storedPath = Helper::storeUploadedDocument($fakePdf, 'tracking');
+        $this->assertStringEndsWith('.pdf', $storedPath);
+        $this->assertStringStartsWith('tracking/', $storedPath);
+        \Illuminate\Support\Facades\Storage::disk('public')->assertExists($storedPath);
+    }
 }
