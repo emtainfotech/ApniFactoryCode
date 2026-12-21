@@ -18,8 +18,8 @@ class AppVersionService
     {
         $enabledRaw = self::getAttr('app_update_popup_enabled', '0');
         $forceRaw = self::getAttr('app_force_update', '0');
-        $latestCode = max(0, (int) self::getAttr('app_latest_version_code', '20'));
-        $latestName = trim(self::getAttr('app_latest_version_name', '14.0.0')) ?: '14.0.0';
+        $latestCode = max(0, (int) self::getAttr('app_latest_version_code', '2031'));
+        $latestName = trim(self::getAttr('app_latest_version_name', '14.0.11')) ?: '14.0.11';
         $title = trim(self::getAttr('app_update_title', self::DEFAULT_TITLE)) ?: self::DEFAULT_TITLE;
         $message = trim(self::getAttr('app_update_message', self::DEFAULT_MESSAGE)) ?: self::DEFAULT_MESSAGE;
         $playStoreUrl = trim(self::getAttr('app_playstore_url', self::DEFAULT_PLAYSTORE_URL)) ?: self::DEFAULT_PLAYSTORE_URL;

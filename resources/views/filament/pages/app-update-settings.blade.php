@@ -175,7 +175,7 @@
                     @endif
                 </div>
                 <div class="af-upd-help">
-                    Shown automatically when installed app <code>versionCode &lt; {{ $latestVersionCode }}</code>. Once the user updates on Play Store, it hides automatically.
+                    Shown automatically when installed app <code>versionCode &lt; {{ $latestVersionCode }}</code> or <code>versionName &lt; {{ $latestVersionName }}</code>. Once updated, it hides automatically.
                 </div>
             </div>
 
@@ -231,8 +231,8 @@
                     <div class="af-upd-form-2">
                         <div>
                             <label class="af-upd-label">Latest Play Store Version Code</label>
-                            <input type="number" min="1" wire:model="latestVersionCode" class="af-upd-input" placeholder="e.g. 21">
-                            <div class="af-upd-help">Must match Android <code>versionCode</code> (build number after <code>+</code> in <code>pubspec.yaml</code>).</div>
+                            <input type="number" min="1" wire:model="latestVersionCode" class="af-upd-input" placeholder="e.g. 2032">
+                            <div class="af-upd-help">Must match Android <code>versionCode</code> (currently built at <code>2031</code> for <code>v14.0.11</code>). Set higher (e.g. <code>2032</code>) to prompt older installed builds.</div>
                         </div>
                         <div>
                             <label class="af-upd-label">Display Version Name</label>
