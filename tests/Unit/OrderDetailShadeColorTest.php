@@ -137,8 +137,9 @@ class OrderDetailShadeColorTest extends TestCase
         $this->assertStringContainsString("Schema::hasColumn('order_tracks', 'transname')", $migrationSrc);
 
         $providerSrc = file_get_contents(app_path('Providers/AppServiceProvider.php'));
-        $this->assertStringContainsString('schema_bootstrapped_20261221_v9.flag', $providerSrc);
+        $this->assertStringContainsString('schema_bootstrapped_20261221_v10.flag', $providerSrc);
         $this->assertStringContainsString('2026_12_21_110001_add_transname_to_order_tracks_table.php', $providerSrc);
+        $this->assertStringContainsString('2026_12_21_120001_add_ewaybill_to_order_tracks_and_fulfilments.php', $providerSrc);
 
         foreach ([
             app_path('Http/Controllers/OrderController.php'),
@@ -156,5 +157,45 @@ class OrderDetailShadeColorTest extends TestCase
         $this->assertStringEndsWith('.pdf', $storedPath);
         $this->assertStringStartsWith('tracking/', $storedPath);
         \Illuminate\Support\Facades\Storage::disk('public')->assertExists($storedPath);
+    }
+
+    public function test_three_status_dropdown_separate_invoice_eway_bill_permanent_order_details_and_21d_delivery(): void
+    {
+        $detailHtml = file_get_contents(resource_path('views/order/detail.blade.php'));
+        $this->assertStringContainsString("['Order Received','Order Processing','Out For Delivery']", $detailHtml);
+        $this->assertStringNotContainsString("'In Transit','Out for Delivery','Delivered','Pending','Returned','Rejected','Completed'", $detailHtml);
+        $this->assertStringContainsString('Order Details Receipt', $detailHtml);
+        $this->assertStringContainsString('Invoice Format', $detailHtml);
+        $this->assertStringContainsString('save_invoice_details', $detailHtml);
+        $this->assertStringContainsString('ewaybillno', $detailHtml);
+        $this->assertStringContainsString('ewaybill_file', $detailHtml);
+
+        $invoiceHtml = file_get_contents(resource_path('views/order/orderinvoice.blade.php'));
+        $this->assertStringNotContainsString('calculatekro', $invoiceHtml);
+        $this->assertStringNotContainsString('generated invoice generated', $invoiceHtml);
+        $this->assertStringContainsString('E-Way Bill Number', $invoiceHtml);
+        $this->assertStringContainsString('$docHeading', $invoiceHtml);
+        $this->assertStringContainsString('is_permanent_details', $invoiceHtml);
+
+        $ctrlSrc = file_get_contents(app_path('Http/Controllers/OrderController.php'));
+        $this->assertStringContainsString("allowedSellerStatuses = ['Order Received', 'Order Processing', 'Out For Delivery']", $ctrlSrc);
+        $this->assertStringContainsString('save_invoice_details', $ctrlSrc);
+        $this->assertStringContainsString("public function acknowledgeDelivery", $ctrlSrc);
+
+        $payoutSrc = file_get_contents(app_path('Services/SellerPayoutService.php'));
+        $this->assertStringContainsString('markOrderDeliveredAfterWindow', $payoutSrc);
+        $this->assertStringContainsString('Successfully Delivered', $payoutSrc);
+
+        $fulfilmentSrc = file_get_contents(app_path('Services/SellerFulfilmentService.php'));
+        $this->assertStringContainsString('Successfully Delivered', $fulfilmentSrc);
+
+        foreach ([
+            'resources/views/order/detail.blade.php',
+            'resources/views/order/orderinvoice.blade.php',
+            'resources/views/seller/invoices/index.blade.php',
+        ] as $viewFile) {
+            $compiled = Blade::compileString(file_get_contents(base_path($viewFile)));
+            $this->assertNotEmpty($compiled);
+        }
     }
 }

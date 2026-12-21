@@ -180,8 +180,11 @@
         <span><i class="bi bi-calendar3"></i> {{ \App\Helper\Helper::formatIndianDateTime($order->created_at ?? null) }}</span>
       </div>
       <div class="mt-3 d-flex flex-wrap gap-2">
-        <a href="{{ route('order.orderinvoice', $order->id) }}" target="_blank" class="btn btn-sm btn-light text-primary fw-bold">
-          <i class="bi bi-file-earmark-pdf-fill me-1"></i> Order Invoice (Buyer Copy)
+        <a href="{{ route('order.orderinvoice', ['order' => $order->id, 'doc' => 'order_details']) }}" target="_blank" class="btn btn-sm btn-light text-primary fw-bold">
+          <i class="bi bi-file-earmark-text-fill me-1"></i> Order Details Receipt
+        </a>
+        <a href="{{ route('order.orderinvoice', ['order' => $order->id, 'doc' => 'invoice']) }}" target="_blank" class="btn btn-sm btn-warning text-dark fw-bold">
+          <i class="bi bi-file-earmark-pdf-fill me-1"></i> Invoice Format
         </a>
         <a href="{{ route('seller.invoices.index') }}" class="btn btn-sm btn-outline-light fw-semibold">
           <i class="bi bi-folder2-open me-1"></i> Invoices &amp; Statements Hub
@@ -459,26 +462,140 @@
     </div>
   </div>
 
-  {{-- ── ORDER ACTIONS / TRACKING DETAILS (Two-Stage Flow: Acceptance -> Dispatch) ── --}}
+  {{-- ── ORDER ACTIONS / INVOICE DETAILS & TRACKING DETAILS ── --}}
   @php
     $transname = $text = $transcontact = $lrno = '';
-    $ewaybillno = $billty = $invoice = '';
+    $sellerInvNo = $billty = $invoice = $ewayBillNo = $ewayBillFile = '';
     if (!empty($track)) {
       $transname    = $track->transname ?? '';
       $text         = $track->text ?? '';
       $transcontact = $track->transcontact ?? '';
       $lrno         = $track->lrno ?? '';
-      $ewaybillno   = $track->invoiceno ?? '';
+      $sellerInvNo  = $track->invoiceno ?? '';
       $billty       = $track->billty ?? '';
       $invoice      = $track->invoice ?? '';
+      $ewayBillNo   = $track->ewaybillno ?? '';
+      $ewayBillFile = $track->ewaybill_file ?? '';
+    }
+    if (!empty($fulfilment)) {
+      if ($sellerInvNo === '' && !empty($fulfilment->seller_invoice_no)) $sellerInvNo = $fulfilment->seller_invoice_no;
+      if ($invoice === '' && !empty($fulfilment->seller_invoice_path)) $invoice = $fulfilment->seller_invoice_path;
+      if ($ewayBillNo === '' && !empty($fulfilment->ewaybill_no)) $ewayBillNo = $fulfilment->ewaybill_no;
+      if ($ewayBillFile === '' && !empty($fulfilment->ewaybill_path)) $ewayBillFile = $fulfilment->ewaybill_path;
     }
 
+    $cleanInvNo = ($sellerInvNo !== '' && strtoupper(trim($sellerInvNo)) !== 'NA') ? trim($sellerInvNo) : '';
+    $cleanInvFile = ($invoice !== '' && strtoupper(trim($invoice)) !== 'NA') ? trim($invoice) : '';
+    $cleanEwayNo = ($ewayBillNo !== '' && strtoupper(trim($ewayBillNo)) !== 'NA') ? trim($ewayBillNo) : '';
+    $cleanEwayFile = ($ewayBillFile !== '' && strtoupper(trim($ewayBillFile)) !== 'NA') ? trim($ewayBillFile) : '';
+    $hasSellerInvoiceBoth = ($cleanInvNo !== '' && $cleanInvFile !== '');
+
     $isRejected = in_array($stLower, ['rejected', 'cancelled', 'returned']);
-    // Has tracking details been provided?
     $hasTrackingDetails = (!empty($lrno) && $lrno !== 'NA') || (!empty($transname) && $transname !== 'NA');
-    $isDispatched = in_array($stLower, ['in transit', 'out for delivery', 'delivered', 'completed']) || $hasTrackingDetails;
-    $isProcessed = (!$isPending && !$isRejected && !$isDispatched) || in_array($stLower, ['order processed', 'accepted', 'processing']);
+    $isDispatched = str_contains($stLower, 'out for') || str_contains($stLower, 'deliver') || in_array($stLower, ['in transit', 'completed']) || $hasTrackingDetails;
+    $isProcessed = (!$isPending && !$isRejected && !$isDispatched) || in_array($stLower, ['order processed', 'order processing', 'accepted', 'processing']);
   @endphp
+
+  @if(session('success'))
+    @php
+      $succMsg = session('success');
+      if (is_array($succMsg)) $succMsg = implode(' ', $succMsg);
+    @endphp
+    <div class="alert alert-success mb-4 border-0 shadow-sm"><i class="bi bi-check-circle-fill me-2"></i>{{ $succMsg }}</div>
+  @endif
+
+  @if($errors->any())
+    <div class="alert-danger mb-4">
+      @foreach($errors->all() as $error)
+        <div><i class="bi bi-exclamation-triangle-fill me-2"></i>{{ $error }}</div>
+      @endforeach
+    </div>
+  @endif
+
+  @if(!$isRejected)
+    {{-- ── SEPARATE CARD: INVOICE DETAILS & OPTIONAL E-WAY BILL ── --}}
+    <div class="od-card">
+      <div class="od-card-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <div class="d-flex align-items-center gap-2">
+          <span class="icon-badge" style="background:#fef3c7;color:#92400e"><i class="bi bi-file-earmark-text-fill"></i></span>
+          <span>Invoice Details (Mandatory for Out For Delivery)</span>
+          @if($hasSellerInvoiceBoth)
+            <span class="badge bg-success ms-1">Tax Invoice Ready</span>
+          @else
+            <span class="badge bg-warning text-dark ms-1">Invoice Upload Pending</span>
+          @endif
+        </div>
+        <div class="d-flex gap-2">
+          <a href="{{ route('order.orderinvoice', ['order' => $order->id, 'doc' => 'invoice']) }}" target="_blank" class="btn btn-sm btn-outline-primary">
+            <i class="bi bi-file-earmark-pdf me-1"></i> {{ $cleanInvNo !== '' ? 'View Tax Invoice PDF' : 'Invoice Format (Preview)' }}
+          </a>
+        </div>
+      </div>
+      <div class="od-card-body">
+        <div class="row g-3 mb-4">
+          <div class="col-md-3 col-sm-6">
+            <div class="p-3 bg-light rounded border">
+              <span class="text-muted d-block small mb-1"><i class="bi bi-hash me-1"></i> Seller Invoice No.</span>
+              <strong class="fs-6 {{ $cleanInvNo !== '' ? 'text-primary' : 'text-muted' }}">{{ $cleanInvNo !== '' ? $cleanInvNo : 'Not Entered' }}</strong>
+            </div>
+          </div>
+          <div class="col-md-3 col-sm-6">
+            <div class="p-3 bg-light rounded border">
+              <span class="text-muted d-block small mb-1"><i class="bi bi-file-pdf me-1"></i> Invoice Receipt</span>
+              @if($cleanInvFile !== '')
+                <a href="{{ Helper::imageUrl($cleanInvFile) }}" target="_blank" class="fw-bold text-success text-decoration-none"><i class="bi bi-download me-1"></i>View / Download</a>
+              @else
+                <strong class="text-danger small">Not Attached</strong>
+              @endif
+            </div>
+          </div>
+          <div class="col-md-3 col-sm-6">
+            <div class="p-3 bg-light rounded border">
+              <span class="text-muted d-block small mb-1"><i class="bi bi-upc-scan me-1"></i> E-Way Bill No. (Optional)</span>
+              <strong class="fs-6 text-dark">{{ $cleanEwayNo !== '' ? $cleanEwayNo : 'Not Provided' }}</strong>
+            </div>
+          </div>
+          <div class="col-md-3 col-sm-6">
+            <div class="p-3 bg-light rounded border">
+              <span class="text-muted d-block small mb-1"><i class="bi bi-paperclip me-1"></i> E-Way Bill File (Optional)</span>
+              @if($cleanEwayFile !== '')
+                <a href="{{ Helper::imageUrl($cleanEwayFile) }}" target="_blank" class="fw-bold text-primary text-decoration-none"><i class="bi bi-download me-1"></i>View / Download</a>
+              @else
+                <span class="text-muted small">Not Attached</span>
+              @endif
+            </div>
+          </div>
+        </div>
+
+        <form method="post" enctype="multipart/form-data" action="{{ route('order.update', $order->id) }}">
+          @csrf
+          <input type="hidden" value="{{ $credit }}" name="credit">
+          <input type="hidden" value="save_invoice_details" name="action">
+          <div class="tracking-grid mb-3">
+            <div>
+              <label class="od-label"><i class="bi bi-file-earmark-text me-1"></i>Seller Invoice No. <span class="text-danger">*</span></label>
+              <input type="text" class="od-input" name="invoiceno" value="{{ $cleanInvNo }}" placeholder="Enter your GST invoice number" required>
+            </div>
+            <div>
+              <label class="od-label"><i class="bi bi-file-pdf me-1"></i>Invoice Receipt (PDF / Image) @if($cleanInvFile === '')<span class="text-danger">*</span>@endif</label>
+              <input type="file" name="invoice_file" accept=".pdf,.jpg,.jpeg,.png,.webp" class="od-input" {{ $cleanInvFile === '' ? 'required' : '' }}>
+            </div>
+            <div>
+              <label class="od-label"><i class="bi bi-upc-scan me-1"></i>E-Way Bill No. (Optional)</label>
+              <input type="text" class="od-input" name="ewaybillno" value="{{ $cleanEwayNo }}" placeholder="Enter 12-digit E-Way Bill No. (optional)">
+            </div>
+            <div>
+              <label class="od-label"><i class="bi bi-paperclip me-1"></i>E-Way Bill File (Optional)</label>
+              <input type="file" name="ewaybill_file" accept=".pdf,.jpg,.jpeg,.png,.webp" class="od-input">
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary px-4 py-2" style="border-radius:8px;font-weight:600;">
+            <i class="bi bi-save me-1"></i> Save Invoice Details
+          </button>
+        </form>
+      </div>
+    </div>
+  @endif
 
   @if($isRejected)
     {{-- ── 1. ORDER REJECTED CARD ── --}}
@@ -570,20 +687,8 @@
                   <input type="text" class="od-input" name="transcontact" placeholder="Contact number">
                 </div>
                 <div>
-                  <label class="od-label"><i class="bi bi-receipt me-1"></i>L.R. No.</label>
-                  <input type="text" class="od-input" name="lrno" placeholder="Enter L.R. No.">
-                </div>
-                <div>
-                  <label class="od-label"><i class="bi bi-file-earmark-text me-1"></i>Invoice No.</label>
-                  <input type="text" class="od-input" name="invoiceno" placeholder="Enter invoice number">
-                </div>
-                <div>
-                  <label class="od-label"><i class="bi bi-paperclip me-1"></i>Billty File</label>
-                  <input type="file" name="builty_file" accept=".pdf,.jpg,.png" class="od-input">
-                </div>
-                <div>
-                  <label class="od-label"><i class="bi bi-file-pdf me-1"></i>Invoice File</label>
-                  <input type="file" name="invoice_file" accept=".pdf,.jpg,.png" class="od-input">
+                  <label class="od-label"><i class="bi bi-paperclip me-1"></i>Bilty / L.R. File</label>
+                  <input type="file" name="builty_file" accept=".pdf,.jpg,.jpeg,.png,.webp" class="od-input">
                 </div>
               </div>
             </div>
@@ -663,21 +768,10 @@
               <input type="text" class="od-input" name="lrno" id="dispatch_lrno" value="{{ $lrno }}" placeholder="Enter L.R. No." required>
             </div>
             <div>
-              <label class="od-label"><i class="bi bi-file-earmark-text me-1"></i>Invoice No. <span class="text-danger">*</span></label>
-              <input type="text" class="od-input" name="invoiceno" id="dispatch_invoiceno" value="{{ $ewaybillno }}" placeholder="Enter invoice number" required>
-            </div>
-            <div>
-              <label class="od-label"><i class="bi bi-paperclip me-1"></i>Billty File</label>
-              <input type="file" name="builty_file" accept=".pdf,.jpg,.png" class="od-input">
+              <label class="od-label"><i class="bi bi-paperclip me-1"></i>Bilty / L.R. File</label>
+              <input type="file" name="builty_file" accept=".pdf,.jpg,.jpeg,.png,.webp" class="od-input">
               @if(!empty($billty) && $billty !== 'NA')
-                <a href="{{ Helper::imageUrl($billty) }}" target="_blank" class="file-link mt-2 d-inline-flex"><i class="bi bi-download"></i> View Uploaded Billty</a>
-              @endif
-            </div>
-            <div>
-              <label class="od-label"><i class="bi bi-file-pdf me-1"></i>Invoice File</label>
-              <input type="file" name="invoice_file" accept=".pdf,.jpg,.png" class="od-input">
-              @if(!empty($invoice) && $invoice !== 'NA')
-                <a href="{{ Helper::imageUrl($invoice) }}" target="_blank" class="file-link mt-2 d-inline-flex"><i class="bi bi-download"></i> View Uploaded Invoice</a>
+                <a href="{{ Helper::imageUrl($billty) }}" target="_blank" class="file-link mt-2 d-inline-flex"><i class="bi bi-download"></i> View Uploaded Bilty</a>
               @endif
             </div>
           </div>
@@ -688,20 +782,20 @@
           </div>
 
           <button type="submit" class="btn-submit" style="background:#2563eb;">
-            <i class="bi bi-truck me-2"></i> Dispatch Order & Submit Tracking
+            <i class="bi bi-truck me-2"></i> Dispatch Order &amp; Submit Tracking
           </button>
         </form>
       </div>
     </div>
 
   @else
-    {{-- ── 4. TRACKING DETAILS (ALREADY DISPATCHED) ── --}}
+    {{-- ── 4. TRACKING DETAILS (SEPARATED LOGISTICS & FREIGHT CARD) ── --}}
     <div class="od-card">
       <div class="od-card-header" style="display:flex;justify-content:space-between;align-items:center;">
         <div class="d-flex align-items-center gap-2">
           <span class="icon-badge" style="background:#dcfce7;color:#166534"><i class="bi bi-truck"></i></span>
-          <span>Tracking Details (Dispatched - To-Pay Freight)</span>
-          <span class="badge bg-success ms-2 px-3 py-1 font-monospace"><i class="bi bi-check-circle-fill me-1"></i> {{ $currentStatusStr ?: 'In Transit' }}</span>
+          <span>Tracking Details (Logistics &amp; To-Pay Freight)</span>
+          <span class="badge bg-success ms-2 px-3 py-1 font-monospace"><i class="bi bi-check-circle-fill me-1"></i> {{ $currentStatusStr ?: 'Out For Delivery' }}</span>
         </div>
         <div>
           <button type="button" class="btn btn-sm btn-outline-secondary me-2" onclick="toggleEditTracking()">
@@ -715,28 +809,22 @@
       <div class="od-card-body">
         {{-- Read-only Tracking Summary Cards --}}
         <div class="row g-3 mb-3">
-          <div class="col-md-3 col-sm-6">
+          <div class="col-md-4 col-sm-6">
             <div class="p-3 bg-light rounded border">
               <span class="text-muted d-block small mb-1"><i class="bi bi-truck me-1"></i> Transporter</span>
               <strong class="fs-6 text-dark">{{ $transname ?: 'N/A' }}</strong>
             </div>
           </div>
-          <div class="col-md-3 col-sm-6">
+          <div class="col-md-4 col-sm-6">
             <div class="p-3 bg-light rounded border">
               <span class="text-muted d-block small mb-1"><i class="bi bi-telephone me-1"></i> Contact</span>
               <strong class="fs-6 text-dark">{{ $transcontact ?: 'N/A' }}</strong>
             </div>
           </div>
-          <div class="col-md-3 col-sm-6">
+          <div class="col-md-4 col-sm-6">
             <div class="p-3 bg-light rounded border">
               <span class="text-muted d-block small mb-1"><i class="bi bi-receipt me-1"></i> L.R. Number</span>
               <strong class="fs-6 text-primary">{{ $lrno ?: 'N/A' }}</strong>
-            </div>
-          </div>
-          <div class="col-md-3 col-sm-6">
-            <div class="p-3 bg-light rounded border">
-              <span class="text-muted d-block small mb-1"><i class="bi bi-file-earmark-text me-1"></i> Invoice Number</span>
-              <strong class="fs-6 text-dark">{{ $ewaybillno ?: 'N/A' }}</strong>
             </div>
           </div>
         </div>
@@ -744,18 +832,10 @@
         <div class="d-flex gap-3 flex-wrap align-items-center mb-2">
           @if(!empty($billty) && $billty !== 'NA')
             <a href="{{ Helper::imageUrl($billty) }}" target="_blank" class="btn btn-sm btn-outline-success">
-              <i class="bi bi-file-earmark-arrow-down me-1"></i> Download / View Billty
+              <i class="bi bi-file-earmark-arrow-down me-1"></i> Download / View Bilty
             </a>
           @else
-            <span class="text-muted small"><i class="bi bi-paperclip me-1"></i> Billty: Not attached</span>
-          @endif
-
-          @if(!empty($invoice) && $invoice !== 'NA')
-            <a href="{{ Helper::imageUrl($invoice) }}" target="_blank" class="btn btn-sm btn-outline-primary">
-              <i class="bi bi-file-earmark-pdf me-1"></i> Download / View Invoice
-            </a>
-          @else
-            <span class="text-muted small"><i class="bi bi-file-pdf me-1"></i> Invoice: Not attached</span>
+            <span class="text-muted small"><i class="bi bi-paperclip me-1"></i> Bilty: Not attached</span>
           @endif
         </div>
 
@@ -766,7 +846,7 @@
           </div>
         @endif
 
-        {{-- Collapsible edit form in case seller needs to update LR or files --}}
+        {{-- Collapsible edit form for Tracking Details only --}}
         <div id="editTrackingSection" style="display: none;" class="mt-4 pt-3 border-top">
           <h6 class="font-weight-bold text-dark mb-3"><i class="bi bi-pencil me-1"></i> Update Tracking Information</h6>
           <form method="post" enctype="multipart/form-data" action="{{ route('order.update', $order->id) }}">
@@ -789,16 +869,8 @@
                 <input type="text" class="od-input" name="lrno" value="{{ $lrno }}">
               </div>
               <div>
-                <label class="od-label">Invoice No.</label>
-                <input type="text" class="od-input" name="invoiceno" value="{{ $ewaybillno }}">
-              </div>
-              <div>
-                <label class="od-label">Update Billty File</label>
-                <input type="file" name="builty_file" accept=".pdf,.jpg,.png" class="od-input">
-              </div>
-              <div>
-                <label class="od-label">Update Invoice File</label>
-                <input type="file" name="invoice_file" accept=".pdf,.jpg,.png" class="od-input">
+                <label class="od-label">Update Bilty File</label>
+                <input type="file" name="builty_file" accept=".pdf,.jpg,.jpeg,.png,.webp" class="od-input">
               </div>
             </div>
             <div class="mb-3">
@@ -835,14 +907,15 @@
         <tbody>
           @foreach($status as $key => $lt)
           @php
-            $pillColor = match($lt->status) {
-              'Delivered'         => 'background:#dcfce7;color:#166534',
-              'Order Received'    => 'background:#dbeafe;color:#1d4ed8',
-              'Order Processed'   => 'background:#ede9fe;color:#5b21b6',
-              'In Transit'        => 'background:#fef3c7;color:#92400e',
-              'Out for Delivery'  => 'background:#fce7f3;color:#9d174d',
-              'Returned'          => 'background:#fee2e2;color:#991b1b',
-              default             => 'background:#f1f5f9;color:#475569',
+            $ltLower = strtolower(trim((string) ($lt->status ?? '')));
+            $pillColor = match(true) {
+              str_contains($ltLower, 'deliver') => 'background:#dcfce7;color:#166534',
+              $ltLower === 'order received'     => 'background:#dbeafe;color:#1d4ed8',
+              str_contains($ltLower, 'process') => 'background:#ede9fe;color:#5b21b6',
+              str_contains($ltLower, 'out for') => 'background:#fce7f3;color:#9d174d',
+              $ltLower === 'in transit'         => 'background:#fef3c7;color:#92400e',
+              str_contains($ltLower, 'return') || str_contains($ltLower, 'reject') || str_contains($ltLower, 'cancel') => 'background:#fee2e2;color:#991b1b',
+              default                           => 'background:#f1f5f9;color:#475569',
             };
             $statusTimestamp = !empty($lt->created_at) ? $lt->created_at : ($lt->updated_at ?? null);
             $formattedStatusDt = \App\Helper\Helper::formatIndianDateTime($statusTimestamp, 'd M Y, h:i A', 'Timestamp not recorded');
@@ -859,19 +932,19 @@
           {{-- Add Status Row --}}
           <tr class="add-status-row">
             <td colspan="4">
-              <form method="post" enctype="multipart/form-data" action="{{ route('order.update', $order->id) }}">
+              <form id="statusUpdateForm" method="post" enctype="multipart/form-data" action="{{ route('order.update', $order->id) }}" onsubmit="return validateStatusUpdateForm()">
                 <input type="hidden" value="{{ $order->id }}" name="orderid">
                 <input type="hidden" value="{{ $order->orderno }}" name="orderno">
                 <input type="hidden" value="{{ $order->user_id }}" name="userid">
-                <input type="hidden" value="{{ $buyer->mobile }}" name="buyermobile">
+                <input type="hidden" value="{{ $buyer->mobile ?? '' }}" name="buyermobile">
                 <input type="hidden" value="stausupdate" name="action">
                 @csrf
                 <div class="d-flex gap-3 align-items-end flex-wrap">
                   <div style="min-width:200px">
                     <label class="od-label"><i class="bi bi-list-stars me-1"></i>Status</label>
-                    <select class="od-select" name="status">
+                    <select class="od-select" name="status" id="statusSelectDropdown" required>
                       <option value="">— Select Status —</option>
-                      @foreach(['Order Received','Order Processed','In Transit','Out for Delivery','Delivered','Pending','Returned','Rejected','Completed'] as $opt)
+                      @foreach(['Order Received','Order Processing','Out For Delivery'] as $opt)
                         <option value="{{ $opt }}">{{ $opt }}</option>
                       @endforeach
                     </select>
@@ -885,6 +958,14 @@
                       <i class="bi bi-plus-lg"></i> Add Status
                     </button>
                   </div>
+                </div>
+                <div class="mt-2 small text-muted">
+                  <i class="bi bi-shield-lock me-1"></i>
+                  @if($hasSellerInvoiceBoth)
+                    <span class="text-success fw-semibold">Invoice Number &amp; Invoice Receipt uploaded — ready to mark Out For Delivery.</span>
+                  @else
+                    <span class="text-warning fw-semibold">Note: Upload both Seller Invoice No. &amp; Invoice Receipt in Invoice Details above before setting status to <strong>Out For Delivery</strong>. Order turns <strong>Successfully Delivered</strong> upon Buyer acknowledgement from Order History or after the 21-day window.</span>
+                  @endif
                 </div>
               </form>
             </td>
@@ -972,6 +1053,22 @@
       if (invoiceno && !invoiceno.value.trim()) {
         alert('Please enter Invoice No.');
         invoiceno.focus();
+        return false;
+      }
+      return true;
+    }
+
+    function validateStatusUpdateForm() {
+      const statusSel = document.getElementById('statusSelectDropdown');
+      const selected = statusSel ? statusSel.value : '';
+      if (!selected) {
+        alert('Please select a status.');
+        statusSel?.focus();
+        return false;
+      }
+      const hasInvoiceBoth = {{ $hasSellerInvoiceBoth ? 'true' : 'false' }};
+      if (selected === 'Out For Delivery' && !hasInvoiceBoth) {
+        alert('Please upload both your Seller Invoice Number and Invoice Receipt in the Invoice Details section before changing status to Out For Delivery.');
         return false;
       }
       return true;

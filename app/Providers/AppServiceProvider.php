@@ -70,7 +70,7 @@ HTML)
 
         // Self-healing schema check: runs once per deployment (cached via sentinel file) to avoid per-request metadata queries
         try {
-            $schemaFlag = storage_path('framework/schema_bootstrapped_20261221_v9.flag');
+            $schemaFlag = storage_path('framework/schema_bootstrapped_20261221_v10.flag');
             $shouldRunSchemaCheck = app()->runningUnitTests() || !file_exists($schemaFlag);
 
             if ($shouldRunSchemaCheck) {
@@ -184,6 +184,15 @@ HTML)
                     }
                 }
 
+                if (\Illuminate\Support\Facades\Schema::hasTable('order_tracks') &&
+                    (!\Illuminate\Support\Facades\Schema::hasColumn('order_tracks', 'ewaybillno') ||
+                     !\Illuminate\Support\Facades\Schema::hasColumn('order_tracks', 'ewaybill_file'))) {
+                    $m9 = include base_path('database/migrations/2026_12_21_120001_add_ewaybill_to_order_tracks_and_fulfilments.php');
+                    if (is_object($m9) && method_exists($m9, 'up')) {
+                        $m9->up();
+                    }
+                }
+
                 if (!app()->runningUnitTests() &&
                     \Illuminate\Support\Facades\Schema::hasTable('sliders') &&
                     \Illuminate\Support\Facades\Schema::hasColumn('sliders', 'placement') &&
@@ -200,7 +209,9 @@ HTML)
                     \Illuminate\Support\Facades\Schema::hasTable('seller_settlements') &&
                     \Illuminate\Support\Facades\Schema::hasColumn('seller_settlements', 'commission_invoice_no') &&
                     \Illuminate\Support\Facades\Schema::hasTable('order_tracks') &&
-                    \Illuminate\Support\Facades\Schema::hasColumn('order_tracks', 'transname')) {
+                    \Illuminate\Support\Facades\Schema::hasColumn('order_tracks', 'transname') &&
+                    \Illuminate\Support\Facades\Schema::hasColumn('order_tracks', 'ewaybillno') &&
+                    \Illuminate\Support\Facades\Schema::hasColumn('order_tracks', 'ewaybill_file')) {
                     @file_put_contents($schemaFlag, date('c'));
                 }
             }

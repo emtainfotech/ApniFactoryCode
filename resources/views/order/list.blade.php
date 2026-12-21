@@ -110,14 +110,14 @@
                                              <td>
                                                  @if($isPending)
                                                      <span class="badge bg-warning text-dark px-2 py-1"><i class="fa-regular fa-clock me-1"></i> Pending Seller</span>
-                                                 @elseif(in_array($stLower, ['accepted', 'completed', 'delivered', 'success']))
+                                                 @elseif(str_contains($stLower, 'deliver') || in_array($stLower, ['accepted', 'completed', 'success']))
                                                      <span class="badge bg-success px-2 py-1"><i class="fa-solid fa-check-circle me-1"></i> {{ ucfirst($status) }}</span>
-                                                 @elseif(in_array($stLower, ['processing', 'order processed']))
-                                                     <span class="badge bg-info text-dark px-2 py-1"><i class="fa-solid fa-gear me-1"></i> Processing</span>
-                                                 @elseif(in_array($stLower, ['in transit', 'out for delivery', 'shipped']))
-                                                     <span class="badge bg-primary px-2 py-1"><i class="fa-solid fa-truck me-1"></i> In Transit</span>
-                                                 @elseif(in_array($stLower, ['rejected', 'failed']))
-                                                     <span class="badge bg-danger px-2 py-1"><i class="fa-solid fa-times-circle me-1"></i> Rejected</span>
+                                                 @elseif(str_contains($stLower, 'process'))
+                                                     <span class="badge bg-info text-dark px-2 py-1"><i class="fa-solid fa-gear me-1"></i> {{ ucfirst($status) }}</span>
+                                                 @elseif(str_contains($stLower, 'out for') || in_array($stLower, ['in transit', 'shipped', 'dispatched']))
+                                                     <span class="badge bg-primary px-2 py-1"><i class="fa-solid fa-truck me-1"></i> {{ ucfirst($status) }}</span>
+                                                 @elseif(in_array($stLower, ['rejected', 'failed', 'cancelled']))
+                                                     <span class="badge bg-danger px-2 py-1"><i class="fa-solid fa-times-circle me-1"></i> {{ ucfirst($status) }}</span>
                                                  @else
                                                      <span class="badge bg-secondary px-2 py-1">{{ ucfirst($status) }}</span>
                                                  @endif

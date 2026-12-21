@@ -63,10 +63,12 @@ class SellerInvoiceAndSettlementFlowTest extends TestCase
         $this->assertTrue(method_exists(OrderController::class, 'renderOrderInvoicePdfBytes'));
 
         $ctrlSrc = file_get_contents(app_path('Http/Controllers/OrderController.php'));
-        $this->assertStringContainsString('Order-Invoice-', $ctrlSrc);
+        $this->assertStringContainsString('Order-Details-Receipt-', $ctrlSrc);
         $this->assertStringContainsString('$sellerEmail', $ctrlSrc);
         $this->assertStringContainsString("'seller_invoice_url'", $ctrlSrc);
-        $this->assertStringContainsString('upload_seller_invoice', $ctrlSrc);
+        $this->assertStringContainsString("'order_details_receipt_url'", $ctrlSrc);
+        $this->assertStringContainsString('save_invoice_details', $ctrlSrc);
+        $this->assertStringContainsString('acknowledgeDelivery', $ctrlSrc);
     }
 
     public function test_commission_and_settlement_pdf_blade_matches_statement_format_without_accounting_guide(): void
@@ -126,12 +128,13 @@ class SellerInvoiceAndSettlementFlowTest extends TestCase
         $this->assertFileExists($hubPath);
         $content = file_get_contents($hubPath);
 
-        $this->assertStringContainsString('Order Invoices', $content);
+        $this->assertStringContainsString('Order Details Receipts', $content);
         $this->assertStringContainsString('Commission &amp; Settlement', $content);
         $this->assertStringContainsString('Seller Invoices &amp; LR', $content);
         $this->assertStringContainsString('Marketing Invoices', $content);
         $this->assertStringContainsString('No Marketing Invoices Available', $content);
         $this->assertStringNotContainsString('Generate Credit Notes', $content);
+        $this->assertStringNotContainsString("'INV-' . \$order->orderno", file_get_contents(app_path('Http/Controllers/SellerInvoiceHubController.php')));
 
         $compiled = Blade::compileString($content);
         $tmpFile = tempnam(sys_get_temp_dir(), 'blade_seller_hub_') . '.php';

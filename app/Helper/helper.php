@@ -706,6 +706,16 @@ class Helper {
                  $table->string('transname')->nullable()->after('orderno');
              });
          }
+         if (!\Illuminate\Support\Facades\Schema::hasColumn('order_tracks', 'ewaybillno')) {
+             \Illuminate\Support\Facades\Schema::table('order_tracks', function (\Illuminate\Database\Schema\Blueprint $table) {
+                 $table->string('ewaybillno')->nullable()->after('invoiceno');
+             });
+         }
+         if (!\Illuminate\Support\Facades\Schema::hasColumn('order_tracks', 'ewaybill_file')) {
+             \Illuminate\Support\Facades\Schema::table('order_tracks', function (\Illuminate\Database\Schema\Blueprint $table) {
+                 $table->string('ewaybill_file')->nullable()->after('invoice');
+             });
+         }
 
          $cachedColumns = \Illuminate\Support\Facades\Schema::getColumnListing('order_tracks');
          return $cachedColumns;

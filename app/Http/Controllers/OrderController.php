@@ -177,18 +177,18 @@ class OrderController extends Controller
             $cmpmoblie = Company::where("user_id",$sellerid)->first();
             $orderRowForNotify = $orderRow ?? DB::table("orders")->where("orderno", $orderNo)->first();
             $orderInvoicePdfBytes = '';
-            $orderInvoiceUrl = url('/invoice/order/' . $orderNo);
+            $orderInvoiceUrl = url('/invoice/order/' . $orderNo . '?doc=order_details');
             try {
                 $ordModelForPdf = Order::where("orderno", $orderNo)->first();
                 if ($ordModelForPdf) {
-                    $orderInvoicePdfBytes = $this->renderOrderInvoicePdfBytes($ordModelForPdf);
+                    $orderInvoicePdfBytes = $this->renderOrderInvoicePdfBytes($ordModelForPdf, 'order_details');
                 }
             } catch (\Throwable $e) {
                 $orderInvoicePdfBytes = '';
             }
             $invoiceAttachment = $orderInvoicePdfBytes !== '' ? [[
                 'data' => $orderInvoicePdfBytes,
-                'name' => "Order-Invoice-{$orderNo}.pdf",
+                'name' => "Order-Details-Receipt-{$orderNo}.pdf",
                 'mime' => 'application/pdf',
             ]] : [];
 
@@ -197,11 +197,11 @@ class OrderController extends Controller
                 try { $this->sendtosellerthatorderreceived($mobile,$orderNo,$cmpmoblie->name); } catch (\Throwable $e) {}
             }
             $sellerTargetUrl = $orderRowForNotify ? url('/seller/order/' . $orderRowForNotify->id) : url('/seller/invoices?tab=order-invoices');
-            $body = "New Order #{$orderNo} Received. Order Invoice is attached/available — please accept and upload your Seller Invoice, Transport & LR details.";
+            $body = "New Order #{$orderNo} Received. Order Details Receipt is attached — please accept and upload your Seller Invoice, Transport & LR details.";
             $savenotification = [
                 "user_id"     => $sellerid,
                 "customer_id" => null,
-                "title"       => "New Order #{$orderNo} & Order Invoice",
+                "title"       => "New Order #{$orderNo} & Order Details Receipt",
                 "msg"         => $body,
                 "screen"      => "seller_order",
                 "screenid"    => (string) ($orderRowForNotify?->id ?? $orderNo),
@@ -213,18 +213,18 @@ class OrderController extends Controller
             ];
             try { DB::table("notifications")->insert($savenotification); } catch (\Throwable $e) {}
 
-            // Send the SAME Order Invoice PDF sent to buyer to the seller via email as well
+            // Send the permanent Order Details Receipt PDF to the seller via email as well
             try {
                 $sellerUserRow = DB::table('users')->find($sellerid);
                 $sellerEmail = $cmpmoblie?->email ?: ($sellerUserRow?->email ?? '');
                 if ($sellerEmail && filter_var($sellerEmail, FILTER_VALIDATE_EMAIL)) {
                     $this->sendemailfromapnifactory($sellerEmail, [
-                        "New Order #{$orderNo} & Order Invoice - ApniFactory",
+                        "New Order #{$orderNo} - Order Details Receipt - Apni Factory",
                         "<h2>New Paid Order #{$orderNo} Received</h2>"
                         . "<p>Buyer: <strong>" . e($token?->name ?? 'Customer') . "</strong></p>"
-                        . "<p>The same Apni Factory Order Invoice sent to the buyer is attached with this email.</p>"
-                        . "<p>Please open your <a href=\"{$sellerTargetUrl}\">Seller Order Panel</a> to accept the order and upload your <strong>Seller Invoice Number, Invoice File, Transport Name/Number &amp; L.R. Number</strong>.</p>"
-                        . "<p><a href=\"{$orderInvoiceUrl}\">View Order Invoice Online</a></p>",
+                        . "<p>The Order Details Receipt (permanently formatted as Order Details without an invoice number) is attached with this email.</p>"
+                        . "<p>Please open your <a href=\"{$sellerTargetUrl}\">Seller Order Panel</a> to accept the order and upload your <strong>Seller Invoice Number, Invoice Receipt, Transport Name/Number &amp; L.R. Number</strong>.</p>"
+                        . "<p><a href=\"{$orderInvoiceUrl}\">View Order Details Receipt Online</a></p>",
                     ], $invoiceAttachment);
                 }
             } catch (\Throwable $e) {}
@@ -248,11 +248,11 @@ class OrderController extends Controller
             if ($token && !empty($token->email)) {
                 try {
                     $this->sendemailfromapnifactory($token->email, [
-                        "Order #{$orderNo} Confirmed & Order Invoice - ApniFactory",
+                        "Order #{$orderNo} Confirmed - Order Details Receipt - Apni Factory",
                         "<h2>Thank you for your order!</h2>"
                         . "<p>Your payment for Order <strong>#{$orderNo}</strong> has been received via PayU.</p>"
                         . "<p>Transaction ID: {$payid}</p>"
-                        . "<p>Your Order Invoice is attached and can also be viewed <a href=\"{$orderInvoiceUrl}\">here</a>.</p>",
+                        . "<p>Your Order Details Receipt is attached and can also be viewed <a href=\"{$orderInvoiceUrl}\">here</a>. Your Seller Tax Invoice will be available once dispatched and delivered.</p>",
                     ], $invoiceAttachment);
                 } catch (\Throwable $e) {}
             }
@@ -695,6 +695,18 @@ class OrderController extends Controller
                 $ord["company_location"] = $comp ? trim(collect([$comp->city, $comp->state])->filter(fn ($v) => !in_array(strtoupper(trim((string)$v)), ['', 'NA', 'N/A', 'NULL'], true))->implode(', ')) : '';
                 $ord["cancel_window"] = $windowService->computeCancelWindow($ord, $ordStatuses, $ordFulfilment);
                 $ord["return_exchange_window"] = $windowService->computeReturnExchangeWindow($ord, $ordStatuses, $ordFulfilment);
+
+                $isDeliv = $ordStatuses->contains(fn ($s) => str_contains(strtolower((string) ($s->status ?? '')), 'deliver') || str_contains(strtolower((string) ($s->status ?? '')), 'complet'))
+                    || ($ordFulfilment && (!empty($ordFulfilment->buyer_acknowledged_at) || in_array(strtolower((string) $ordFulfilment->fulfilment_status), ['delivered', 'completed'], true)));
+                $isCancelled = $ordStatuses->contains(fn ($s) => str_contains(strtolower((string) ($s->status ?? '')), 'cancel') || str_contains(strtolower((string) ($s->status ?? '')), 'reject'));
+                $isOutOrDispatched = $ordStatuses->contains(fn ($s) => str_contains(strtolower((string) ($s->status ?? '')), 'out for') || str_contains(strtolower((string) ($s->status ?? '')), 'transit') || str_contains(strtolower((string) ($s->status ?? '')), 'dispatch'))
+                    || ($ordFulfilment && $ordFulfilment->isDispatched());
+                $ord["is_delivered"] = $isDeliv;
+                $ord["can_acknowledge"] = !$isDeliv && !$isCancelled && $isOutOrDispatched;
+                $ord["seller_fulfilment_id"] = $ordFulfilment?->id;
+                $ord["order_details_receipt_url"] = url('/invoice/order/' . $ord->orderno . '?doc=order_details');
+                $ord["invoice_format_url"] = url('/invoice/order/' . $ord->orderno . '?doc=invoice');
+
                 $ordr[] = $ord;
             }
         }
@@ -878,25 +890,44 @@ class OrderController extends Controller
             return str_contains($st, 'deliver') || str_contains($st, 'complet');
         }) || ($fulfilment && (!empty($fulfilment->buyer_acknowledged_at) || in_array(strtolower((string) $fulfilment->fulfilment_status), ['delivered', 'completed'], true)));
 
+        $isCancelled = $data['status']->contains(function ($s) {
+            $st = strtolower(trim((string) ($s->status ?? '')));
+            return str_contains($st, 'cancel') || str_contains($st, 'reject');
+        });
+        $isOutOrDispatched = $data['status']->contains(function ($s) {
+            $st = strtolower(trim((string) ($s->status ?? '')));
+            return str_contains($st, 'out for') || str_contains($st, 'transit') || str_contains($st, 'dispatch');
+        }) || ($fulfilment && $fulfilment->isDispatched());
+
         $rawInvNo = trim((string) ($data['track']?->invoiceno ?? $fulfilment?->seller_invoice_no ?? ''));
         $rawInvFile = trim((string) ($data['track']?->invoice ?? $fulfilment?->seller_invoice_path ?? ''));
         $cleanSellerInvNo = ($rawInvNo !== '' && strtoupper($rawInvNo) !== 'NA') ? $rawInvNo : null;
         $hasSellerInvFile = ($rawInvFile !== '' && strtoupper($rawInvFile) !== 'NA');
         $sellerInvoiceDownloadUrl = ($isDelivered && $hasSellerInvFile) ? Helper::imageUrl($rawInvFile) : null;
 
+        $rawEwayNo = trim((string) ($data['track']?->ewaybillno ?? $fulfilment?->ewaybill_no ?? ''));
+        $rawEwayFile = trim((string) ($data['track']?->ewaybill_file ?? $fulfilment?->ewaybill_path ?? ''));
+        $cleanEwayNo = ($rawEwayNo !== '' && strtoupper($rawEwayNo) !== 'NA') ? $rawEwayNo : null;
+        $ewayUrl = ($isDelivered && $rawEwayFile !== '' && strtoupper($rawEwayFile) !== 'NA') ? Helper::imageUrl($rawEwayFile) : null;
+
         if(!empty($data['track'])){
             if($data['track']->lrno!='' && $data['track']->lrno!='NA'){
-                $data['invoiceurl'] = url('/invoice/order/'.$orderno);
+                $data['invoiceurl'] = url('/invoice/order/'.$orderno.'?doc=invoice');
             } else {
-                $data['invoiceurl'] = $isDelivered ? url('/invoice/order/'.$orderno) : null;
+                $data['invoiceurl'] = $isDelivered ? url('/invoice/order/'.$orderno.'?doc=invoice') : null;
             }
         } else {
-            $data['invoiceurl'] = $isDelivered ? url('/invoice/order/'.$orderno) : null;
+            $data['invoiceurl'] = $isDelivered ? url('/invoice/order/'.$orderno.'?doc=invoice') : null;
         }
+        $data['order_details_receipt_url'] = url('/invoice/order/' . $orderno . '?doc=order_details');
         $data['is_delivered'] = $isDelivered;
+        $data['can_acknowledge'] = !$isDelivered && !$isCancelled && $isOutOrDispatched;
+        $data['seller_fulfilment_id'] = $fulfilment?->id;
         $data['seller_invoice_no'] = $isDelivered ? $cleanSellerInvNo : null;
         $data['seller_invoice_url'] = $sellerInvoiceDownloadUrl;
         $data['seller_invoice_uploaded'] = ($cleanSellerInvNo !== null || $hasSellerInvFile);
+        $data['ewaybill_no'] = $isDelivered ? $cleanEwayNo : null;
+        $data['ewaybill_url'] = $ewayUrl;
 
         $windowService = app(\App\Services\OrderWindowPolicyService::class);
         $data['cancel_window'] = $windowService->computeCancelWindow($order, $data['status'], $fulfilment, $data['track']);
@@ -970,6 +1001,63 @@ class OrderController extends Controller
                 'msg'    => $firstMsg,
                 'errors' => $errors,
             ], $statusCode);
+        }
+    }
+
+    /**
+     * POST /api/order/acknowledge
+     * Buyer acknowledges delivery from Order History, marking status as Successfully Delivered.
+     */
+    public function acknowledgeDelivery(Request $request)
+    {
+        $orderNo = trim((string) ($request->input('orderno') ?? ''));
+        $orderId = (int) $request->input('order_id', 0);
+        $customerId = (int) ($request->input('customer_id') ?? $request->input('userid') ?? $request->user()?->id ?? 0);
+        $notes = trim((string) ($request->input('notes') ?? ''));
+
+        if ($orderId <= 0 && $orderNo === '') {
+            return response()->json(['status' => false, 'code' => 422, 'msg' => 'Order number or ID is required.'], 422);
+        }
+
+        $order = $orderId > 0
+            ? Order::find($orderId)
+            : Order::where('orderno', $orderNo)->first();
+
+        if (!$order) {
+            return response()->json(['status' => false, 'code' => 404, 'msg' => 'Order not found.'], 404);
+        }
+
+        $effectiveCustomerId = $customerId > 0 ? $customerId : (int) $order->customer_id;
+        if ((int) $order->customer_id !== $effectiveCustomerId) {
+            return response()->json(['status' => false, 'code' => 403, 'msg' => 'Unauthorized to acknowledge this order.'], 403);
+        }
+
+        try {
+            $fulfilmentService = app(\App\Services\SellerFulfilmentService::class);
+            $fulfilment = $fulfilmentService->getOrCreateFulfilment($order);
+            $customerName = (string) ($order->customer?->name ?? 'Buyer');
+            $updated = $fulfilmentService->acknowledgeReceipt(
+                $fulfilment,
+                $effectiveCustomerId,
+                $customerName,
+                $notes !== '' ? $notes : null
+            );
+
+            return response()->json([
+                'status' => true,
+                'code'   => 100,
+                'msg'    => 'Order acknowledged and marked Successfully Delivered.',
+                'data'   => $updated,
+            ]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $errors = $e->errors();
+            $firstMsg = collect($errors)->flatten()->first() ?: 'Unable to acknowledge delivery.';
+            return response()->json([
+                'status' => false,
+                'code'   => 422,
+                'msg'    => $firstMsg,
+                'errors' => $errors,
+            ], 422);
         }
     }
 
@@ -1164,6 +1252,10 @@ class OrderController extends Controller
             })
             ->first();
 
+        $data['fulfilment'] = \Illuminate\Support\Facades\Schema::hasTable('seller_fulfilments')
+            ? \App\Models\SellerFulfilment::where("order_id", $order->id)->first()
+            : null;
+
         $data['status'] = DB::table("order_status")
             ->where(function($q) use ($orderno, $order) {
                 $q->where("order_no", $orderno)
@@ -1175,7 +1267,7 @@ class OrderController extends Controller
         $coupon_code = !empty($order->coupon_code) ? json_decode($order->coupon_code) : null; 
         return view('order.detail', $data);
     }
-    public function renderOrderInvoicePdfBytes(Order $order): string
+    public function renderOrderInvoicePdfBytes(Order $order, string $docType = 'invoice'): string
     {
         require_once public_path().'/mpdf/vendor/autoload.php';
         $mpdf = new \Mpdf\Mpdf([
@@ -1192,6 +1284,9 @@ class OrderController extends Controller
         $buyer = Customer::where("id", $order->customer_id)->first();
         $track = DB::table("order_tracks")->where("order_id", $order->id)->first()
             ?: DB::table("order_tracks")->where("orderno", $orderno)->first();
+        $fulfilment = \Illuminate\Support\Facades\Schema::hasTable('seller_fulfilments')
+            ? \App\Models\SellerFulfilment::where("order_id", $order->id)->first()
+            : null;
 
         $sellerName = $seller?->name ?: ($sellerUser?->name ?: 'Apni Factory');
         $sellerAddressParts = array_filter([$seller?->city, $seller?->state, $seller?->pincode]);
@@ -1262,51 +1357,74 @@ class OrderController extends Controller
             } catch (\Throwable $e) {}
         }
 
-        $rawInvNo = trim((string) ($track?->invoiceno ?? ''));
-        $invoiceNo = ($rawInvNo !== '' && strtoupper($rawInvNo) !== 'NA') ? $rawInvNo : ('INV-' . $orderno);
-        $invoiceDate = $track?->created_at ? \Carbon\Carbon::parse($track->created_at)->format('d-M-Y') : ($order->created_at ? \Carbon\Carbon::parse($order->created_at)->format('d-M-Y') : now()->format('d-M-Y'));
-        $orderDate = $order->created_at ? \Carbon\Carbon::parse($order->created_at)->format('d-m-Y') : now()->format('d-m-Y');
+        $rawInvNo = trim((string) ($track?->invoiceno ?? $fulfilment?->seller_invoice_no ?? ''));
+        $sellerInvNo = ($rawInvNo !== '' && strtoupper($rawInvNo) !== 'NA') ? $rawInvNo : '';
+        $isPermanentOrderDetails = in_array(strtolower(trim($docType)), ['order_details', 'details', 'receipt', 'order_receipt'], true);
+        $isTaxInvoice = !$isPermanentOrderDetails && ($sellerInvNo !== '');
+
+        $documentTitle = $isTaxInvoice ? 'TAX INVOICE' : 'ORDER DETAILS';
+        $invoiceNoDisplay = $isTaxInvoice ? $sellerInvNo : '';
+        $invoiceDate = $track?->updated_at
+            ? Helper::formatIndianDateTime($track->updated_at, 'd M Y', '', false)
+            : Helper::formatIndianDateTime($order->created_at ?? now(), 'd M Y', now()->setTimezone('Asia/Kolkata')->format('d M Y'), false);
+        $orderDate = Helper::formatIndianDateTime($order->created_at ?? now(), 'd M Y, h:i A', now()->setTimezone('Asia/Kolkata')->format('d M Y, h:i A'));
+        $dispatchDateRaw = $fulfilment?->dispatched_at ?: ($track?->updated_at ?: $track?->created_at);
+        $dispatchDate = $dispatchDateRaw
+            ? Helper::formatIndianDateTime($dispatchDateRaw, 'd M Y', $orderDate, false)
+            : 'Pending Dispatch';
+
+        $rawEwayNo = trim((string) ($track?->ewaybillno ?? $fulfilment?->ewaybill_no ?? ''));
+        $ewayBillNo = ($rawEwayNo !== '' && strtoupper($rawEwayNo) !== 'NA') ? $rawEwayNo : '';
+
+        $rawTransName = trim((string) ($track?->transname ?? $fulfilment?->transporter_name ?? ''));
+        $rawLrNo = trim((string) ($track?->lrno ?? $fulfilment?->lr_number ?? ''));
+        $rawTransContact = trim((string) ($track?->transcontact ?? $fulfilment?->transporter_contact ?? ''));
 
         $data = [
-            'seller_name'        => $sellerName,
-            'seller_address'     => $sellerAddress,
-            'seller_gstin'       => $sellerGstin,
-            'buyer_name'         => $buyerName,
-            'buyer_address'      => $buyerAddress,
-            'buyer_gstin'        => $buyerGstin,
-            'invoice_no'         => $invoiceNo,
-            'invoice_date'       => $invoiceDate,
-            'order_id'           => $orderno,
-            'order_date'         => $orderDate,
-            'placeofsupply'      => $sellerState,
-            'placeofdelivery'    => $placeOfDelivery,
-            'orderdetail'        => $orderdetail,
-            'subtotal'           => floatval($order->netamount ?? 0),
-            'sellercouponamount' => floatval($order->sellercouponamount ?? 0),
-            'admincouponamount'  => floatval($order->admincouponamount ?? 0),
-            'nettaxableamount'   => floatval($order->netamount ?? 0),
-            'taxis'              => $taxis,
-            'cgst'               => $cgst,
-            'sgst'               => $sgst,
-            'igst'               => $igst,
-            'tax'                => $taxamount,
-            'grandtotal'         => floatval($order->grandtotal ?? 0),
-            'amount_in_words'    => $amount_in_words,
-            'dispatch_date'      => $track?->created_at ? \Carbon\Carbon::parse($track->created_at)->format('d-M-Y') : $orderDate,
-            'transporter'        => $track?->transname ?? 'N/A',
-            'lr_no'              => $track?->lrno ?? 'N/A',
-            'transportno'        => $track?->transcontact ?? 'N/A',
-            'note'               => $track?->text ?? '',
-            'dispatchfrom'       => $dispatchFrom,
-            'dispatchto'         => $dispatchTo,
+            'document_title'          => $documentTitle,
+            'is_tax_invoice'          => $isTaxInvoice,
+            'is_permanent_details'    => $isPermanentOrderDetails,
+            'seller_name'             => $sellerName,
+            'seller_address'          => $sellerAddress,
+            'seller_gstin'            => $sellerGstin,
+            'buyer_name'              => $buyerName,
+            'buyer_address'           => $buyerAddress,
+            'buyer_gstin'             => $buyerGstin,
+            'invoice_no'              => $invoiceNoDisplay,
+            'invoice_date'            => $invoiceDate,
+            'eway_bill_no'            => $ewayBillNo,
+            'order_id'                => $orderno,
+            'order_date'              => $orderDate,
+            'placeofsupply'           => $sellerState,
+            'placeofdelivery'         => $placeOfDelivery,
+            'orderdetail'             => $orderdetail,
+            'subtotal'                => floatval($order->netamount ?? 0),
+            'sellercouponamount'      => floatval($order->sellercouponamount ?? 0),
+            'admincouponamount'       => floatval($order->admincouponamount ?? 0),
+            'nettaxableamount'        => floatval($order->netamount ?? 0),
+            'taxis'                   => $taxis,
+            'cgst'                    => $cgst,
+            'sgst'                    => $sgst,
+            'igst'                    => $igst,
+            'tax'                     => $taxamount,
+            'grandtotal'              => floatval($order->grandtotal ?? 0),
+            'amount_in_words'         => $amount_in_words,
+            'dispatch_date'           => $dispatchDate,
+            'transporter'             => ($rawTransName !== '' && strtoupper($rawTransName) !== 'NA') ? $rawTransName : 'Pending Dispatch',
+            'lr_no'                   => ($rawLrNo !== '' && strtoupper($rawLrNo) !== 'NA') ? $rawLrNo : 'Pending',
+            'transportno'             => ($rawTransContact !== '' && strtoupper($rawTransContact) !== 'NA') ? $rawTransContact : '—',
+            'note'                    => trim((string) ($track?->text ?? '')) ?: '—',
+            'dispatchfrom'            => $dispatchFrom,
+            'dispatchto'              => $dispatchTo,
         ];
 
         $html = view('order.orderinvoice', $data)->render();
         $mpdf->WriteHTML($html);
-        return $mpdf->Output("invoice-{$orderno}.pdf", 'S');
+        $prefix = $isTaxInvoice ? 'tax-invoice' : 'order-details';
+        return $mpdf->Output("{$prefix}-{$orderno}.pdf", 'S');
     }
 
-    public function invoiceforappuser($orderno){
+    public function invoiceforappuser(Request $request, $orderno){
         $order = is_numeric($orderno)
             ? (Order::find($orderno) ?: Order::where("orderno", $orderno)->first())
             : Order::where("orderno", $orderno)->first();
@@ -1314,15 +1432,17 @@ class OrderController extends Controller
             abort(404, 'Order not found.');
         }
 
-        $pdfContent = $this->renderOrderInvoicePdfBytes($order);
+        $docType = (string) $request->query('doc', $request->query('mode', 'invoice'));
+        $pdfContent = $this->renderOrderInvoicePdfBytes($order, $docType);
+        $slug = in_array(strtolower(trim($docType)), ['order_details', 'details', 'receipt', 'order_receipt'], true) ? 'order-details' : 'invoice';
 
         return Response::make($pdfContent, 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="invoice-' . $order->orderno . '.pdf"'
+            'Content-Disposition' => 'inline; filename="' . $slug . '-' . $order->orderno . '.pdf"'
         ]); 
     }
 
-    public function OrderInvoiceForSeller($identifier)
+    public function OrderInvoiceForSeller(Request $request, $identifier)
     {
         $order = is_numeric($identifier)
             ? (Order::find($identifier) ?: Order::where("orderno", $identifier)->first())
@@ -1336,11 +1456,13 @@ class OrderController extends Controller
             abort(403, 'Unauthorized.');
         }
 
-        $pdfContent = $this->renderOrderInvoicePdfBytes($order);
+        $docType = (string) $request->query('doc', $request->query('mode', 'invoice'));
+        $pdfContent = $this->renderOrderInvoicePdfBytes($order, $docType);
+        $slug = in_array(strtolower(trim($docType)), ['order_details', 'details', 'receipt', 'order_receipt'], true) ? 'order-details' : 'order-invoice-format';
 
         return Response::make($pdfContent, 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="order-invoice-' . $order->orderno . '.pdf"'
+            'Content-Disposition' => 'inline; filename="' . $slug . '-' . $order->orderno . '.pdf"'
         ]);
     }
 
@@ -1356,9 +1478,13 @@ class OrderController extends Controller
         $transContact = trim((string) ($fields['transcontact'] ?? $fields['transporter_contact'] ?? ''));
         $lrNo = trim((string) ($fields['lrno'] ?? $fields['lr_number'] ?? ''));
         $billtyPath = trim((string) ($fields['billty'] ?? $fields['lr_document_path'] ?? ''));
+        $ewayBillNo = trim((string) ($fields['ewaybillno'] ?? $fields['ewaybill_no'] ?? ''));
+        $ewayBillPath = trim((string) ($fields['ewaybill_file'] ?? $fields['ewaybill_path'] ?? ''));
 
         $cleanInvNo = ($invNo !== '' && strtoupper($invNo) !== 'NA') ? $invNo : null;
         $cleanInvPath = ($invPath !== '' && strtoupper($invPath) !== 'NA') ? $invPath : null;
+        $cleanEwayNo = ($ewayBillNo !== '' && strtoupper($ewayBillNo) !== 'NA') ? $ewayBillNo : null;
+        $cleanEwayPath = ($ewayBillPath !== '' && strtoupper($ewayBillPath) !== 'NA') ? $ewayBillPath : null;
 
         try {
             if (\Illuminate\Support\Facades\Schema::hasTable('seller_fulfilments')) {
@@ -1370,6 +1496,12 @@ class OrderController extends Controller
                 if ($cleanInvPath && \Illuminate\Support\Facades\Schema::hasColumn('seller_fulfilments', 'seller_invoice_path')) {
                     $fUpdates['seller_invoice_path'] = $cleanInvPath;
                     $fUpdates['seller_invoice_uploaded_at'] = now();
+                }
+                if ($cleanEwayNo && \Illuminate\Support\Facades\Schema::hasColumn('seller_fulfilments', 'ewaybill_no')) {
+                    $fUpdates['ewaybill_no'] = $cleanEwayNo;
+                }
+                if ($cleanEwayPath && \Illuminate\Support\Facades\Schema::hasColumn('seller_fulfilments', 'ewaybill_path')) {
+                    $fUpdates['ewaybill_path'] = $cleanEwayPath;
                 }
                 if ($transName !== '') {
                     $fUpdates['transporter_name'] = $transName;
@@ -1524,9 +1656,33 @@ class OrderController extends Controller
         }       */
         if($action=='stausupdate'){ 
             $newStatus = trim((string) $request->status);
-            if ($newStatus === '') {
-                return back()->withErrors(["Please select a status before adding."]);
+            $allowedSellerStatuses = ['Order Received', 'Order Processing', 'Out For Delivery'];
+            if ($newStatus === '' || !in_array($newStatus, $allowedSellerStatuses, true)) {
+                return back()->withErrors(["Please select one of the allowed statuses: Order Received, Order Processing, or Out For Delivery."]);
             }
+
+            if ($newStatus === 'Out For Delivery') {
+                $existingTrack = DB::table('order_tracks')
+                    ->where(function ($q) use ($order) {
+                        $q->where('order_id', $order->id)->orWhere('orderno', $order->orderno);
+                    })
+                    ->first();
+                $existingFulfilment = \Illuminate\Support\Facades\Schema::hasTable('seller_fulfilments')
+                    ? \App\Models\SellerFulfilment::where('order_id', $order->id)->first()
+                    : null;
+
+                $savedInvNo = trim((string) ($existingTrack?->invoiceno ?? $existingFulfilment?->seller_invoice_no ?? ''));
+                $savedInvFile = trim((string) ($existingTrack?->invoice ?? $existingFulfilment?->seller_invoice_path ?? ''));
+                $hasInvNo = $savedInvNo !== '' && strtoupper($savedInvNo) !== 'NA';
+                $hasInvFile = $savedInvFile !== '' && strtoupper($savedInvFile) !== 'NA';
+
+                if (!$hasInvNo || !$hasInvFile) {
+                    return back()->withErrors([
+                        'To change order status to Out For Delivery, please upload both your Seller Invoice Number and Invoice Receipt file in the Invoice Details section first.'
+                    ]);
+                }
+            }
+
             $statusMsg = trim((string) ($request->msg ?? ''));
             $nowTs = now();
             $arry = array( 
@@ -1542,6 +1698,18 @@ class OrderController extends Controller
             try {
                 \Illuminate\Support\Facades\Cache::forget("seller_pending_orders_{$order->user_id}");
                 \App\Helper\Helper::$orderStatusCache = [];
+                if ($newStatus === 'Out For Delivery') {
+                    app(\App\Services\SellerPayoutService::class)->anchorDispatchWindow($order, $nowTs);
+                    if (\Illuminate\Support\Facades\Schema::hasTable('seller_fulfilments')) {
+                        $fulfilment = app(\App\Services\SellerFulfilmentService::class)->getOrCreateFulfilment($order);
+                        if (!$fulfilment->dispatched_at) {
+                            $fulfilment->update([
+                                'fulfilment_status' => \App\Models\SellerFulfilment::STATUS_DISPATCHED,
+                                'dispatched_at'     => $nowTs,
+                            ]);
+                        }
+                    }
+                }
             } catch (\Throwable $e) {}
          ///////////////////SEND TO buyer that order status updated
             $formatted_date = \App\Helper\Helper::formatIndianDateTime($nowTs, 'F j, Y, h:i A');
@@ -1659,31 +1827,93 @@ class OrderController extends Controller
             return back()->withSuccess(["Order #{$orderno} has been rejected."]);
         }
 
-        // 2. DISPATCH ORDER ACTION (Tracking Details provided at time of dispatch)
+        // 2a. DEDICATED INVOICE DETAILS ACTION (Invoice No, Invoice Receipt, Optional E-Way Bill No & File)
+        if ($action == 'save_invoice_details') {
+            $request->validate([
+                'invoiceno'     => 'required|string|max:100',
+                'invoice_file'  => 'nullable|file|mimes:pdf,jpg,jpeg,png,webp|max:5120',
+                'ewaybillno'    => 'nullable|string|max:100',
+                'ewaybill_file' => 'nullable|file|mimes:pdf,jpg,jpeg,png,webp|max:5120',
+            ]);
+
+            $record = DB::table('order_tracks')->where('order_id', $order->id)->first();
+            $fulfilmentExisting = \Illuminate\Support\Facades\Schema::hasTable('seller_fulfilments')
+                ? \App\Models\SellerFulfilment::where('order_id', $order->id)->first()
+                : null;
+
+            $existingInvoicePath = trim((string) ($record?->invoice ?? $fulfilmentExisting?->seller_invoice_path ?? ''));
+            $hasExistingInvoiceFile = ($existingInvoicePath !== '' && strtoupper($existingInvoicePath) !== 'NA');
+
+            if (!$request->hasFile('invoice_file') && !$hasExistingInvoiceFile) {
+                return back()->withErrors(['Please upload your Seller Invoice Receipt file (PDF or image) along with the Invoice Number.']);
+            }
+
+            $invoicePath = $request->hasFile('invoice_file')
+                ? \App\Helper\Helper::storeUploadedDocument($request->file('invoice_file'), 'tracking')
+                : ($existingInvoicePath !== '' ? $existingInvoicePath : 'NA');
+
+            $existingEwayPath = trim((string) ($record?->ewaybill_file ?? $fulfilmentExisting?->ewaybill_path ?? ''));
+            $ewayPath = $request->hasFile('ewaybill_file')
+                ? \App\Helper\Helper::storeUploadedDocument($request->file('ewaybill_file'), 'tracking')
+                : ($existingEwayPath !== '' ? $existingEwayPath : null);
+
+            $invNoClean = trim((string) $request->input('invoiceno'));
+            $ewayNoClean = trim((string) $request->input('ewaybillno', ''));
+
+            $trackData = [
+                'order_id'      => $order->id,
+                'orderno'       => $orderno,
+                'invoiceno'     => $invNoClean,
+                'invoice'       => $invoicePath,
+                'ewaybillno'    => $ewayNoClean !== '' ? $ewayNoClean : null,
+                'ewaybill_file' => $ewayPath,
+                'status'        => $record?->status ?? '1',
+                'creditamnt'    => $record?->creditamnt ?? '0',
+                'transname'     => $record?->transname ?? '',
+                'transcontact'  => $record?->transcontact ?? '',
+                'lrno'          => $record?->lrno ?? '',
+                'billty'        => $record?->billty ?? 'NA',
+                'text'          => $record?->text ?? 'Seller Invoice Details Saved',
+            ];
+
+            \App\Helper\Helper::upsertOrderTrack((int) $order->id, $trackData, (string) $orderno);
+
+            $this->syncOrderInvoiceAndTrackingLinkage($order, [
+                'invoiceno'     => $invNoClean,
+                'invoice_path'  => $invoicePath,
+                'ewaybillno'    => $trackData['ewaybillno'] ?? '',
+                'ewaybill_file' => $ewayPath ?? '',
+            ]);
+
+            return back()->withSuccess(["Invoice details saved for Order #{$orderno}. Tax Invoice is now ready with Invoice No. {$invNoClean}."]);
+        }
+
+        // 2. DISPATCH ORDER ACTION (Tracking Details separated from Invoice Details)
         $isDispatchAction = ($action == 'dispatch_order') || 
                             ($action == 'trackstatus' && $request->input('status') == 'Accept' && ($request->filled('lrno') || $request->filled('dispatch_now')));
 
         if ($isDispatchAction) {
-            $transname    = $request->input('transname', '');
-            $transcontact = $request->input('transcontact', '');
-            $lrno         = $request->input('lrno', '');
-            $invoiceno    = $request->input('invoiceno', '');
-            $note         = $request->input('anote', '');
+            $transname    = trim((string) $request->input('transname', ''));
+            $transcontact = trim((string) $request->input('transcontact', ''));
+            $lrno         = trim((string) $request->input('lrno', ''));
+            $invoiceno    = trim((string) $request->input('invoiceno', ''));
+            $note         = trim((string) $request->input('anote', ''));
 
             $billty = $request->hasFile('builty_file') ? \App\Helper\Helper::storeUploadedDocument($request->file('builty_file'), 'tracking') : null;
             $invoice = $request->hasFile('invoice_file') ? \App\Helper\Helper::storeUploadedDocument($request->file('invoice_file'), 'tracking') : null;
 
             $record = DB::table('order_tracks')->where("order_id", $order->id)->first();
+            $effectiveInvoiceNo = $invoiceno !== '' ? $invoiceno : ($record?->invoiceno ?? '');
             $trackData = [
                 "order_id"     => $order->id,
                 "transname"    => $transname,
                 "text"         => $note ?: "Dispatched via {$transname}",
                 "transcontact" => $transcontact,
                 "lrno"         => $lrno,
-                "invoiceno"    => $invoiceno,
+                "invoiceno"    => $effectiveInvoiceNo,
                 "status"       => '1',
                 "orderno"      => $orderno,
-                "creditamnt"   => '0',
+                "creditamnt"   => $record?->creditamnt ?? '0',
             ];
 
             if ($billty) {
@@ -1802,13 +2032,14 @@ class OrderController extends Controller
             return back()->with('success', "Seller Invoice & transport details saved for Order #{$orderno}.");
         }
 
-        // 3. UPDATE TRACKING DETAILS (when already dispatched, seller editing LR/info)
+        // 3. UPDATE TRACKING DETAILS (Transport / LR / Bilty only, preserving Invoice Details)
         if ($action == 'update_tracking') {
-            $transname    = $request->input('transname', '');
-            $transcontact = $request->input('transcontact', '');
-            $lrno         = $request->input('lrno', '');
-            $invoiceno    = $request->input('invoiceno', '');
-            $note         = $request->input('anote', '');
+            $record = DB::table('order_tracks')->where('order_id', $order->id)->first();
+            $transname    = trim((string) $request->input('transname', ''));
+            $transcontact = trim((string) $request->input('transcontact', ''));
+            $lrno         = trim((string) $request->input('lrno', ''));
+            $invoiceno    = $request->has('invoiceno') ? trim((string) $request->input('invoiceno', '')) : (string) ($record?->invoiceno ?? '');
+            $note         = trim((string) $request->input('anote', ''));
 
             $trackData = [
                 "transname"    => $transname,
@@ -1836,7 +2067,7 @@ class OrderController extends Controller
                 'billty'       => $trackData['billty'] ?? '',
             ]);
 
-            return back()->withSuccess(["Tracking & Seller Invoice information updated successfully."]);
+            return back()->withSuccess(["Tracking details updated successfully."]);
         }
 
         // 4. ACCEPT ORDER ACTION (Initial confirmation - no tracking required yet)

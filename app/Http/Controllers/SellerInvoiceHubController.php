@@ -71,9 +71,11 @@ class SellerInvoiceHubController extends Controller
                 'buyer_name'              => $order->customer?->name ?? 'Buyer',
                 'buyer_city'              => $order->customer?->location ?? '',
                 'items_count'             => $order->orderdetails->count(),
-                'apni_order_invoice_no'   => 'INV-' . $order->orderno,
-                'order_invoice_pdf_url'   => route('order.orderinvoice', $order->id),
+                'apni_order_invoice_no'   => '—',
+                'order_details_pdf_url'   => route('order.orderinvoice', ['order' => $order->id, 'doc' => 'order_details']),
+                'order_invoice_pdf_url'   => route('order.orderinvoice', ['order' => $order->id, 'doc' => 'invoice']),
                 'order_detail_url'        => route('order.detail', $order->id),
+                'ewaybill_no'             => trim((string) ($track?->ewaybillno ?? $fulfilment?->ewaybill_no ?? '')) ?: null,
                 'latest_status'           => $latestStatus,
                 'is_delivered'            => (bool) ($cancelWin['is_delivered'] ?? false),
                 'cancel_open'             => (bool) ($cancelWin['eligible'] ?? false),
@@ -145,13 +147,15 @@ class SellerInvoiceHubController extends Controller
         }
 
         $validated = $request->validate([
-            'invoiceno'    => 'required|string|max:100',
-            'transname'    => 'required|string|max:255',
-            'transcontact' => 'required|string|max:64',
-            'lrno'         => 'required|string|max:100',
-            'invoice_file' => 'nullable|file|mimes:pdf,jpg,jpeg,png,webp|max:5120',
-            'builty_file'  => 'nullable|file|mimes:pdf,jpg,jpeg,png,webp|max:5120',
-            'anote'        => 'nullable|string|max:1000',
+            'invoiceno'     => 'required|string|max:100',
+            'transname'     => 'required|string|max:255',
+            'transcontact'  => 'required|string|max:64',
+            'lrno'          => 'required|string|max:100',
+            'ewaybillno'    => 'nullable|string|max:100',
+            'invoice_file'  => 'nullable|file|mimes:pdf,jpg,jpeg,png,webp|max:5120',
+            'builty_file'   => 'nullable|file|mimes:pdf,jpg,jpeg,png,webp|max:5120',
+            'ewaybill_file' => 'nullable|file|mimes:pdf,jpg,jpeg,png,webp|max:5120',
+            'anote'         => 'nullable|string|max:1000',
         ]);
 
         $record = DB::table('order_tracks')->where('order_id', $order->id)->first();
@@ -161,30 +165,38 @@ class SellerInvoiceHubController extends Controller
         $billtyPath = $request->hasFile('builty_file')
             ? \App\Helper\Helper::storeUploadedDocument($request->file('builty_file'), 'tracking')
             : ($record?->billty ?? 'NA');
+        $ewayPath = $request->hasFile('ewaybill_file')
+            ? \App\Helper\Helper::storeUploadedDocument($request->file('ewaybill_file'), 'tracking')
+            : ($record?->ewaybill_file ?? null);
+        $ewayNo = trim((string) ($validated['ewaybillno'] ?? ($record?->ewaybillno ?? '')));
 
         $trackData = [
-            'order_id'     => $order->id,
-            'orderno'      => $order->orderno,
-            'invoiceno'    => trim((string) $validated['invoiceno']),
-            'transname'    => trim((string) $validated['transname']),
-            'transcontact' => trim((string) $validated['transcontact']),
-            'lrno'         => trim((string) $validated['lrno']),
-            'text'         => trim((string) ($validated['anote'] ?? ($record?->text ?? 'Seller Invoice & Transport Uploaded'))),
-            'status'       => $record?->status ?? '1',
-            'creditamnt'   => $record?->creditamnt ?? '0',
-            'invoice'      => $invoicePath,
-            'billty'       => $billtyPath,
+            'order_id'      => $order->id,
+            'orderno'       => $order->orderno,
+            'invoiceno'     => trim((string) $validated['invoiceno']),
+            'ewaybillno'    => $ewayNo !== '' ? $ewayNo : null,
+            'ewaybill_file' => $ewayPath,
+            'transname'     => trim((string) $validated['transname']),
+            'transcontact'  => trim((string) $validated['transcontact']),
+            'lrno'          => trim((string) $validated['lrno']),
+            'text'          => trim((string) ($validated['anote'] ?? ($record?->text ?? 'Seller Invoice & Transport Uploaded'))),
+            'status'        => $record?->status ?? '1',
+            'creditamnt'    => $record?->creditamnt ?? '0',
+            'invoice'       => $invoicePath,
+            'billty'        => $billtyPath,
         ];
 
         \App\Helper\Helper::upsertOrderTrack((int) $order->id, $trackData, (string) $order->orderno);
 
         app(OrderController::class)->syncOrderInvoiceAndTrackingLinkage($order, [
-            'invoiceno'    => $trackData['invoiceno'],
-            'invoice_path' => $invoicePath,
-            'transname'    => $trackData['transname'],
-            'transcontact' => $trackData['transcontact'],
-            'lrno'         => $trackData['lrno'],
-            'billty'       => $billtyPath,
+            'invoiceno'     => $trackData['invoiceno'],
+            'invoice_path'  => $invoicePath,
+            'ewaybillno'    => $trackData['ewaybillno'] ?? '',
+            'ewaybill_file' => $ewayPath ?? '',
+            'transname'     => $trackData['transname'],
+            'transcontact'  => $trackData['transcontact'],
+            'lrno'          => $trackData['lrno'],
+            'billty'        => $billtyPath,
         ]);
 
         return redirect()

@@ -88,9 +88,9 @@ public static function getNavigationBadge(): ?string
                 })
                 ->colors([
                     'warning'   => fn ($state) => in_array(strtolower($state), ['pending', 'pending seller', 'wait for confirmation', 'order received']),
-                    'success'   => fn ($state) => in_array(strtolower($state), ['accepted', 'delivered', 'completed', 'success']),
-                    'info'      => fn ($state) => in_array(strtolower($state), ['processing', 'order processed']),
-                    'primary'   => fn ($state) => in_array(strtolower($state), ['in transit', 'out for delivery', 'shipped']),
+                    'success'   => fn ($state) => str_contains(strtolower($state), 'deliver') || in_array(strtolower($state), ['accepted', 'completed', 'success']),
+                    'info'      => fn ($state) => in_array(strtolower($state), ['processing', 'order processed', 'order processing']),
+                    'primary'   => fn ($state) => str_contains(strtolower($state), 'out for') || in_array(strtolower($state), ['in transit', 'shipped', 'dispatched']),
                     'danger'    => fn ($state) => in_array(strtolower($state), ['rejected', 'failed']),
                     'secondary' => fn ($state) => in_array(strtolower($state), ['cancelled', 'expired']),
                 ]),

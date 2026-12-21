@@ -56,6 +56,8 @@ class SellerFulfilment extends Model
         'transporter_contact',
         'transporter_tracking_no',
         'lr_number',
+        'ewaybill_no',
+        'ewaybill_path',
         'seller_invoice_no',
         'seller_invoice_path',
         'seller_invoice_uploaded_at',

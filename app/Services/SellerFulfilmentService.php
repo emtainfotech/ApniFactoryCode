@@ -434,31 +434,78 @@ class SellerFulfilmentService
             ]);
         }
 
-        if (!$fulfilment->isDispatched()) {
+        $hasDispatchedStatus = false;
+        if (Schema::hasTable('order_status')) {
+            $hasDispatchedStatus = DB::table('order_status')
+                ->where(function ($q) use ($fulfilment) {
+                    $q->where('order_id', $fulfilment->order_id);
+                })
+                ->get(['status'])
+                ->contains(function ($row) {
+                    $st = strtolower(trim((string) ($row->status ?? '')));
+                    return str_contains($st, 'out for') || str_contains($st, 'transit') || str_contains($st, 'dispatch');
+                });
+        }
+
+        $hasTrackDispatch = Schema::hasTable('order_tracks') && DB::table('order_tracks')
+            ->where('order_id', $fulfilment->order_id)
+            ->where(function ($q) {
+                $q->where(function ($q2) {
+                    $q2->whereNotNull('lrno')->where('lrno', '!=', '')->where('lrno', '!=', 'NA');
+                })->orWhere(function ($q2) {
+                    $q2->whereNotNull('invoiceno')->where('invoiceno', '!=', '')->where('invoiceno', '!=', 'NA');
+                });
+            })
+            ->exists();
+
+        if (!$fulfilment->isDispatched() && !$hasDispatchedStatus && !$hasTrackDispatch) {
             throw ValidationException::withMessages([
-                'status' => ['Order has not been dispatched yet. Cannot acknowledge receipt before dispatch.'],
+                'status' => ['Order has not been marked Out For Delivery / Dispatched yet. Cannot acknowledge receipt before dispatch.'],
             ]);
         }
 
         $prevStatus = $fulfilment->fulfilment_status;
 
         $fulfilment->update([
-            'fulfilment_status'           => SellerFulfilment::STATUS_BUYER_ACKNOWLEDGED,
+            'fulfilment_status'           => SellerFulfilment::STATUS_DELIVERED,
+            'dispatched_at'               => $fulfilment->dispatched_at ?: now(),
             'buyer_acknowledged_at'       => now(),
             'buyer_acknowledgement_notes' => $notes,
         ]);
+
+        if (Schema::hasTable('order_status')) {
+            $order = Order::find($fulfilment->order_id);
+            if ($order) {
+                $alreadyDelivered = DB::table('order_status')
+                    ->where('order_no', $order->orderno)
+                    ->get(['status'])
+                    ->contains(fn ($r) => str_contains(strtolower((string) ($r->status ?? '')), 'deliver'));
+                if (!$alreadyDelivered) {
+                    DB::table('order_status')->insert([
+                        'order_id'   => $order->id,
+                        'order_no'   => $order->orderno,
+                        'user_id'    => $order->user_id,
+                        'status'     => 'Successfully Delivered',
+                        'msg'        => $notes ? "Buyer acknowledged delivery: {$notes}" : 'Buyer acknowledged order delivery from Order History.',
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                }
+                \App\Helper\Helper::$orderStatusCache = [];
+            }
+        }
 
         SellerFulfilmentHistory::logAction(
             $fulfilment->id,
             $fulfilment->order_id,
             'buyer_acknowledged_receipt',
             $prevStatus,
-            SellerFulfilment::STATUS_BUYER_ACKNOWLEDGED,
+            SellerFulfilment::STATUS_DELIVERED,
             ['notes' => $notes],
             $customerId,
             $customerName,
             'buyer',
-            'Buyer confirmed receipt of goods at designated delivery point.'
+            'Buyer confirmed receipt of goods and order marked Successfully Delivered.'
         );
 
         $this->triggerEligibilitySync($fulfilment, 'buyer_acknowledged_receipt');

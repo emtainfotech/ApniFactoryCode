@@ -64,7 +64,7 @@
                     <li class="nav-item" role="presentation">
                         <button class="nav-link fw-semibold {{ $activeTab === 'order-invoices' ? 'active' : '' }}"
                                 id="tab-order-invoices" data-bs-toggle="tab" data-bs-target="#pane-order-invoices" type="button" role="tab">
-                            <i class="fa-solid fa-file-lines me-1 text-primary"></i> Order Invoices
+                            <i class="fa-solid fa-file-lines me-1 text-primary"></i> Order Details Receipts
                             <span class="badge bg-primary rounded-pill ms-1">{{ count($orderRows) }}</span>
                         </button>
                     </li>
@@ -93,12 +93,12 @@
             <div class="card-body p-4">
                 <div class="tab-content" id="sellerInvoiceHubTabContent">
 
-                    {{-- TAB 1: ORDER INVOICES (SENT WITH ORDER + ORDER DETAILS) --}}
+                    {{-- TAB 1: ORDER DETAILS RECEIPTS (PERMANENT ORDER DETAILS + INVOICE FORMAT PREVIEW) --}}
                     <div class="tab-pane fade {{ $activeTab === 'order-invoices' ? 'show active' : '' }}" id="pane-order-invoices" role="tabpanel">
                         <div class="d-flex justify-content-between align-items-center mb-3">
                             <div>
-                                <h6 class="fw-bold mb-0">Order Invoices Sent With Buyer Orders</h6>
-                                <small class="text-muted">View or download the exact Order Invoice sent when each order was paid, alongside order summary and buyer cancellation lock state.</small>
+                                <h6 class="fw-bold mb-0">Order Details Receipts</h6>
+                                <small class="text-muted">Order Details Receipts stay permanently as Order Details (without an invoice number). Enter your Seller Invoice Number to convert Invoice Format into your Tax Invoice.</small>
                             </div>
                         </div>
 
@@ -106,11 +106,11 @@
                             <table class="table table-hover align-middle table-bordered">
                                 <thead class="table-light">
                                     <tr>
-                                        <th>Order # &amp; Date</th>
-                                        <th>Order Invoice No.</th>
+                                        <th>Order # &amp; Date (IST)</th>
+                                        <th>Seller Invoice No.</th>
                                         <th>Buyer &amp; Destination</th>
                                         <th>Items &amp; Total</th>
-                                        <th>Linked Seller Invoice</th>
+                                        <th>Linked LR / E-Way</th>
                                         <th>Order Status</th>
                                         <th class="text-end">Actions</th>
                                     </tr>
@@ -121,10 +121,14 @@
                                         <tr>
                                             <td>
                                                 <div class="fw-bold font-monospace">#{{ $ord->orderno }}</div>
-                                                <small class="text-muted">{{ $ord->created_at ? \Carbon\Carbon::parse($ord->created_at)->format('d M Y, h:i A') : '-' }}</small>
+                                                <small class="text-muted">{{ \App\Helper\Helper::formatIndianDateTime($ord->created_at ?? null, 'd M Y, h:i A', '-') }}</small>
                                             </td>
                                             <td>
-                                                <span class="badge bg-light text-primary border font-monospace">{{ $row['apni_order_invoice_no'] }}</span>
+                                                @if(!empty($row['seller_invoice_no']))
+                                                    <span class="badge bg-success font-monospace">{{ $row['seller_invoice_no'] }}</span>
+                                                @else
+                                                    <span class="badge bg-light text-muted border">Pending Invoice No.</span>
+                                                @endif
                                             </td>
                                             <td>
                                                 <div class="fw-semibold">{{ $row['buyer_name'] }}</div>
@@ -135,13 +139,13 @@
                                                 <small class="text-muted">{{ $row['items_count'] }} item(s) (Taxable: ₹{{ number_format((float) $ord->netamount, 2) }})</small>
                                             </td>
                                             <td>
-                                                @if(!empty($row['seller_invoice_no']))
-                                                    <span class="badge bg-success">{{ $row['seller_invoice_no'] }}</span>
-                                                    @if($row['lr_number'])
-                                                        <small class="d-block text-muted">LR: {{ $row['lr_number'] }}</small>
-                                                    @endif
+                                                @if($row['lr_number'])
+                                                    <small class="d-block text-muted">LR: <strong>{{ $row['lr_number'] }}</strong></small>
                                                 @else
-                                                    <span class="badge bg-warning text-dark">Pending Upload</span>
+                                                    <small class="d-block text-muted">LR: —</small>
+                                                @endif
+                                                @if(!empty($row['ewaybill_no']))
+                                                    <small class="d-block text-muted">E-Way: {{ $row['ewaybill_no'] }}</small>
                                                 @endif
                                             </td>
                                             <td>
@@ -152,11 +156,14 @@
                                             </td>
                                             <td class="text-end">
                                                 <div class="btn-group btn-group-sm">
-                                                    <a href="{{ $row['order_invoice_pdf_url'] }}" target="_blank" class="btn btn-outline-danger" title="Download Order Invoice PDF">
-                                                        <i class="fa-solid fa-file-pdf me-1"></i> Order Invoice
+                                                    <a href="{{ $row['order_details_pdf_url'] }}" target="_blank" class="btn btn-outline-danger" title="Download Order Details Receipt PDF">
+                                                        <i class="fa-solid fa-file-pdf me-1"></i> Order Details
+                                                    </a>
+                                                    <a href="{{ $row['order_invoice_pdf_url'] }}" target="_blank" class="btn btn-outline-warning text-dark" title="Preview Invoice Format / Tax Invoice">
+                                                        <i class="fa-solid fa-file-invoice me-1"></i> Invoice Format
                                                     </a>
                                                     <a href="{{ $row['order_detail_url'] }}" class="btn btn-outline-primary" title="Open Full Order Details">
-                                                        <i class="fa-regular fa-eye me-1"></i> Details
+                                                        <i class="fa-regular fa-eye me-1"></i> Manage
                                                     </a>
                                                 </div>
                                             </td>
@@ -365,6 +372,14 @@
                                                                         <div class="col-md-6">
                                                                             <label class="form-label fw-semibold small">Bilty / L.R. File (Optional)</label>
                                                                             <input type="file" name="builty_file" accept=".pdf,.jpg,.jpeg,.png,.webp" class="form-control form-control-sm">
+                                                                        </div>
+                                                                        <div class="col-md-6">
+                                                                            <label class="form-label fw-semibold small">E-Way Bill No. (Optional)</label>
+                                                                            <input type="text" name="ewaybillno" class="form-control form-control-sm" value="{{ $row['ewaybill_no'] ?? '' }}" placeholder="12-digit E-Way Bill No.">
+                                                                        </div>
+                                                                        <div class="col-md-6">
+                                                                            <label class="form-label fw-semibold small">E-Way Bill File (Optional)</label>
+                                                                            <input type="file" name="ewaybill_file" accept=".pdf,.jpg,.jpeg,.png,.webp" class="form-control form-control-sm">
                                                                         </div>
                                                                         <div class="col-12">
                                                                             <label class="form-label fw-semibold small">Dispatch / Invoice Note (Optional)</label>

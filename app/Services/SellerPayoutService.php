@@ -195,11 +195,75 @@ class SellerPayoutService
                     'settlement_status' => SellerSettlement::STATUS_ELIGIBLE,
                     'notes'             => trim(($settlement->notes ?? '') . "\nEligible for payout after completing 21-day post-dispatch window."),
                 ]);
+                $this->markOrderDeliveredAfterWindow((int) $settlement->order_id, $payoutDueAt);
                 $promoted++;
+            } elseif (
+                in_array($settlement->settlement_status, [SellerSettlement::STATUS_ELIGIBLE, SellerSettlement::STATUS_COMPLETED], true)
+                && $payoutDueAt
+                && now()->greaterThanOrEqualTo($payoutDueAt)
+                && !$settlement->has_active_return
+            ) {
+                $this->markOrderDeliveredAfterWindow((int) $settlement->order_id, $payoutDueAt);
             }
         }
 
         return $promoted;
+    }
+
+    /**
+     * Automatically transition order status to Successfully Delivered once the 21-day window completes.
+     */
+    public function markOrderDeliveredAfterWindow(int $orderId, ?Carbon $deliveredAt = null): bool
+    {
+        $order = Order::find($orderId);
+        if (!$order) {
+            return false;
+        }
+
+        $ts = $deliveredAt ?: now();
+
+        if (Schema::hasTable('order_status')) {
+            $statuses = DB::table('order_status')
+                ->where(function ($q) use ($order) {
+                    $q->where('order_id', $order->id)
+                      ->orWhere('order_no', $order->orderno);
+                })
+                ->get(['status']);
+
+            $hasTerminal = $statuses->contains(function ($row) {
+                $st = strtolower(trim((string) ($row->status ?? '')));
+                return str_contains($st, 'deliver')
+                    || str_contains($st, 'complet')
+                    || str_contains($st, 'cancel')
+                    || str_contains($st, 'reject')
+                    || str_contains($st, 'return');
+            });
+
+            if (!$hasTerminal) {
+                DB::table('order_status')->insert([
+                    'order_id'   => $order->id,
+                    'order_no'   => $order->orderno,
+                    'user_id'    => $order->user_id,
+                    'status'     => 'Successfully Delivered',
+                    'msg'        => 'Order automatically marked Successfully Delivered after completion of the 21-day window.',
+                    'created_at' => $ts,
+                    'updated_at' => now(),
+                ]);
+                Helper::$orderStatusCache = [];
+            }
+        }
+
+        if (Schema::hasTable('seller_fulfilments')) {
+            $fulfilment = SellerFulfilment::where('order_id', $order->id)->first();
+            if ($fulfilment && !in_array(strtolower((string) $fulfilment->fulfilment_status), ['cancelled', 'rejected', 'delivered', 'completed'], true)) {
+                $fulfilment->update([
+                    'fulfilment_status'     => SellerFulfilment::STATUS_DELIVERED,
+                    'buyer_acknowledged_at' => $fulfilment->buyer_acknowledged_at ?: $ts,
+                ]);
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -488,7 +552,7 @@ class SellerPayoutService
         if (Schema::hasTable('order_status')) {
             $row = DB::table('order_status')
                 ->where('order_id', $orderId)
-                ->whereIn('status', ['In Transit', 'Dispatched', 'Out for Delivery', 'Delivered', 'delivered'])
+                ->whereIn(DB::raw('LOWER(status)'), ['in transit', 'dispatched', 'out for delivery', 'delivered', 'successfully delivered'])
                 ->orderBy('id', 'asc')
                 ->first();
             if ($row && !empty($row->created_at)) {
