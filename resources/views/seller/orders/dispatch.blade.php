@@ -198,6 +198,23 @@
                                            placeholder="Optional tracking reference"
                                            value="{{ old('transporter_tracking_no', $fulfilment->transporter_tracking_no) }}">
                                 </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Seller Invoice Number <span class="text-muted small">(Your GST Invoice #)</span></label>
+                                    <input type="text" name="seller_invoice_no" class="form-control"
+                                           placeholder="e.g. INV/2026/001"
+                                           value="{{ old('seller_invoice_no', $fulfilment->seller_invoice_no) }}">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Seller Invoice File <span class="text-muted small">(PDF / Image)</span></label>
+                                    <input type="file" name="seller_invoice_file" class="form-control">
+                                    @if(!empty($fulfilment->seller_invoice_path))
+                                        <div class="mt-1 small">
+                                            <a href="{{ \App\Helper\Helper::imageUrl($fulfilment->seller_invoice_path) }}" target="_blank" class="fw-bold text-primary">
+                                                View Uploaded Seller Invoice
+                                            </a>
+                                        </div>
+                                    @endif
+                                </div>
                                 <div class="col-md-12">
                                     <label class="form-label">LR / Bilty Scan or Photo Document <span class="text-muted small">(JPEG, PNG, WEBP, PDF up to 5MB)</span></label>
                                     <input type="file" name="lr_document" class="form-control">

@@ -24,9 +24,11 @@ class Invoice extends Model
 
     protected $fillable = [
         'invoice_no',
+        'linked_seller_invoice_no',
         'invoice_type',
         'parent_order_id',
         'order_id',
+        'settlement_id',
         'seller_user_id',
         'customer_id',
         'company_id',
@@ -65,6 +67,7 @@ class Invoice extends Model
         'is_regenerated'   => 'boolean',
         'parent_order_id'  => 'integer',
         'order_id'         => 'integer',
+        'settlement_id'    => 'integer',
         'seller_user_id'   => 'integer',
         'customer_id'      => 'integer',
         'company_id'       => 'integer',

@@ -359,7 +359,13 @@ class SellerPayoutService
             $fresh = $locked->fresh();
             $this->notifySellerPayoutDisbursed($fresh, $disburseAmount);
 
-            return $fresh;
+            try {
+                app(CommissionSettlementInvoiceService::class)->issueAndSendForSettlement($fresh, $adminId, true);
+            } catch (\Throwable $e) {
+                // Keep payout transaction durable even if notification/mail delivery fails
+            }
+
+            return $fresh->fresh();
         });
     }
 

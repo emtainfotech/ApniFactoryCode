@@ -878,7 +878,7 @@ $data = [
         ];
     }
 
-    public function sendemailfromapnifactory($email, $message)
+    public function sendemailfromapnifactory($email, $message, array $attachments = [])
     {
         $subject = is_array($message) ? (string)($message[0] ?? 'Verification Code From ApniFactory') : 'Verification Code From ApniFactory';
         $htmlBody = is_array($message) ? (string)($message[1] ?? '') : (string)$message;
@@ -901,8 +901,17 @@ $data = [
             }
 
             if ($mailer !== 'smtp' || $mailCfg['ready']) {
-                \Illuminate\Support\Facades\Mail::html($htmlBody, function ($mail) use ($email, $subject) {
+                \Illuminate\Support\Facades\Mail::html($htmlBody, function ($mail) use ($email, $subject, $attachments) {
                     $mail->to($email)->subject($subject);
+                    foreach ($attachments as $att) {
+                        if (!empty($att['data']) && !empty($att['name'])) {
+                            $mail->attachData(
+                                $att['data'],
+                                $att['name'],
+                                ['mime' => $att['mime'] ?? 'application/pdf']
+                            );
+                        }
+                    }
                 });
                 return true;
             }

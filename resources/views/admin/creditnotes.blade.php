@@ -16,10 +16,10 @@
                 </nav>
             </div>
             <div class="ms-auto d-flex gap-2">
-                <form action="{{ route('admin.creditnotes.generate') }}" method="POST" onsubmit="return confirm('Generate credit notes for all delivered orders awaiting settlement?');">
+                <form action="{{ route('admin.creditnotes.generate') }}" method="POST" onsubmit="return confirm('Issue Commission Tax Invoices & Settlements for all delivered orders awaiting settlement?');">
                     @csrf
                     <button type="submit" class="btn btn-success">
-                        <i class="fa-solid fa-bolt me-1"></i> ⚡ Generate Credit Notes Now
+                        <i class="fa-solid fa-bolt me-1"></i> ⚡ Issue Commission Invoices &amp; Settlements
                     </button>
                 </form>
                 <a href="{{ url('/admin/wallets') }}" class="btn btn-outline-primary" target="_blank">
@@ -126,7 +126,7 @@
         <div class="card shadow-sm border-0">
             <div class="card-body p-4">
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
-                    <h5 class="card-title mb-0 fw-bold">All Generated Credit Notes</h5>
+                    <h5 class="card-title mb-0 fw-bold">All Commission Tax Invoices &amp; Seller Settlements</h5>
                     <form method="GET" action="{{ route('admin.creditnotes.index') }}" class="d-flex gap-2">
                         <input type="text" name="seller" class="form-control form-control-sm" placeholder="Search Order No / Seller..." value="{{ request('seller') }}" style="min-width: 220px;">
                         <button type="submit" class="btn btn-sm btn-primary"><i class="fa-solid fa-magnifying-glass"></i></button>

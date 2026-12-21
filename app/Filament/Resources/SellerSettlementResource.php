@@ -65,6 +65,16 @@ class SellerSettlementResource extends Resource
                     ->searchable()
                     ->sortable(),
 
+                Columns\TextColumn::make('seller_invoice_no')
+                    ->label('Seller Invoice #')
+                    ->default('Pending')
+                    ->searchable(),
+
+                Columns\TextColumn::make('commission_invoice_no')
+                    ->label('Comm. Invoice #')
+                    ->default('On Payout')
+                    ->searchable(),
+
                 Columns\TextColumn::make('company.name')
                     ->label('Seller / Factory')
                     ->getStateUsing(fn ($record) => $record->company?->name ?: ($record->seller?->name ?? ('Seller #' . $record->seller_user_id)))
@@ -184,8 +194,34 @@ class SellerSettlementResource extends Resource
                         );
 
                         Notification::make()
-                            ->title('Seller Payout Disbursed')
-                            ->body("Settlement {$record->settlement_ref} marked Paid (UTR: {$data['payout_reference']}).")
+                            ->title('Seller Payout Disbursed & Statement Sent')
+                            ->body("Settlement {$record->settlement_ref} marked Paid (UTR: {$data['payout_reference']}). Commission Tax Invoice & Settlement Statement PDF sent to seller.")
+                            ->success()
+                            ->send();
+                    }),
+
+                Tables\Actions\Action::make('commission_settlement_pdf')
+                    ->label('Comm. & Settlement PDF')
+                    ->icon('heroicon-o-document-download')
+                    ->color('primary')
+                    ->url(fn ($record) => route('settlement.statement.pdf', ['id' => $record->id]))
+                    ->openUrlInNewTab(),
+
+                Tables\Actions\Action::make('issue_commission_invoice')
+                    ->label('Issue & Send Invoice')
+                    ->icon('heroicon-o-paper-airplane')
+                    ->color('warning')
+                    ->requiresConfirmation()
+                    ->modalHeading('Issue & Email Commission Tax Invoice + Settlement Statement')
+                    ->modalSubheading('Generate the linked Commission Tax Invoice & Settlement Statement PDF and send it to this seller.')
+                    ->action(function ($record) {
+                        $adminId = Auth::id() ?? 1;
+                        $res = app(\App\Services\CommissionSettlementInvoiceService::class)
+                            ->issueAndSendForSettlement($record, (int) $adminId, true);
+
+                        Notification::make()
+                            ->title('Commission Invoice & Settlement Sent')
+                            ->body('Issued ' . ($res['data']['invoice_no'] ?? $record->settlement_ref) . ' and notified seller.')
                             ->success()
                             ->send();
                     }),

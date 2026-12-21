@@ -166,7 +166,13 @@
                                 <tr>
                                     <td>
                                         <div class="fw-bold font-monospace text-primary">{{ $st->settlement_ref }}</div>
-                                        <small class="text-muted">Order #{{ $st->order?->orderno ?? $st->order_id }}</small>
+                                        <small class="text-muted d-block">Order #{{ $st->order?->orderno ?? $st->order_id }}</small>
+                                        @if(!empty($st->seller_invoice_no))
+                                            <small class="text-info d-block">Seller Inv: {{ $st->seller_invoice_no }}</small>
+                                        @endif
+                                        @if(!empty($st->commission_invoice_no))
+                                            <small class="text-success d-block">Comm Inv: {{ $st->commission_invoice_no }}</small>
+                                        @endif
                                     </td>
                                     <td>
                                         <div class="fw-semibold">{{ $st->company?->name ?? $st->seller?->name ?? ('Seller #' . $st->seller_user_id) }}</div>
@@ -228,10 +234,21 @@
                                         @endif
                                     </td>
                                     <td class="text-end">
-                                        <button type="button" class="btn btn-sm {{ $st->settlement_status === 'eligible' ? 'btn-success' : 'btn-outline-primary' }}"
-                                                data-bs-toggle="modal" data-bs-target="#updateModal-{{ $st->id }}">
-                                            <i class="bx bx-send me-1"></i> {{ $st->isCompleted() ? 'Details' : ($st->settlement_status === 'eligible' ? 'Pay Now' : 'Manage') }}
-                                        </button>
+                                        <div class="d-inline-flex gap-1 align-items-center">
+                                            <a href="{{ route('settlement.statement.pdf', $st->id) }}" target="_blank" class="btn btn-sm btn-outline-danger" title="View Commission Tax Invoice & Settlement Statement PDF">
+                                                <i class="bx bxs-file-pdf"></i> PDF
+                                            </a>
+                                            <form method="POST" action="{{ route('admin.settlements.issue-commission-invoice', $st->id) }}" class="d-inline">
+                                                @csrf
+                                                <button type="submit" class="btn btn-sm btn-outline-warning" title="Generate & Send Commission Invoice + Settlement Statement to Seller">
+                                                    <i class="bx bx-envelope"></i>
+                                                </button>
+                                            </form>
+                                            <button type="button" class="btn btn-sm {{ $st->settlement_status === 'eligible' ? 'btn-success' : 'btn-outline-primary' }}"
+                                                    data-bs-toggle="modal" data-bs-target="#updateModal-{{ $st->id }}">
+                                                <i class="bx bx-send me-1"></i> {{ $st->isCompleted() ? 'Details' : ($st->settlement_status === 'eligible' ? 'Pay Now' : 'Manage') }}
+                                            </button>
+                                        </div>
 
                                         <div class="modal fade" id="updateModal-{{ $st->id }}" tabindex="-1" aria-hidden="true">
                                             <div class="modal-dialog modal-dialog-centered text-start">

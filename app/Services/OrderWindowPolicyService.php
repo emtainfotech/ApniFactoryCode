@@ -49,12 +49,15 @@ class OrderWindowPolicyService
     }
 
     /**
-     * Compute 24-hour cancellation eligibility & countdown metadata for an order.
+     * Compute buyer cancellation eligibility:
+     * Cancellation remains open until the Seller BOTH accepts the order/payment
+     * AND uploads their Seller GST Invoice (and before dispatch/delivery).
      */
     public function computeCancelWindow(
         Order $order,
         ?Collection $statuses = null,
-        ?SellerFulfilment $fulfilment = null
+        ?SellerFulfilment $fulfilment = null,
+        ?object $track = null
     ): array {
         $windowHours = max(1, (int) config('returns.cancel_window_hours', self::DEFAULT_CANCEL_WINDOW_HOURS));
         $createdAt = $order->created_at ? Carbon::parse($order->created_at) : now();
@@ -72,6 +75,7 @@ class OrderWindowPolicyService
         $isCancelled = false;
         $isDelivered = false;
         $isDispatched = false;
+        $isSellerAccepted = false;
 
         foreach ($statusList as $st) {
             $val = strtolower(trim((string) ($st->status ?? '')));
@@ -84,27 +88,46 @@ class OrderWindowPolicyService
             }
             if (str_contains($val, 'deliver') || str_contains($val, 'complet') || str_contains($val, 'acknowledg')) {
                 $isDelivered = true;
+                $isSellerAccepted = true;
             }
             if (str_contains($val, 'dispatch') || str_contains($val, 'transit') || str_contains($val, 'ship') || str_contains($val, 'out for')) {
                 $isDispatched = true;
+                $isSellerAccepted = true;
+            }
+            if (str_contains($val, 'process') || str_contains($val, 'accept') || str_contains($val, 'confirm')) {
+                $isSellerAccepted = true;
             }
         }
 
         $fulfilment = $fulfilment ?? $this->safeLoadFulfilment((int) $order->id);
         if ($fulfilment) {
             $fStatus = strtolower(trim((string) ($fulfilment->fulfilment_status ?? '')));
+            if (in_array($fStatus, ['accepted', 'processing_packed', 'dispatched', 'buyer_acknowledged', 'delivered', 'completed'], true)) {
+                $isSellerAccepted = true;
+            }
             if (!empty($fulfilment->dispatched_at) || in_array($fStatus, ['dispatched', 'in_transit', 'delivered', 'completed'], true)) {
                 $isDispatched = true;
+                $isSellerAccepted = true;
             }
             if (!empty($fulfilment->buyer_acknowledged_at) || in_array($fStatus, ['delivered', 'completed'], true)) {
                 $isDelivered = true;
+                $isSellerAccepted = true;
             }
         }
 
-        $secondsRemaining = max(0, (int) now()->diffInSeconds($expiresAt, false));
-        $withinWindow = now()->lessThanOrEqualTo($expiresAt);
+        $track = $track ?? $this->safeLoadTrack((int) $order->id, (string) ($order->orderno ?? ''));
+        if ($track && trim((string) ($track->status ?? '')) === '1') {
+            $isSellerAccepted = true;
+        }
 
-        $eligible = !$isCancelled && !$isDelivered && !$isDispatched && $withinWindow;
+        $invNo = trim((string) ($track?->invoiceno ?? $fulfilment?->seller_invoice_no ?? ''));
+        $invFile = trim((string) ($track?->invoice ?? $fulfilment?->seller_invoice_path ?? ''));
+        $cleanInvNo = ($invNo !== '' && strtoupper($invNo) !== 'NA') ? $invNo : null;
+        $hasSellerInvoice = ($cleanInvNo !== null) || ($invFile !== '' && strtoupper($invFile) !== 'NA');
+
+        // Extended policy: Buyer can cancel until Seller BOTH accepts order/payment AND uploads Seller Invoice.
+        $sellerLockedCancellation = $isSellerAccepted && $hasSellerInvoice;
+        $eligible = !$isCancelled && !$isDelivered && !$isDispatched && !$sellerLockedCancellation;
 
         if ($isCancelled) {
             $reason = str_contains($latestStatus, 'reject')
@@ -114,23 +137,32 @@ class OrderWindowPolicyService
             $reason = 'Order has already been delivered. Please use Return / Exchange instead.';
         } elseif ($isDispatched) {
             $reason = 'Order has already been dispatched and can no longer be cancelled.';
-        } elseif (!$withinWindow) {
-            $reason = "The {$windowHours}-hour cancellation window expired on {$expiresAt->format('d M Y, h:i A')}.";
+        } elseif ($sellerLockedCancellation) {
+            $invLabel = $cleanInvNo ? " (#{$cleanInvNo})" : '';
+            $reason = "Seller has accepted the order and uploaded Invoice{$invLabel}, so cancellation is closed.";
+        } elseif ($isSellerAccepted) {
+            $reason = 'Seller has accepted the order. Cancellation remains open until the seller uploads their tax invoice.';
         } else {
-            $reason = "You can cancel this order within {$windowHours} hours of placing it.";
+            $reason = 'You can cancel this order until the seller accepts payment/order and uploads their tax invoice.';
         }
 
+        $secondsRemaining = max(0, (int) now()->diffInSeconds($expiresAt, false));
+
         return [
-            'window_hours'      => $windowHours,
-            'eligible'          => $eligible,
-            'is_cancelled'      => $isCancelled,
-            'is_dispatched'     => $isDispatched,
-            'is_delivered'      => $isDelivered,
-            'within_window'     => $withinWindow,
-            'expires_at'        => $expiresAt->toIso8601String(),
-            'seconds_remaining' => $eligible ? $secondsRemaining : 0,
-            'reason'            => $reason,
-            'common_reasons'    => $this->getCancelReasons(),
+            'window_hours'            => $windowHours,
+            'policy_mode'             => 'until_seller_accept_and_invoice',
+            'eligible'                => $eligible,
+            'is_cancelled'            => $isCancelled,
+            'is_dispatched'           => $isDispatched,
+            'is_delivered'            => $isDelivered,
+            'seller_accepted'         => $isSellerAccepted,
+            'seller_invoice_uploaded' => $hasSellerInvoice,
+            'seller_invoice_no'       => $cleanInvNo,
+            'within_window'           => $eligible,
+            'expires_at'              => $expiresAt->toIso8601String(),
+            'seconds_remaining'       => $eligible ? $secondsRemaining : 0,
+            'reason'                  => $reason,
+            'common_reasons'          => $this->getCancelReasons(),
         ];
     }
 
@@ -307,6 +339,25 @@ class OrderWindowPolicyService
                 return null;
             }
             return SellerFulfilment::where('order_id', $orderId)->first();
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    private function safeLoadTrack(int $orderId, string $orderNo = ''): ?object
+    {
+        try {
+            if (!DB::getSchemaBuilder()->hasTable('order_tracks')) {
+                return null;
+            }
+            return DB::table('order_tracks')
+                ->where(function ($q) use ($orderId, $orderNo) {
+                    $q->where('order_id', $orderId);
+                    if ($orderNo !== '') {
+                        $q->orWhere('orderno', $orderNo);
+                    }
+                })
+                ->first();
         } catch (\Throwable $e) {
             return null;
         }

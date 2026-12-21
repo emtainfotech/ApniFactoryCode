@@ -17,7 +17,7 @@ class GeneratedCreditNotesWidget extends BaseWidget
 
     protected function getTableHeading(): string
     {
-        return 'Generated Credit Notes (Seller Settlements)';
+        return 'Commission Tax Invoices & Seller Settlements (Admin Issued)';
     }
 
     protected function getTableQuery(): Builder
@@ -84,26 +84,26 @@ class GeneratedCreditNotesWidget extends BaseWidget
     {
         return [
             Tables\Actions\Action::make('generate_credit_notes')
-                ->label('⚡ Generate Credit Notes Now')
+                ->label('⚡ Issue Commission Invoices & Settlements Now')
                 ->button()
                 ->color('success')
                 ->icon('heroicon-s-sparkles')
                 ->requiresConfirmation()
-                ->modalHeading('Generate Credit Notes for Delivered Orders')
-                ->modalSubheading('This action calculates seller commissions and generates credit notes for all delivered orders that have not yet been settled.')
-                ->modalButton('Run Settlement')
+                ->modalHeading('Issue Commission Tax Invoices & Settlements')
+                ->modalSubheading('Admin-only: calculates seller commissions, GST & TCS and issues Commission Tax Invoices & Settlement Statements for delivered orders.')
+                ->modalButton('Issue & Settle')
                 ->action(function () {
                     $result = ProcessSellerCreditNote::processEligibleCreditNotes();
                     if (($result['count'] ?? 0) > 0) {
                         Notification::make()
                             ->title('Settlement Complete')
-                            ->body($result['message'] ?? 'Credit notes successfully generated.')
+                            ->body($result['message'] ?? 'Commission invoices & settlements generated.')
                             ->success()
                             ->send();
                     } else {
                         Notification::make()
                             ->title('All Orders Settled')
-                            ->body($result['message'] ?? 'No delivered orders found awaiting credit notes.')
+                            ->body($result['message'] ?? 'No delivered orders found awaiting commission invoices.')
                             ->icon('heroicon-o-information-circle')
                             ->iconColor('primary')
                             ->send();
@@ -111,7 +111,7 @@ class GeneratedCreditNotesWidget extends BaseWidget
                 }),
 
             Tables\Actions\Action::make('view_all')
-                ->label('View All Credit Notes')
+                ->label('View All Commission Invoices')
                 ->button()
                 ->color('secondary')
                 ->icon('heroicon-s-arrow-right')

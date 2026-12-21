@@ -90,6 +90,46 @@ class FinancialSettlementWebController extends Controller
     }
 
     /**
+     * Download / view the combined Commission Tax Invoice + Seller Settlement Statement PDF.
+     */
+    public function downloadSettlementPdf(int $id)
+    {
+        $settlement = SellerSettlement::findOrFail($id);
+        $user = Auth::user();
+        if (!$user || (!$user->isAdmin() && (int) $settlement->seller_user_id !== (int) $user->id)) {
+            abort(403, 'Unauthorized access to settlement statement.');
+        }
+
+        $service = app(\App\Services\CommissionSettlementInvoiceService::class);
+        $data = $service->buildStatementDataFromSettlement($settlement);
+        $pdfContent = $service->renderPdfBytes($data);
+
+        $safeNo = preg_replace('/[^A-Za-z0-9_-]/', '-', (string) ($data['invoice_no'] ?? $settlement->settlement_ref));
+        return response($pdfContent, 200, [
+            'Content-Type'        => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="commission-settlement-' . $safeNo . '.pdf"',
+        ]);
+    }
+
+    /**
+     * Admin-only: Generate & send the Commission Tax Invoice + Seller Settlement Statement to Seller.
+     */
+    public function issueAndSendCommissionInvoice(int $id)
+    {
+        $user = Auth::user();
+        if (!$user || !$user->isAdmin()) {
+            abort(403, 'Only Apni Factory Admin can generate Commission Tax Invoices.');
+        }
+
+        $settlement = SellerSettlement::findOrFail($id);
+        $res = app(\App\Services\CommissionSettlementInvoiceService::class)
+            ->issueAndSendForSettlement($settlement, (int) $user->id, true);
+
+        $invNo = $res['data']['invoice_no'] ?? $settlement->settlement_ref;
+        return redirect()->back()->with('success', "Commission Tax Invoice ({$invNo}) & Settlement Statement issued and sent to seller.");
+    }
+
+    /**
      * Export seller settlements schedule to CSV (Excel-compatible).
      */
     public function exportCsv(Request $request)

@@ -175,25 +175,59 @@ class OrderController extends Controller
             }
           
             $cmpmoblie = Company::where("user_id",$sellerid)->first();
+            $orderRowForNotify = $orderRow ?? DB::table("orders")->where("orderno", $orderNo)->first();
+            $orderInvoicePdfBytes = '';
+            $orderInvoiceUrl = url('/invoice/order/' . $orderNo);
+            try {
+                $ordModelForPdf = Order::where("orderno", $orderNo)->first();
+                if ($ordModelForPdf) {
+                    $orderInvoicePdfBytes = $this->renderOrderInvoicePdfBytes($ordModelForPdf);
+                }
+            } catch (\Throwable $e) {
+                $orderInvoicePdfBytes = '';
+            }
+            $invoiceAttachment = $orderInvoicePdfBytes !== '' ? [[
+                'data' => $orderInvoicePdfBytes,
+                'name' => "Order-Invoice-{$orderNo}.pdf",
+                'mime' => 'application/pdf',
+            ]] : [];
+
             $mobile = $cmpmoblie ? $cmpmoblie->mobile : '';
             if ($mobile) {
                 try { $this->sendtosellerthatorderreceived($mobile,$orderNo,$cmpmoblie->name); } catch (\Throwable $e) {}
             }
-            $body = "New Order #{$orderNo} Received. Please Check The Details in Order Tab.";
+            $sellerTargetUrl = $orderRowForNotify ? url('/seller/order/' . $orderRowForNotify->id) : url('/seller/invoices?tab=order-invoices');
+            $body = "New Order #{$orderNo} Received. Order Invoice is attached/available — please accept and upload your Seller Invoice, Transport & LR details.";
             $savenotification = [
                 "user_id"     => $sellerid,
                 "customer_id" => null,
-                "title"       => "New Order #{$orderNo} Received",
+                "title"       => "New Order #{$orderNo} & Order Invoice",
                 "msg"         => $body,
                 "screen"      => "seller_order",
-                "screenid"    => (string) $orderNo,
-                "deep_link"   => url('/seller/order/detail/' . $orderNo),
+                "screenid"    => (string) ($orderRowForNotify?->id ?? $orderNo),
+                "deep_link"   => $sellerTargetUrl,
                 "msgread"     => 0,
                 "type"        => "seller",
                 "created_at"  => now(),
                 "updated_at"  => now()
             ];
             try { DB::table("notifications")->insert($savenotification); } catch (\Throwable $e) {}
+
+            // Send the SAME Order Invoice PDF sent to buyer to the seller via email as well
+            try {
+                $sellerUserRow = DB::table('users')->find($sellerid);
+                $sellerEmail = $cmpmoblie?->email ?: ($sellerUserRow?->email ?? '');
+                if ($sellerEmail && filter_var($sellerEmail, FILTER_VALIDATE_EMAIL)) {
+                    $this->sendemailfromapnifactory($sellerEmail, [
+                        "New Order #{$orderNo} & Order Invoice - ApniFactory",
+                        "<h2>New Paid Order #{$orderNo} Received</h2>"
+                        . "<p>Buyer: <strong>" . e($token?->name ?? 'Customer') . "</strong></p>"
+                        . "<p>The same Apni Factory Order Invoice sent to the buyer is attached with this email.</p>"
+                        . "<p>Please open your <a href=\"{$sellerTargetUrl}\">Seller Order Panel</a> to accept the order and upload your <strong>Seller Invoice Number, Invoice File, Transport Name/Number &amp; L.R. Number</strong>.</p>"
+                        . "<p><a href=\"{$orderInvoiceUrl}\">View Order Invoice Online</a></p>",
+                    ], $invoiceAttachment);
+                }
+            } catch (\Throwable $e) {}
 
             try {
                 app(\App\Services\NotificationService::class)->notifyAdmins(
@@ -214,9 +248,12 @@ class OrderController extends Controller
             if ($token && !empty($token->email)) {
                 try {
                     $this->sendemailfromapnifactory($token->email, [
-                        "Order #{$orderNo} Confirmed - ApniFactory",
-                        "<h2>Thank you for your order!</h2><p>Your payment for Order <strong>#{$orderNo}</strong> has been received via PayU.</p><p>Transaction ID: {$payid}</p>",
-                    ]);
+                        "Order #{$orderNo} Confirmed & Order Invoice - ApniFactory",
+                        "<h2>Thank you for your order!</h2>"
+                        . "<p>Your payment for Order <strong>#{$orderNo}</strong> has been received via PayU.</p>"
+                        . "<p>Transaction ID: {$payid}</p>"
+                        . "<p>Your Order Invoice is attached and can also be viewed <a href=\"{$orderInvoiceUrl}\">here</a>.</p>",
+                    ], $invoiceAttachment);
                 } catch (\Throwable $e) {}
             }
             $bodybuy = "Your Order #{$orderNo} Successfully Placed. Please Check The Details in Order History.";
@@ -825,17 +862,33 @@ class OrderController extends Controller
             $data['logistics_summary'] = null;
         }
 
+        $isDelivered = $data['status']->contains(function ($s) {
+            $st = strtolower(trim((string) ($s->status ?? '')));
+            return str_contains($st, 'deliver') || str_contains($st, 'complet');
+        }) || ($fulfilment && (!empty($fulfilment->buyer_acknowledged_at) || in_array(strtolower((string) $fulfilment->fulfilment_status), ['delivered', 'completed'], true)));
+
+        $rawInvNo = trim((string) ($data['track']?->invoiceno ?? $fulfilment?->seller_invoice_no ?? ''));
+        $rawInvFile = trim((string) ($data['track']?->invoice ?? $fulfilment?->seller_invoice_path ?? ''));
+        $cleanSellerInvNo = ($rawInvNo !== '' && strtoupper($rawInvNo) !== 'NA') ? $rawInvNo : null;
+        $hasSellerInvFile = ($rawInvFile !== '' && strtoupper($rawInvFile) !== 'NA');
+        $sellerInvoiceDownloadUrl = ($isDelivered && $hasSellerInvFile) ? Helper::imageUrl($rawInvFile) : null;
+
         if(!empty($data['track'])){
             if($data['track']->lrno!='' && $data['track']->lrno!='NA'){
-                $data['invoiceurl'] = getenv('APP_URL').'/invoice/order/'.$orderno;
+                $data['invoiceurl'] = url('/invoice/order/'.$orderno);
             } else {
-                $data['invoiceurl'] = null;
+                $data['invoiceurl'] = $isDelivered ? url('/invoice/order/'.$orderno) : null;
             }
         } else {
-            $data['invoiceurl'] = null;
+            $data['invoiceurl'] = $isDelivered ? url('/invoice/order/'.$orderno) : null;
         }
+        $data['is_delivered'] = $isDelivered;
+        $data['seller_invoice_no'] = $isDelivered ? $cleanSellerInvNo : null;
+        $data['seller_invoice_url'] = $sellerInvoiceDownloadUrl;
+        $data['seller_invoice_uploaded'] = ($cleanSellerInvNo !== null || $hasSellerInvFile);
+
         $windowService = app(\App\Services\OrderWindowPolicyService::class);
-        $data['cancel_window'] = $windowService->computeCancelWindow($order, $data['status'], $fulfilment);
+        $data['cancel_window'] = $windowService->computeCancelWindow($order, $data['status'], $fulfilment, $data['track']);
         $data['return_exchange_window'] = $windowService->computeReturnExchangeWindow($order, $data['status'], $fulfilment);
 
         return response()->json(["status"=>true,"code"=>100,"msg"=>"Successfully Show","data"=>$data]);
@@ -1111,28 +1164,24 @@ class OrderController extends Controller
         $coupon_code = !empty($order->coupon_code) ? json_decode($order->coupon_code) : null; 
         return view('order.detail', $data);
     }
-    public function invoiceforappuser($orderno){
+    public function renderOrderInvoicePdfBytes(Order $order): string
+    {
         require_once public_path().'/mpdf/vendor/autoload.php';
         $mpdf = new \Mpdf\Mpdf([
             'mode' => 'utf-8','format' => 'A4','margin_left' => 10, 'margin_right' => 10, 'margin_top' => 12, 'margin_bottom' => 12,
         ]);
 
-        $order = is_numeric($orderno)
-            ? (Order::find($orderno) ?: Order::where("orderno", $orderno)->first())
-            : Order::where("orderno", $orderno)->first();
-        if (!$order) {
-            abort(404, 'Order not found.');
-        }
-
         $orderno = $order->orderno;
-
-        $orderdetail = DB::table("orderdetail")->where("orderno", $orderno)->get();
+        $orderdetail = DB::table("orderdetail")->where("order_id", $order->id)->get();
+        if ($orderdetail->isEmpty()) {
+            $orderdetail = DB::table("orderdetail")->where("orderno", $orderno)->get();
+        }
         $seller = Company::where("user_id", $order->user_id)->first();
         $sellerUser = DB::table('users')->find($order->user_id);
         $buyer = Customer::where("id", $order->customer_id)->first();
-        $track = DB::table("order_tracks")->where("orderno", $orderno)->first();
+        $track = DB::table("order_tracks")->where("order_id", $order->id)->first()
+            ?: DB::table("order_tracks")->where("orderno", $orderno)->first();
 
-        // Safe seller data
         $sellerName = $seller?->name ?: ($sellerUser?->name ?: 'Apni Factory');
         $sellerAddressParts = array_filter([$seller?->city, $seller?->state, $seller?->pincode]);
         $sellerAddress = !empty($sellerAddressParts) ? implode(' , ', $sellerAddressParts) : "353 - A, Vijay Nagar, Sector A, Mahalaxmi Nagar, Indore, Madhya Pradesh 452010";
@@ -1140,12 +1189,10 @@ class OrderController extends Controller
         $sellerState = $seller?->state ?: 'Madhya Pradesh';
         $dispatchFrom = $seller ? trim("{$seller->city} , {$seller->state} , {$seller->pincode} , India", " ,") : 'Indore , Madhya Pradesh , 452010 , India';
 
-        // Safe buyer data
         $buyerName = $buyer?->name ?: ($order->customer_name ?? 'Customer');
         $buyerAddress = $order->location ?: 'NA';
         $buyerGstin = $order->gstorpan ?: 'NA';
 
-        // Safe address data
         $rawAddr = $order->address;
         $addres = is_string($rawAddr) ? json_decode($rawAddr) : (is_object($rawAddr) ? $rawAddr : null);
         $placeOfDelivery = $addres?->state ?: ($order->state ?? 'NA');
@@ -1165,7 +1212,6 @@ class OrderController extends Controller
             $dispatchTo = $order->address ?: ($buyerName . ', ' . $buyerAddress);
         }
 
-        // Safe tax calculation
         $taxis = 'csgst';
         $taxamount = floatval($order->taxamount ?? 0);
         $cgst = '-';
@@ -1194,7 +1240,6 @@ class OrderController extends Controller
             $sgst = number_format($half, 2);
         }
 
-        // Convert Total Value to Words
         $amount_in_words = 'INR ' . number_format((float)$order->grandtotal, 2);
         if (class_exists('\NumberFormatter')) {
             try {
@@ -1206,7 +1251,8 @@ class OrderController extends Controller
             } catch (\Throwable $e) {}
         }
 
-        $invoiceNo = $track?->invoiceno ?: ('INV-' . $orderno);
+        $rawInvNo = trim((string) ($track?->invoiceno ?? ''));
+        $invoiceNo = ($rawInvNo !== '' && strtoupper($rawInvNo) !== 'NA') ? $rawInvNo : ('INV-' . $orderno);
         $invoiceDate = $track?->created_at ? \Carbon\Carbon::parse($track->created_at)->format('d-M-Y') : ($order->created_at ? \Carbon\Carbon::parse($order->created_at)->format('d-M-Y') : now()->format('d-M-Y'));
         $orderDate = $order->created_at ? \Carbon\Carbon::parse($order->created_at)->format('d-m-Y') : now()->format('d-m-Y');
 
@@ -1214,20 +1260,16 @@ class OrderController extends Controller
             'seller_name'        => $sellerName,
             'seller_address'     => $sellerAddress,
             'seller_gstin'       => $sellerGstin,
-            
             'buyer_name'         => $buyerName,
             'buyer_address'      => $buyerAddress,
             'buyer_gstin'        => $buyerGstin,
-            
             'invoice_no'         => $invoiceNo,
             'invoice_date'       => $invoiceDate,
             'order_id'           => $orderno,
             'order_date'         => $orderDate,
             'placeofsupply'      => $sellerState,
             'placeofdelivery'    => $placeOfDelivery,
-            
             'orderdetail'        => $orderdetail,
-            
             'subtotal'           => floatval($order->netamount ?? 0),
             'sellercouponamount' => floatval($order->sellercouponamount ?? 0),
             'admincouponamount'  => floatval($order->admincouponamount ?? 0),
@@ -1239,7 +1281,6 @@ class OrderController extends Controller
             'tax'                => $taxamount,
             'grandtotal'         => floatval($order->grandtotal ?? 0),
             'amount_in_words'    => $amount_in_words,
-            
             'dispatch_date'      => $track?->created_at ? \Carbon\Carbon::parse($track->created_at)->format('d-M-Y') : $orderDate,
             'transporter'        => $track?->transname ?? 'N/A',
             'lr_no'              => $track?->lrno ?? 'N/A',
@@ -1251,12 +1292,108 @@ class OrderController extends Controller
 
         $html = view('order.orderinvoice', $data)->render();
         $mpdf->WriteHTML($html);
-        $pdfContent = $mpdf->Output("invoice-{$orderno}.pdf", 'S');
+        return $mpdf->Output("invoice-{$orderno}.pdf", 'S');
+    }
+
+    public function invoiceforappuser($orderno){
+        $order = is_numeric($orderno)
+            ? (Order::find($orderno) ?: Order::where("orderno", $orderno)->first())
+            : Order::where("orderno", $orderno)->first();
+        if (!$order) {
+            abort(404, 'Order not found.');
+        }
+
+        $pdfContent = $this->renderOrderInvoicePdfBytes($order);
 
         return Response::make($pdfContent, 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="invoice-' . $orderno . '.pdf"'
+            'Content-Disposition' => 'inline; filename="invoice-' . $order->orderno . '.pdf"'
         ]); 
+    }
+
+    public function OrderInvoiceForSeller($identifier)
+    {
+        $order = is_numeric($identifier)
+            ? (Order::find($identifier) ?: Order::where("orderno", $identifier)->first())
+            : Order::where("orderno", $identifier)->first();
+        if (!$order) {
+            abort(404, 'Order not found.');
+        }
+
+        $user = Auth::user();
+        if ($user && !$user->isAdmin() && (int) $order->user_id !== (int) $user->id) {
+            abort(403, 'Unauthorized.');
+        }
+
+        $pdfContent = $this->renderOrderInvoicePdfBytes($order);
+
+        return Response::make($pdfContent, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="order-invoice-' . $order->orderno . '.pdf"'
+        ]);
+    }
+
+    /**
+     * Sync seller invoice number, invoice file, transport, and LR across order_tracks,
+     * seller_fulfilments, seller_settlements, and invoices.
+     */
+    public function syncOrderInvoiceAndTrackingLinkage(Order $order, array $fields = []): void
+    {
+        $invNo = trim((string) ($fields['invoiceno'] ?? $fields['seller_invoice_no'] ?? ''));
+        $invPath = trim((string) ($fields['invoice_path'] ?? $fields['seller_invoice_path'] ?? ''));
+        $transName = trim((string) ($fields['transname'] ?? $fields['transporter_name'] ?? ''));
+        $transContact = trim((string) ($fields['transcontact'] ?? $fields['transporter_contact'] ?? ''));
+        $lrNo = trim((string) ($fields['lrno'] ?? $fields['lr_number'] ?? ''));
+        $billtyPath = trim((string) ($fields['billty'] ?? $fields['lr_document_path'] ?? ''));
+
+        $cleanInvNo = ($invNo !== '' && strtoupper($invNo) !== 'NA') ? $invNo : null;
+        $cleanInvPath = ($invPath !== '' && strtoupper($invPath) !== 'NA') ? $invPath : null;
+
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('seller_fulfilments')) {
+                $fulfilment = app(\App\Services\SellerFulfilmentService::class)->getOrCreateFulfilment($order);
+                $fUpdates = [];
+                if ($cleanInvNo && \Illuminate\Support\Facades\Schema::hasColumn('seller_fulfilments', 'seller_invoice_no')) {
+                    $fUpdates['seller_invoice_no'] = $cleanInvNo;
+                }
+                if ($cleanInvPath && \Illuminate\Support\Facades\Schema::hasColumn('seller_fulfilments', 'seller_invoice_path')) {
+                    $fUpdates['seller_invoice_path'] = $cleanInvPath;
+                    $fUpdates['seller_invoice_uploaded_at'] = now();
+                }
+                if ($transName !== '') {
+                    $fUpdates['transporter_name'] = $transName;
+                }
+                if ($transContact !== '') {
+                    $fUpdates['transporter_contact'] = $transContact;
+                }
+                if ($lrNo !== '' && strtoupper($lrNo) !== 'NA') {
+                    $fUpdates['lr_number'] = $lrNo;
+                }
+                if ($billtyPath !== '' && strtoupper($billtyPath) !== 'NA') {
+                    $fUpdates['lr_document_path'] = $billtyPath;
+                    $fUpdates['lr_uploaded_at'] = $fulfilment->lr_uploaded_at ?? now();
+                }
+                if (!empty($fUpdates)) {
+                    $fulfilment->update($fUpdates);
+                }
+            }
+        } catch (\Throwable $e) {}
+
+        try {
+            if ($cleanInvNo && \Illuminate\Support\Facades\Schema::hasTable('seller_settlements') && \Illuminate\Support\Facades\Schema::hasColumn('seller_settlements', 'seller_invoice_no')) {
+                \App\Models\SellerSettlement::where('order_id', $order->id)->update([
+                    'seller_invoice_no' => $cleanInvNo,
+                ]);
+            }
+        } catch (\Throwable $e) {}
+
+        try {
+            if ($cleanInvNo && \Illuminate\Support\Facades\Schema::hasTable('invoices') && \Illuminate\Support\Facades\Schema::hasColumn('invoices', 'linked_seller_invoice_no')) {
+                \App\Models\Invoice::where('order_id', $order->id)->update([
+                    'linked_seller_invoice_no' => $cleanInvNo,
+                ]);
+            }
+        } catch (\Throwable $e) {}
     }
     /**
      * Show the form for editing the specified resource.
@@ -1590,7 +1727,68 @@ class OrderController extends Controller
                 app(\App\Services\SellerPayoutService::class)->anchorDispatchWindow($order, now());
             } catch (\Throwable $e) {}
 
+            $this->syncOrderInvoiceAndTrackingLinkage($order, [
+                'invoiceno'    => $invoiceno,
+                'invoice_path' => $invoice,
+                'transname'    => $transname,
+                'transcontact' => $transcontact,
+                'lrno'         => $lrno,
+                'billty'       => $billty,
+            ]);
+
             return back()->withSuccess(["Order #{$orderno} successfully dispatched with tracking details! Status changed to In Transit. Your 21-day payout countdown has started."]);
+        }
+
+        // 2b. SELLER INVOICE & LOGISTICS UPLOAD (can be uploaded before or after dispatch)
+        if ($action == 'upload_seller_invoice') {
+            $transname    = $request->input('transname', '');
+            $transcontact = $request->input('transcontact', '');
+            $lrno         = $request->input('lrno', '');
+            $invoiceno    = trim((string) $request->input('invoiceno', ''));
+            $note         = $request->input('anote', '');
+
+            if ($invoiceno === '' && !$request->hasFile('invoice_file') && $lrno === '') {
+                return back()->with('error', 'Please enter your Seller Invoice Number or attach an Invoice / LR file.');
+            }
+
+            $record = DB::table('order_tracks')->where("order_id", $order->id)->first();
+            $invoicePath = $request->hasFile('invoice_file')
+                ? $request->file('invoice_file')->store('tracking', 'public')
+                : ($record?->invoice ?? 'NA');
+            $billtyPath = $request->hasFile('builty_file')
+                ? $request->file('builty_file')->store('tracking', 'public')
+                : ($record?->billty ?? 'NA');
+
+            $trackData = [
+                "order_id"     => $order->id,
+                "transname"    => $transname !== '' ? $transname : ($record?->transname ?? ''),
+                "text"         => $note !== '' ? $note : ($record?->text ?? 'Seller Invoice & Transport Details Uploaded'),
+                "transcontact" => $transcontact !== '' ? $transcontact : ($record?->transcontact ?? ''),
+                "lrno"         => $lrno !== '' ? $lrno : ($record?->lrno ?? ''),
+                "invoiceno"    => $invoiceno !== '' ? $invoiceno : ($record?->invoiceno ?? ''),
+                "status"       => $record?->status ?? '1',
+                "orderno"      => $orderno,
+                "creditamnt"   => $record?->creditamnt ?? '0',
+                "invoice"      => $invoicePath,
+                "billty"       => $billtyPath,
+            ];
+
+            if (is_null($record)) {
+                DB::table('order_tracks')->insert($trackData);
+            } else {
+                DB::table('order_tracks')->where("order_id", $order->id)->update($trackData);
+            }
+
+            $this->syncOrderInvoiceAndTrackingLinkage($order, [
+                'invoiceno'    => $trackData['invoiceno'],
+                'invoice_path' => $invoicePath,
+                'transname'    => $trackData['transname'],
+                'transcontact' => $trackData['transcontact'],
+                'lrno'         => $trackData['lrno'],
+                'billty'       => $billtyPath,
+            ]);
+
+            return back()->with('success', "Seller Invoice & transport details saved for Order #{$orderno}.");
         }
 
         // 3. UPDATE TRACKING DETAILS (when already dispatched, seller editing LR/info)
@@ -1618,7 +1816,16 @@ class OrderController extends Controller
 
             DB::table('order_tracks')->where("order_id", $order->id)->update($trackData);
 
-            return back()->withSuccess(["Tracking information updated successfully."]);
+            $this->syncOrderInvoiceAndTrackingLinkage($order, [
+                'invoiceno'    => $invoiceno,
+                'invoice_path' => $trackData['invoice'] ?? '',
+                'transname'    => $transname,
+                'transcontact' => $transcontact,
+                'lrno'         => $lrno,
+                'billty'       => $trackData['billty'] ?? '',
+            ]);
+
+            return back()->withSuccess(["Tracking & Seller Invoice information updated successfully."]);
         }
 
         // 4. ACCEPT ORDER ACTION (Initial confirmation - no tracking required yet)
@@ -1704,112 +1911,19 @@ class OrderController extends Controller
     }
      public function generatePdf_ofcreditnotetoseller($id)
     {
-        // 1. Fetch data from database with null-safe fallbacks
-        $invoice = DB::table("wallet")->find($id);
-        if (!$invoice) {
-            abort(404, 'Credit note not found.');
+        $walletRow = DB::table("wallet")->find($id);
+        if (!$walletRow) {
+            abort(404, 'Commission invoice / settlement statement not found.');
         }
 
-        $user = DB::table('users')->find($invoice->user_id);
-        $Company = Company::where("user_id", $invoice->user_id)->first();
-        $order = !empty($invoice->orderno) ? DB::table("orders")->where("orderno", $invoice->orderno)->first() : null;
-        $linkedinvoice = !empty($invoice->orderno) ? DB::table("order_tracks")->where("orderno", $invoice->orderno)->first('invoiceno') : null;
+        $service = app(\App\Services\CommissionSettlementInvoiceService::class);
+        $data = $service->buildStatementDataFromWallet($walletRow);
+        $pdfContent = $service->renderPdfBytes($data);
 
-        // Seller / Company details fallback
-        $sellerName = $Company?->name ?: ($user?->name ?: 'Vendor / Seller');
-        $sellerEmail = $Company?->email ?: ($user?->email ?: 'N/A');
-        $addressParts = array_filter([$Company?->city, $Company?->state, $Company?->pincode]);
-        $sellerAddress = !empty($addressParts) ? implode(' , ', $addressParts) : 'N/A';
-        $sellerGstin = $Company?->gst ?: 'N/A';
-
-        // Commission rate fallback
-        $commissionRate = floatval($Company?->comission ?: 12.0);
-
-        // Calculate order / sale total
-        if ($order && floatval($order->grandtotal) > 0) {
-            $orderGrandTotal = floatval($order->grandtotal);
-        } else {
-            $orderGrandTotal = floatval($invoice->value ?: ($invoice->credit ?: $invoice->balance));
-        }
-
-        // Calculate commission subtotal
-        if (!empty($invoice->commission) && floatval($invoice->commission) > 0) {
-            $subtotal = floatval($invoice->commission);
-        } elseif ($orderGrandTotal > 0 && $commissionRate > 0) {
-            $subtotal = round(($orderGrandTotal * $commissionRate) / 100, 2);
-        } else {
-            $subtotal = floatval($invoice->credit ?: $invoice->balance);
-        }
-
-        // 2. Calculate 9% CGST and 9% SGST
-        $cgst = round($subtotal * 0.09, 2);
-        $sgst = round($subtotal * 0.09, 2);
-            
-        // 3. Calculate Total Invoice Value
-        $total_value = round($subtotal + $cgst + $sgst, 2);
-
-        // 4. Convert Total Value to Words (Indian Rupees format) safely
-        $amount_in_words = 'INR ' . number_format($total_value, 2);
-        if (class_exists('\NumberFormatter')) {
-            try {
-                $formatter = new \NumberFormatter("en_IN", \NumberFormatter::SPELLOUT);
-                $formatted = $formatter->format(round($total_value, 2));
-                if ($formatted) {
-                    $amount_in_words = ucwords($formatted) . ' Rupees Only';
-                }
-            } catch (\Throwable $e) {}
-        }
-
-        $linkedInvoiceNo = $linkedinvoice?->invoiceno ?: ('INV-' . ($invoice->orderno ?: $invoice->id));
-
-        // 5. Map data structure to match template requirements
-        $data = [
-            'invoice_no'       => 'IN-AF-200010' . $invoice->id,
-            'invoice_date'     => $invoice->created_at ? \Carbon\Carbon::parse($invoice->created_at)->format('d-M-Y') : now()->format('d-M-Y'),
-            'seller_id'        => $sellerEmail,
-            'order_id'         => $invoice->orderno ?: 'N/A',
-            'linked_invoice'   => $linkedInvoiceNo,
-            
-            // Seller Info
-            'seller_name'      => $sellerName,
-            'seller_address'   => $sellerAddress,
-            'seller_gstin'     => $sellerGstin,
-            
-            // Pricing Metrics
-            'subtotal'         => $subtotal,
-            'cgst'             => $cgst,
-            'sgst'             => $sgst,
-            'total_value'      => $total_value,
-            'amount_in_words'  => $amount_in_words,
-            
-            // Items Collection array
-            'items'            => [
-                "text"      => "Commission On Accepted Sale Value",
-                "smalltext" => "( ₹ " . number_format($orderGrandTotal, 2) . " * " . $commissionRate . " % )"
-            ]
-        ];
-
-        // 6. Initialize mPDF configurations
-        $mpdf = new \Mpdf\Mpdf([
-            'mode'         => 'utf-8',
-            'format'       => 'A4',
-            'margin_left'  => 15,
-            'margin_right' => 15,
-            'margin_top'   => 15,
-            'margin_bottom'=> 15,
-        ]);
-
-        // 7. Bind view context variables and extract html code content 
-        $html = view('creditcmsn_invoice', $data)->render();
-
-        $mpdf->WriteHTML($html);
-
-        // 8. Output as Inline PDF to view in browser
-        $pdfContent = $mpdf->Output("invoice-{$data['invoice_no']}.pdf", 'S');
-
+        $safeNo = preg_replace('/[^A-Za-z0-9_-]/', '-', (string) $data['invoice_no']);
         return \Illuminate\Support\Facades\Response::make($pdfContent, 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="invoice-' . $data['invoice_no'] . '.pdf"'
+            'Content-Type'        => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="commission-settlement-' . $safeNo . '.pdf"',
         ]);
     }
    /* public function invoiceforappuser($orderno){

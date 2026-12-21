@@ -179,6 +179,14 @@
         <span><i class="bi bi-hash"></i> {{ $order->orderno }}</span>
         <span><i class="bi bi-calendar3"></i> {{ date("d M Y") }}</span>
       </div>
+      <div class="mt-3 d-flex flex-wrap gap-2">
+        <a href="{{ route('order.orderinvoice', $order->id) }}" target="_blank" class="btn btn-sm btn-light text-primary fw-bold">
+          <i class="bi bi-file-earmark-pdf-fill me-1"></i> Order Invoice (Buyer Copy)
+        </a>
+        <a href="{{ route('seller.invoices.index') }}" class="btn btn-sm btn-outline-light fw-semibold">
+          <i class="bi bi-folder2-open me-1"></i> Invoices &amp; Statements Hub
+        </a>
+      </div>
     </div>
     <div class="d-flex align-items-center gap-3">
       <div class="logo-wrap">
@@ -517,7 +525,7 @@
               <i class="bi bi-info-circle-fill fs-5 me-2 text-primary flex-shrink-0"></i>
               <div>
                 <strong>Order Confirmation:</strong> Accept this order to confirm and start processing.
-                <span class="d-block text-muted" style="font-size:0.85rem;">Tracking & transporter details (Transport Name, L.R. No., Bilty, Invoice) will be requested <strong>when you dispatch</strong> the order.</span>
+                <span class="d-block text-muted" style="font-size:0.85rem;">Upload your <strong>Seller Invoice No., Transport Name &amp; Number, and L.R. No.</strong> to complete dispatch — Buyer cancellation stays open until both order acceptance and Seller Invoice upload are complete.</span>
               </div>
             </div>
 

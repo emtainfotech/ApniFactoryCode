@@ -78,6 +78,9 @@ class PageController extends Controller
     }
        public function creditnotesofseller()
     {
+             if (Auth::check() && !Auth::user()->isAdmin()) {
+                 return redirect()->route('seller.invoices.index', ['tab' => 'commission']);
+             }
              $userId = Auth::user()->id;
              $query = DB::table("wallet");
              if (!Auth::user()->isAdmin()) {
@@ -86,7 +89,7 @@ class PageController extends Controller
              $data['list'] = $query->where("credit", ">", 0)->orderBy('id', 'desc')->get();
              $balance = DB::table("wallet")->where("user_id", $userId)->orderby("id","desc")->first();
              if(empty($balance)){$curblnce = 0;}else{$curblnce =$balance->balance;}
-                $data['title'] = 'Credit Notes';
+                $data['title'] = 'Commission Invoices & Settlements';
                 $data['currentbalance'] = $curblnce;
                 $data['isAdmin'] = Auth::user()->isAdmin();
                 return view('seller.creditnotes',$data);
@@ -94,6 +97,9 @@ class PageController extends Controller
 
     public function adminCreditNotesIndex(Request $request)
     {
+        if (!Auth::check() || !Auth::user()->isAdmin()) {
+            abort(403, 'Only Admin can manage Commission Invoices & Settlements.');
+        }
         $query = DB::table('wallet')
             ->leftJoin('users', 'wallet.user_id', '=', 'users.id')
             ->leftJoin('companies', 'wallet.user_id', '=', 'companies.user_id')
@@ -136,7 +142,7 @@ class PageController extends Controller
             ->count();
 
         $data = [
-            'title' => 'Generated Credit Notes & Settlements',
+            'title' => 'Commission Tax Invoices & Seller Settlements',
             'list' => $list,
             'totalCreditsCount' => $totalCreditsCount,
             'totalCreditedAmount' => $totalCreditedAmount,
@@ -149,6 +155,9 @@ class PageController extends Controller
 
     public function adminGenerateCreditNotes(Request $request)
     {
+        if (!Auth::check() || !Auth::user()->isAdmin()) {
+            abort(403, 'Only Admin can generate Commission Invoices & Settlement Statements.');
+        }
         $result = \App\Console\Commands\ProcessSellerCreditNote::processEligibleCreditNotes();
         if (($result['count'] ?? 0) > 0) {
             return redirect()->back()->with('success', $result['message']);
@@ -159,6 +168,9 @@ class PageController extends Controller
 
     public function updateCreditNoteMsg(Request $request, $id)
     {
+        if (!Auth::check() || !Auth::user()->isAdmin()) {
+            abort(403, 'Unauthorized.');
+        }
         $request->validate([
             'msg' => 'required|string',
         ]);

@@ -117,9 +117,15 @@
         
         <!-- Financial Structures -->
         <li>
-            <a href="{{url('seller/creditnotes')}}">
+            <a href="{{ route('seller.invoices.index') }}">
+                <div class="parent-icon i-credit"><i class="fa-solid fa-file-invoice-dollar text-warning"></i></div>
+                <div class="menu-title">Invoices &amp; Statements</div>
+            </a>
+        </li>
+        <li>
+            <a href="{{ route('seller.invoices.index', ['tab' => 'commission']) }}">
                 <div class="parent-icon i-credit"><i class="fa-solid fa-receipt"></i></div>
-                <div class="menu-title">Credit Notes</div>
+                <div class="menu-title">Commission &amp; Settlements</div>
             </a>
         </li>
         <li>

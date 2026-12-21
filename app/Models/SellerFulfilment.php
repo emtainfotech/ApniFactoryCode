@@ -56,6 +56,9 @@ class SellerFulfilment extends Model
         'transporter_contact',
         'transporter_tracking_no',
         'lr_number',
+        'seller_invoice_no',
+        'seller_invoice_path',
+        'seller_invoice_uploaded_at',
         'lr_document_path',
         'lr_document_name',
         'lr_file_size',
@@ -80,7 +83,8 @@ class SellerFulfilment extends Model
 
     protected $casts = [
         'dispatched_at'           => 'datetime',
-        'lr_uploaded_at'          => 'datetime',
+        'lr_uploaded_at'             => 'datetime',
+        'seller_invoice_uploaded_at' => 'datetime',
         'buyer_acknowledged_at'   => 'datetime',
         'dispute_reported_at'     => 'datetime',
         'estimated_delivery_date' => 'date',

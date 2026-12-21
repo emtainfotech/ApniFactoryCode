@@ -63,6 +63,8 @@ class SellerDispatchWebController extends Controller
             'transporter_tracking_no' => 'nullable|string|max:100',
             'lr_number'               => 'nullable|string|max:100',
             'lr_document'             => 'nullable|file|mimes:jpeg,jpg,png,webp,pdf|max:5120',
+            'seller_invoice_no'       => 'nullable|string|max:100',
+            'seller_invoice_file'     => 'nullable|file|mimes:jpeg,jpg,png,webp,pdf|max:5120',
             'package_count'           => 'required|integer|min:1',
             'weight_volume'           => 'nullable|string|max:100',
             'vehicle_number'          => 'nullable|string|max:50',
@@ -97,6 +99,12 @@ class SellerDispatchWebController extends Controller
             );
         }
 
+        // 2b. Save Seller Invoice file & number + sync order_tracks/settlements linkage
+        $sellerInvoicePath = $request->hasFile('seller_invoice_file')
+            ? $request->file('seller_invoice_file')->store('tracking', 'public')
+            : '';
+        $sellerInvoiceNo = trim((string) ($validated['seller_invoice_no'] ?? ''));
+
         // 3. Record Dispatch
         $this->fulfilmentService->recordDispatch($fulfilment, [
             'transporter_name'        => $validated['transporter_name'],
@@ -109,6 +117,36 @@ class SellerDispatchWebController extends Controller
             'dispatched_at'           => $validated['dispatched_at'] ?? null,
             'estimated_delivery_date' => $validated['estimated_delivery_date'] ?? null,
         ], $actorId, $actorName);
+
+        $freshFulfilment = $fulfilment->fresh();
+        $trackRecord = \Illuminate\Support\Facades\DB::table('order_tracks')->where('order_id', $order->id)->first();
+        $trackSync = [
+            'order_id'     => $order->id,
+            'orderno'      => $order->orderno,
+            'transname'    => $validated['transporter_name'],
+            'transcontact' => $validated['transporter_contact'] ?? '',
+            'lrno'         => $validated['lr_number'] ?? ($freshFulfilment->lr_number ?? ''),
+            'invoiceno'    => $sellerInvoiceNo !== '' ? $sellerInvoiceNo : ($trackRecord?->invoiceno ?? ''),
+            'status'       => '1',
+            'text'         => $validated['notes'] ?? ($trackRecord?->text ?? 'Dispatched'),
+            'creditamnt'   => $trackRecord?->creditamnt ?? '0',
+            'billty'       => $freshFulfilment?->lr_document_path ?: ($trackRecord?->billty ?? 'NA'),
+            'invoice'      => $sellerInvoicePath !== '' ? $sellerInvoicePath : ($trackRecord?->invoice ?? 'NA'),
+        ];
+        if (is_null($trackRecord)) {
+            \Illuminate\Support\Facades\DB::table('order_tracks')->insert($trackSync);
+        } else {
+            \Illuminate\Support\Facades\DB::table('order_tracks')->where('order_id', $order->id)->update($trackSync);
+        }
+
+        app(OrderController::class)->syncOrderInvoiceAndTrackingLinkage($order, [
+            'invoiceno'    => $trackSync['invoiceno'],
+            'invoice_path' => $sellerInvoicePath !== '' ? $sellerInvoicePath : ($freshFulfilment->seller_invoice_path ?? ''),
+            'transname'    => $validated['transporter_name'],
+            'transcontact' => $validated['transporter_contact'] ?? '',
+            'lrno'         => $trackSync['lrno'],
+            'billty'       => $trackSync['billty'],
+        ]);
 
         try {
             $buyerMobile = $order->customer?->mobile ?? null;

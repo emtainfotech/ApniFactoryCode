@@ -26,7 +26,7 @@ class OrderCancelAndReturnExchangeWindowTest extends TestCase
         $this->assertTrue($other['requires_other_text']);
     }
 
-    public function test_24h_cancel_window_allows_fresh_pending_order_and_blocks_expired_or_dispatched_orders(): void
+    public function test_extended_cancel_window_remains_open_until_seller_accepts_and_uploads_invoice(): void
     {
         $service = app(OrderWindowPolicyService::class);
 
@@ -40,24 +40,38 @@ class OrderCancelAndReturnExchangeWindowTest extends TestCase
         ]);
         $freshWin = $service->computeCancelWindow($freshOrder, $pendingStatuses);
         $this->assertTrue($freshWin['eligible']);
-        $this->assertGreaterThan(70000, $freshWin['seconds_remaining']);
+        $this->assertSame('until_seller_accept_and_invoice', $freshWin['policy_mode']);
 
-        // Dispatched order within 24h cannot be cancelled
+        // Order older than 24h STILL cancellable if seller has not yet accepted & uploaded invoice
+        $oldOrder = new Order();
+        $oldOrder->id = 9002;
+        $oldOrder->orderno = 'AF_OLD_1';
+        $oldOrder->created_at = now()->subHours(72);
+        $oldWin = $service->computeCancelWindow($oldOrder, $pendingStatuses);
+        $this->assertTrue($oldWin['eligible']);
+
+        // Seller accepted order, WITHOUT uploading invoice -> STILL cancellable
+        $acceptedStatuses = collect([
+            (object) ['status' => 'Order Processed', 'created_at' => now()->subHours(10)->toDateTimeString()],
+        ]);
+        $accNoInvWin = $service->computeCancelWindow($oldOrder, $acceptedStatuses, null, (object) ['status' => '1', 'invoiceno' => '', 'invoice' => 'NA']);
+        $this->assertTrue($accNoInvWin['eligible']);
+        $this->assertTrue($accNoInvWin['seller_accepted']);
+        $this->assertFalse($accNoInvWin['seller_invoice_uploaded']);
+
+        // Seller accepted order AND uploaded invoice -> cancellation CLOSED
+        $lockedWin = $service->computeCancelWindow($oldOrder, $acceptedStatuses, null, (object) ['status' => '1', 'invoiceno' => 'INV-S-2026-01', 'invoice' => 'tracking/inv.pdf']);
+        $this->assertFalse($lockedWin['eligible']);
+        $this->assertTrue($lockedWin['seller_accepted']);
+        $this->assertTrue($lockedWin['seller_invoice_uploaded']);
+
+        // Dispatched order cannot be cancelled
         $dispatchedStatuses = collect([
             (object) ['status' => 'In Transit', 'created_at' => now()->subHour()->toDateTimeString()],
         ]);
         $dispWin = $service->computeCancelWindow($freshOrder, $dispatchedStatuses);
         $this->assertFalse($dispWin['eligible']);
         $this->assertTrue($dispWin['is_dispatched']);
-
-        // Order older than 24h cannot be cancelled
-        $oldOrder = new Order();
-        $oldOrder->id = 9002;
-        $oldOrder->orderno = 'AF_OLD_1';
-        $oldOrder->created_at = now()->subHours(26);
-        $oldWin = $service->computeCancelWindow($oldOrder, $pendingStatuses);
-        $this->assertFalse($oldWin['eligible']);
-        $this->assertFalse($oldWin['within_window']);
     }
 
     public function test_return_and_exchange_window_activates_only_after_delivery(): void

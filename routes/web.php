@@ -256,6 +256,9 @@ Route::delete('/product/filter/{id}', [ProductController::class, 'destroyFilter'
          Route::get('/seller/help', [PageController::class,"helppageofseller"]);
         Route::get('/seller/creditnotes', [PageController::class,"creditnotesofseller"]);
         Route::get('/seller/creditdetail/{id}', [PageController::class,"creditnotes_details"])->name('creditnotes.detail');
+        Route::get('/seller/invoices', [\App\Http\Controllers\SellerInvoiceHubController::class, 'index'])->name('seller.invoices.index');
+        Route::post('/seller/invoices/{order}/upload', [\App\Http\Controllers\SellerInvoiceHubController::class, 'uploadSellerInvoice'])->name('seller.invoices.upload');
+        Route::get('/settlements/{id}/statement-pdf', [\App\Http\Controllers\FinancialSettlementWebController::class, 'downloadSettlementPdf'])->name('settlement.statement.pdf')->whereNumber('id');
         Route::get('/seller/transection', [PageController::class,"sellertransections"]);
         Route::get('/invoice/{id}/pdf', [OrderController::class, 'generatePdf_ofcreditnotetoseller'])->name('invoice.pdf');
         
@@ -371,6 +374,7 @@ Route::delete('/product/filter/{id}', [ProductController::class, 'destroyFilter'
         Route::post('/admin/finance/settlements/sync',          [\App\Http\Controllers\FinancialSettlementWebController::class, 'syncEligibility'])->name('admin.finance.settlements.sync');
         Route::get('/admin/finance/settlements/export',         [\App\Http\Controllers\FinancialSettlementWebController::class, 'exportCsv'])->name('admin.finance.settlements.export');
         Route::post('/admin/finance/settlements/{id}/status',   [\App\Http\Controllers\FinancialSettlementWebController::class, 'updateSettlementStatus'])->name('admin.finance.settlements.update-status')->whereNumber('id');
+        Route::post('/admin/settlements/{id}/issue-commission-invoice', [\App\Http\Controllers\FinancialSettlementWebController::class, 'issueAndSendCommissionInvoice'])->name('admin.settlements.issue-commission-invoice')->whereNumber('id');
         Route::get('/admin/finance/ledger',                     [\App\Http\Controllers\FinancialSettlementWebController::class, 'ledgerIndex'])->name('admin.finance.ledger.index');
 
         // --- Phase 4.4: Seller 21-Day Payouts & Settlements Portal ---

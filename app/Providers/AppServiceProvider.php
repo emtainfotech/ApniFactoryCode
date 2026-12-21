@@ -70,7 +70,7 @@ HTML)
 
         // Self-healing schema check: runs once per deployment (cached via sentinel file) to avoid per-request metadata queries
         try {
-            $schemaFlag = storage_path('framework/schema_bootstrapped_20261219_v7.flag');
+            $schemaFlag = storage_path('framework/schema_bootstrapped_20261221_v8.flag');
             $shouldRunSchemaCheck = app()->runningUnitTests() || !file_exists($schemaFlag);
 
             if ($shouldRunSchemaCheck) {
@@ -168,6 +168,14 @@ HTML)
                     }
                 }
 
+                if (\Illuminate\Support\Facades\Schema::hasTable('seller_settlements') &&
+                    !\Illuminate\Support\Facades\Schema::hasColumn('seller_settlements', 'commission_invoice_no')) {
+                    $m7 = include base_path('database/migrations/2026_12_21_100001_add_settlement_invoice_linkage_columns.php');
+                    if (is_object($m7) && method_exists($m7, 'up')) {
+                        $m7->up();
+                    }
+                }
+
                 if (!app()->runningUnitTests() &&
                     \Illuminate\Support\Facades\Schema::hasTable('sliders') &&
                     \Illuminate\Support\Facades\Schema::hasColumn('sliders', 'placement') &&
@@ -180,7 +188,9 @@ HTML)
                     \Illuminate\Support\Facades\Schema::hasTable('companies') &&
                     \Illuminate\Support\Facades\Schema::hasColumn('companies', 'gst_legal_name') &&
                     \Illuminate\Support\Facades\Schema::hasColumn('companies', 'address') &&
-                    \Illuminate\Support\Facades\Schema::hasColumn('companies', 'allow_purchase')) {
+                    \Illuminate\Support\Facades\Schema::hasColumn('companies', 'allow_purchase') &&
+                    \Illuminate\Support\Facades\Schema::hasTable('seller_settlements') &&
+                    \Illuminate\Support\Facades\Schema::hasColumn('seller_settlements', 'commission_invoice_no')) {
                     @file_put_contents($schemaFlag, date('c'));
                 }
             }

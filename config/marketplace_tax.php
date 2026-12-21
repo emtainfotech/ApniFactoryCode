@@ -28,10 +28,14 @@ return [
     // Payout hold period in days after verified delivery / payment
     'payout_hold_days'          => 7,
 
+    // Statutory Rates
+    'commission_gst_rate'       => (float) env('APNIFACTORY_COMMISSION_GST_RATE', 18.0),
+    'tcs_rate'                  => (float) env('APNIFACTORY_TCS_RATE', 0.5),
+
     // Platform legal entity details for commission invoices
-    'platform_legal_name'       => 'Apni Factory Private Limited',
+    'platform_legal_name'       => env('APNIFACTORY_LEGAL_NAME', 'Apni Factory (H Bose E-commerce Pvt. Ltd.)'),
     'platform_gstin'            => env('APNIFACTORY_GSTIN', '07AAAAA0000A1Z5'),
-    'platform_state'            => 'Delhi',
-    'platform_address'          => 'Apni Factory Corporate Tower, Phase II, New Delhi, India',
+    'platform_state'            => env('APNIFACTORY_STATE', 'Uttar Pradesh'),
+    'platform_address'          => env('APNIFACTORY_ADDRESS', 'Apni Factory Corporate Office, Noida, India'),
 ];
 
