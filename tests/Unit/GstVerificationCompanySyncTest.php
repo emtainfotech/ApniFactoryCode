@@ -68,8 +68,9 @@ class GstVerificationCompanySyncTest extends TestCase
         $editPage = file_get_contents(app_path('Filament/Resources/CompanyResource/Pages/EditCompany.php'));
 
         $this->assertStringContainsString("FormAction::make('verify_gst_inline')", $resource);
-        $this->assertStringContainsString('applyGstResultToFormState', $resource);
-        $this->assertStringContainsString('syncCompanyFromGst', $resource);
+        $this->assertStringContainsString('applyGstResultToComponent', $resource);
+        $this->assertStringNotContainsString('->action(function ($state', $resource);
+        $this->assertStringContainsString('syncCompanyFromGst', $editPage);
         $this->assertStringContainsString("TextInput::make('gst_legal_name')", $resource);
         $this->assertStringContainsString("TextInput::make('gst_trade_name')", $resource);
         $this->assertStringContainsString("TextInput::make('gst_taxpayer_type')", $resource);

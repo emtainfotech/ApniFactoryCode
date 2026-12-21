@@ -36,14 +36,11 @@ class CompanyResource extends Resource
 
     protected static ?string $navigationIcon = 'heroicon-o-collection';
 
-    public static function applyGstResultToFormState(array $res, callable $set, $record = null): void
+    public static function applyGstResultToComponent(array $res, \Filament\Forms\Components\Component $component, $livewire = null): void
     {
+        $record = $component->getRecord();
         $service = app(GstVerificationService::class);
         $attrs = $service->extractCompanyAttributesFromGstResult($res, $record);
-
-        foreach ($attrs as $key => $val) {
-            $set($key, $key === 'pincode' ? (string)$val : $val);
-        }
 
         if ($record && $record->exists) {
             $record->fill($attrs);
@@ -58,6 +55,17 @@ class CompanyResource extends Resource
                     array_intersect_key($attrs, array_flip(['gst', 'address', 'city', 'state', 'pincode', 'gst_legal_name', 'gst_status', 'gst_taxpayer_type', 'gst_registration_date']))
                 );
             } catch (\Throwable $e) {
+            }
+            if ($livewire && method_exists($livewire, 'fillForm')) {
+                $record->refresh();
+                $livewire->fillForm();
+            }
+            return;
+        }
+
+        if ($livewire && isset($livewire->data) && is_array($livewire->data)) {
+            foreach ($attrs as $key => $val) {
+                $livewire->data[$key] = $key === 'pincode' ? (string) $val : $val;
             }
         }
     }
@@ -101,8 +109,9 @@ class CompanyResource extends Resource
                                     ->icon('heroicon-o-shield-check')
                                     ->color('success')
                                     ->tooltip('Verify GST & Auto-Fill All Details')
-                                    ->action(function ($state, callable $set, $record) {
-                                        $gst = strtoupper(trim((string)($state ?: ($record->gst ?? ''))));
+                                    ->action(function (\Filament\Forms\Components\Component $component, $livewire) {
+                                        $record = $component->getRecord();
+                                        $gst = strtoupper(trim((string) ($component->getState() ?: ($record?->gst ?? ''))));
                                         if ($gst === '') {
                                             \Filament\Notifications\Notification::make()
                                                 ->title('Enter GSTIN first')
@@ -122,7 +131,7 @@ class CompanyResource extends Resource
                                             return;
                                         }
 
-                                        static::applyGstResultToFormState($res, $set, $record);
+                                        static::applyGstResultToComponent($res, $component, $livewire);
 
                                         \Filament\Notifications\Notification::make()
                                             ->title('GST Verified & Auto-Filled (' . strtoupper((string)($res['provider'] ?? 'API')) . ')')
