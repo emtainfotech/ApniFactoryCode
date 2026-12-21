@@ -137,7 +137,7 @@ class OrderDetailShadeColorTest extends TestCase
         $this->assertStringContainsString("Schema::hasColumn('order_tracks', 'transname')", $migrationSrc);
 
         $providerSrc = file_get_contents(app_path('Providers/AppServiceProvider.php'));
-        $this->assertStringContainsString('schema_bootstrapped_20261221_v10.flag', $providerSrc);
+        $this->assertMatchesRegularExpression('/schema_bootstrapped_\d+_v\d+\.flag/', $providerSrc);
         $this->assertStringContainsString('2026_12_21_110001_add_transname_to_order_tracks_table.php', $providerSrc);
         $this->assertStringContainsString('2026_12_21_120001_add_ewaybill_to_order_tracks_and_fulfilments.php', $providerSrc);
 

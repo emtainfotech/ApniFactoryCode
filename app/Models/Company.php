@@ -15,7 +15,7 @@ class Company extends Model
         'gst_registration_date', 'gst_constitution', 'gst_nature_of_business',
         'gst_state_jurisdiction', 'gst_central_jurisdiction', 'gst_einvoice_status',
         'gst_cancellation_date', 'gst_last_updated_date', 'gst_verified_at', 'gst_provider',
-        'crn', 'minordervalue', 'photo', 'city', 'state', 'pincode',
+        'crn', 'minordervalue', 'photo', 'logo', 'city', 'state', 'pincode',
         'address', 'gst_address_details', 'gst_raw_payload', 'comission', 'allow_purchase'
     ];
 

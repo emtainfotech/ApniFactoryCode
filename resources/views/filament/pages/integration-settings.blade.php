@@ -661,6 +661,49 @@
             </div>
         </div>
 
+        {{-- Full-Width Card: Image Contact Moderation & Seller Banner Policy --}}
+        <div class="af-int-card">
+            <div class="af-card-head">
+                <div>
+                    <h3 class="af-card-title">Image Contact Moderation &amp; Seller Banner Upload Policy</h3>
+                    <p class="af-card-sub">Reject uploaded Company Logos (500 &times; 500 px) and Store Banners (1000 &times; 500 px) containing phone numbers, emails, or physical addresses, and control whether Sellers can upload Store Banners.</p>
+                </div>
+                <span class="af-badge {{ $allowSellerBannerUpload ? 'af-badge-green' : 'af-badge-amber' }}">
+                    {{ $allowSellerBannerUpload ? 'Seller Banner Upload: Enabled' : 'Seller Banner Upload: Admin-Only' }}
+                </span>
+            </div>
+
+            <div class="af-int-form-2" style="margin-bottom:12px;">
+                <label class="af-toggle-row" style="margin:0;">
+                    <input type="checkbox" wire:model.defer="allowSellerBannerUpload">
+                    <span>Allow Sellers to Upload Store Banner (1000 &times; 500 px) from Seller Profile</span>
+                </label>
+                <label class="af-toggle-row" style="margin:0;">
+                    <input type="checkbox" wire:model.defer="imageContactModerationEnabled">
+                    <span>Reject Logos/Banners Containing Phone Numbers, Emails, or Addresses</span>
+                </label>
+            </div>
+
+            <div class="af-int-form-2" style="margin-bottom:12px;">
+                <div>
+                    <label class="af-label"><span>Gemini Vision API Key (Optional OCR)</span></label>
+                    <input type="password" wire:model.defer="geminiApiKey" class="af-input" placeholder="Leave blank to keep existing / use Browser + Server OCR">
+                </div>
+                <div>
+                    <label class="af-label"><span>OCR.space API Key (Optional OCR)</span></label>
+                    <input type="password" wire:model.defer="ocrSpaceApiKey" class="af-input" placeholder="Leave blank to keep existing">
+                </div>
+            </div>
+
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+                <span class="af-stat-meta">Client-side OCR (when online) + server-side OCR &amp; metadata screening enforce clean images whenever contact moderation is enabled.</span>
+                <button type="button" wire:click="saveImageModerationSettings" wire:loading.attr="disabled" class="af-btn af-btn-green">
+                    <span wire:loading.remove wire:target="saveImageModerationSettings">Save Media &amp; Moderation Settings</span>
+                    <span wire:loading wire:target="saveImageModerationSettings">Saving...</span>
+                </button>
+            </div>
+        </div>
+
         {{-- Full-Width Card: Recent WhatsApp & API Delivery Logs --}}
         <div class="af-int-card">
             <div class="af-card-head">

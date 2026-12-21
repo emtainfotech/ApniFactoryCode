@@ -597,13 +597,13 @@ document.addEventListener('DOMContentLoaded', function() {
 					
 					<div class="user-box dropdown px-3">
 					    	<div class="profile-image-upload-container" style="cursor: pointer; position: relative;">
-            <img src="{{ auth()->user()->profilephoto ? asset('storage/app/public/' . auth()->user()->profilephoto) : asset('public/img/Apni-Factory-3.png') }}" 
+            <img src="{{ auth()->user()->profilephoto ? \App\Helper\Helper::imageUrl(auth()->user()->profilephoto) : asset('public/img/Apni-Factory-3.png') }}" 
                  class="logo-icon" 
                  id="sidebarProfileImage" 
-                 alt="logo icon" 
-                 title="Click to change profile picture" style="height:60px;">
+                 alt="Company Logo" 
+                 title="Company Logo (500×500 px) — Click to update" style="width:44px;height:44px;object-fit:contain;border-radius:10px;border:1px solid #e2e8f0;background:#ffffff;padding:2px;">
             
-            <input type="file" id="profileImageInput" accept="image/*" style="display: none;">
+            <input type="file" id="profileImageInput" accept="image/jpeg,image/png,image/webp" style="display: none;">
         </div>
 						<a class="d-flex align-items-center nav-link dropdown-toggle dropdown-toggle-nocaret" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
 							<!--<img src="{{asset('public/img/avatar-2.png')}}" class="user-img" alt="user avatar">-->
@@ -645,32 +645,46 @@ document.getElementById('sidebarProfileImage').addEventListener('click', functio
 
 document.getElementById('profileImageInput').addEventListener('change', function() {
     if (this.files && this.files[0]) {
-        let file = this.files[0];
-        let formData = new FormData();
-        formData.append('profile_picture', file);
-        
-        // Include CSRF Token for Laravel security
-        formData.append('_token', '{{ csrf_token() }}');
+        const file = this.files[0];
+        if (file.size > 2 * 1024 * 1024) {
+            alert('Company Logo must be under 2 MB.');
+            this.value = '';
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            const img = new Image();
+            img.onload = () => {
+                if (img.naturalWidth !== 500 || img.naturalHeight !== 500) {
+                    alert('Company Logo must be strictly 500 × 500 px (uploaded: ' + img.naturalWidth + ' × ' + img.naturalHeight + ' px) without phone number, email, or address.');
+                    document.getElementById('profileImageInput').value = '';
+                    return;
+                }
+                const formData = new FormData();
+                formData.append('profile_picture', file);
+                formData.append('_token', '{{ csrf_token() }}');
 
-        // 2. Send the file via AJAX to Laravel backend
-        fetch("{{ route('profile.update.image') }}", {
-            method: 'POST',
-            body: formData
-        })
-        .then(response => response.json())
-        .then(data => {
-            if(data.success) {
-                // 3. Dynamically update the image on the screen on success
-                document.getElementById('sidebarProfileImage').src = data.image_url;
-                alert('Profile picture updated successfully!');
-            } else {
-                alert('Upload failed: ' + data.message);
-            }
-        })
-        .catch(error => {
-            console.error('Error:', error);
-            alert('Something went wrong during the upload.');
-        });
+                fetch("{{ route('profile.update.image') }}", {
+                    method: 'POST',
+                    body: formData
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if(data.success) {
+                        document.getElementById('sidebarProfileImage').src = data.image_url;
+                        alert('Company logo updated successfully!');
+                    } else {
+                        alert('Upload rejected: ' + data.message);
+                    }
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    alert('Something went wrong during the upload.');
+                });
+            };
+            img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
     }
 });
 </script>

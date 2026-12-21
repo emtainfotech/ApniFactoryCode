@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Hash;
 
 use App\Models\CompanyAuditLog;
 use App\Services\GstVerificationService;
+use App\Services\ImageContactModerationService;
 use App\Traits\WhatsappTraits;
 
 class CompanyController extends Controller
@@ -23,20 +24,32 @@ class CompanyController extends Controller
      */
      public function updateImage(Request $request)
     {
-        // 1. Validate the incoming file
+        // 1. Validate the incoming file & dimensions/contact rules
         $request->validate([
-            'profile_picture' => 'required|image|mimes:jpeg,png,jpg,gif|max:2048', // max 2MB
+            'profile_picture' => 'required|image|mimes:jpeg,png,jpg,webp|max:2048', // max 2MB
         ]);
 
         if ($request->hasFile('profile_picture')) {
             $file = $request->file('profile_picture');
-            $filename = time() . '_' . $file->getClientOriginalName();
+            $moderation = app(ImageContactModerationService::class)->inspectUploadedFile(
+                $file,
+                'logo',
+                $request->input('ocr_text')
+            );
+            if (empty($moderation['allowed'])) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $moderation['message'] ?? 'Image rejected.',
+                ], 422);
+            }
+
+            $filename = time() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $file->getClientOriginalName());
             
             // Move file to storage/app/public/product directory
             $file->move('storage/app/public/product', $filename);
             $photoPath = 'product/' . $filename;
 
-            // Update authenticated user record
+            // Update authenticated user & company logo record
             $user = User::find(Auth::id());
             $oldPhoto = $user->profilephoto;
             $user->profilephoto = $photoPath;
@@ -45,11 +58,14 @@ class CompanyController extends Controller
             // Log change
             $company = Company::where('user_id', $user->id)->first();
             if ($company) {
+                $company->logo = $photoPath;
+                $company->save();
+
                 CompanyAuditLog::logChange(
                     $company->id,
                     'profile_update',
-                    'Profile Photo Updated',
-                    "User {$user->name} updated their profile picture.",
+                    'Profile Photo / Logo Updated',
+                    "User {$user->name} updated their 500x500 profile logo.",
                     ['old_photo' => $oldPhoto],
                     ['new_photo' => $photoPath]
                 );
@@ -57,8 +73,8 @@ class CompanyController extends Controller
 
             return response()->json([
                 'success'   => true,
-                'message'   => 'Profile picture updated successfully!',
-                'image_url' => asset('storage/app/public/' . $photoPath)
+                'message'   => 'Company logo updated successfully!',
+                'image_url' => \App\Helper\Helper::imageUrl($photoPath),
             ]);
         }
 
@@ -103,15 +119,23 @@ class CompanyController extends Controller
       }
      public function profile_sellerview()
     {  
-        $company = Company::where('user_id', Auth::user()->id)->first();
+        $company = Company::with('maincategory')->where('user_id', Auth::user()->id)->first();
         if (!$company) {
             $company = new Company();
             $company->name = Auth::user()->name;
             $company->email = Auth::user()->email;
             $company->mobile = Auth::user()->phone ?? Auth::user()->mobile ?? '';
         }
+        $gstUpper = strtoupper(trim((string) ($company->gst ?? '')));
+        $extractedPan = strlen($gstUpper) === 15 ? substr($gstUpper, 2, 10) : '';
+        $moderation = app(ImageContactModerationService::class);
+
         $data['detail'] = $company;
         $data['title'] = 'Company Profile';
+        $data['extractedPan'] = $extractedPan;
+        $data['mainCategoryName'] = $company->maincategory?->name ?? (\App\Helper\Helper::getmaincatname($company->maincategory_id) ?: 'N/A');
+        $data['allowSellerBannerUpload'] = $moderation->isSellerBannerUploadEnabled();
+        $data['contactModerationEnabled'] = $moderation->isContactModerationEnabled();
         return view('seller.profile', $data);
     }
     public function index()
@@ -188,7 +212,7 @@ class CompanyController extends Controller
                 ['new_minordervalue' => $newMin]
             );
 
-            return redirect()->back()->withErrors(['Minimum order value updated successfully!']);
+            return redirect()->back()->with('success', 'Minimum order value updated successfully!');
         }
 
         if ($request->action == 'contact_gst_update') {
@@ -229,12 +253,14 @@ class CompanyController extends Controller
                 ['mobile' => $newMobile, 'gst' => $newGst]
             );
 
-            return redirect()->back()->withErrors(['Company Contact & GST details updated successfully!']);
+            return redirect()->back()->with('success', 'Company Contact & GST details updated successfully!');
         }
 
         if($request->action == 'passwordupdate'){
-             $oldpassword =  $request->currentpassword;
-             $newpassword =  $request->newpassword;
+            $request->validate([
+                'currentpassword' => 'required|string',
+                'newpassword'     => 'required|string|min:6',
+            ]);
 
             if (!Hash::check($request->currentpassword, $user->password)) {
                 return back()->withErrors(['current_password' => 'Your current password is incorrect. Please check and try again.']);
@@ -251,22 +277,34 @@ class CompanyController extends Controller
                 "Seller account password was updated successfully."
             );
 
-            return back()->withErrors('Password updated successfully!');
+            return back()->with('success', 'Password updated successfully!');
         }
 
-        // Handle Banner Upload
+        // Handle Banner Upload (Admin-only by default unless enabled in Integration Settings with contact moderation)
         if ($request->input('action') === 'update_banner') {
+            $moderation = app(ImageContactModerationService::class);
+            if (!$moderation->isSellerBannerUploadEnabled()) {
+                return redirect()->back()->withErrors([
+                    'Store Banner uploads are disabled for sellers and can only be uploaded from the Admin Panel (1000 × 500 px).'
+                ]);
+            }
+
             $request->validate([
                 'banner_image' => 'required|image|mimes:jpeg,png,jpg,webp|max:2048', // 2MB Max
             ]);
             if ($request->hasFile('banner_image')) {
                 $file = $request->file('banner_image');
-                $filename = time() . '_' . $file->getClientOriginalName();
+                $inspection = $moderation->inspectUploadedFile($file, 'banner', $request->input('ocr_text'));
+                if (empty($inspection['allowed'])) {
+                    return redirect()->back()->withErrors([$inspection['message'] ?? 'Store Banner rejected.']);
+                }
+
+                $filename = time() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $file->getClientOriginalName());
                 $file->move('storage/app/public/product', $filename);
 
                 $oldBanner = $detail->photo;
-                if ($detail->photo && file_exists('storage/app/public/product/' . $detail->photo)) {
-                    @unlink('storage/app/public/product/' . $detail->photo);
+                if ($detail->photo && file_exists('storage/app/public/' . $detail->photo)) {
+                    @unlink('storage/app/public/' . $detail->photo);
                 }
                 $detail->photo = 'product/'.$filename;
                 $detail->save();
@@ -275,29 +313,35 @@ class CompanyController extends Controller
                     $detail->id,
                     'banner_update',
                     'Store Banner Updated',
-                    "Seller uploaded a new store banner.",
+                    "Seller uploaded a new 1000x500 store banner.",
                     ['old_banner' => $oldBanner],
                     ['new_banner' => 'product/'.$filename]
                 );
 
-                return redirect()->back()->withErrors('Banner updated successfully!');
+                return redirect()->back()->with('success', 'Store Banner updated successfully!');
             }
         }
 
-        // Handle Logo Upload
+        // Handle Logo Upload (Strictly 500x500 + Contact Info Detection)
         if ($request->input('action') === 'update_logo') {
             $request->validate([
-                'company_logo' => 'required|image|mimes:jpeg,png,jpg,webp|max:1024', // 1MB Max
+                'company_logo' => 'required|image|mimes:jpeg,png,jpg,webp|max:2048', // 2MB Max
             ]);
 
             if ($request->hasFile('company_logo')) {
                 $file = $request->file('company_logo');
-                $filename = time() . '_' . $file->getClientOriginalName();
+                $moderation = app(ImageContactModerationService::class);
+                $inspection = $moderation->inspectUploadedFile($file, 'logo', $request->input('ocr_text'));
+                if (empty($inspection['allowed'])) {
+                    return redirect()->back()->withErrors([$inspection['message'] ?? 'Company Logo rejected.']);
+                }
+
+                $filename = time() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $file->getClientOriginalName());
                 $file->move('storage/app/public/product', $filename);
 
                 $oldLogo = $detail->logo;
-                if ($detail->logo && file_exists('storage/app/public/product/' . $detail->logo)) {
-                    @unlink('storage/app/public/product/' . $detail->logo);
+                if ($detail->logo && file_exists('storage/app/public/' . $detail->logo)) {
+                    @unlink('storage/app/public/' . $detail->logo);
                 }
                 $detail->logo = 'product/'.$filename;
                 $detail->save();
@@ -307,12 +351,12 @@ class CompanyController extends Controller
                     $detail->id,
                     'profile_update',
                     'Company Logo Updated',
-                    "Seller updated their brand logo.",
+                    "Seller updated their 500x500 brand logo.",
                     ['old_logo' => $oldLogo],
                     ['new_logo' => 'product/'.$filename]
                 );
 
-                return redirect()->back()->withErrors('Logo updated successfully!');
+                return redirect()->back()->with('success', 'Company Logo updated successfully!');
             }
         }
 

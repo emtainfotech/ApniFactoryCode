@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Services\GstVerificationService;
+use App\Services\ImageContactModerationService;
 use App\Services\PayuConfigService;
 use App\Traits\WhatsappTraits;
 use Filament\Notifications\Notification;
@@ -57,6 +58,13 @@ class IntegrationSettings extends Page
     public string $testGstin = '08AAACA3622K1ZV';
     public ?array $gstResult = null;
 
+    // Image Contact Moderation & Seller Banner Policy
+    public bool $allowSellerBannerUpload = false;
+    public bool $imageContactModerationEnabled = true;
+    public string $geminiApiKey = '';
+    public string $ocrSpaceApiKey = '';
+    public string $googleVisionApiKey = '';
+
     public function mount(): void
     {
         $payu = app(PayuConfigService::class)->resolve();
@@ -84,6 +92,13 @@ class IntegrationSettings extends Page
         $this->sprintverifyPartner = (string)($gst['sprintverify_partner'] ?? 'CORP00001');
         $this->sprintverifyKey = '';
         $this->sprintverifySecret = '';
+
+        $mod = app(ImageContactModerationService::class);
+        $this->allowSellerBannerUpload = $mod->isSellerBannerUploadEnabled();
+        $this->imageContactModerationEnabled = $mod->isContactModerationEnabled();
+        $this->geminiApiKey = '';
+        $this->ocrSpaceApiKey = '';
+        $this->googleVisionApiKey = '';
     }
 
     private function getProfileAttr(string $attr): string
@@ -203,6 +218,29 @@ class IntegrationSettings extends Page
 
         Notification::make()
             ->title('GST Verification API settings saved!')
+            ->success()
+            ->send();
+    }
+
+    public function saveImageModerationSettings(): void
+    {
+        $this->setProfileAttr('allow_seller_banner_upload', $this->allowSellerBannerUpload ? '1' : '0', 'App');
+        $this->setProfileAttr('image_contact_moderation_enabled', $this->imageContactModerationEnabled ? '1' : '0', 'App');
+        if (trim($this->geminiApiKey) !== '') {
+            $this->setProfileAttr('gemini_api_key', trim($this->geminiApiKey), 'App');
+            $this->geminiApiKey = '';
+        }
+        if (trim($this->ocrSpaceApiKey) !== '') {
+            $this->setProfileAttr('ocr_space_api_key', trim($this->ocrSpaceApiKey), 'App');
+            $this->ocrSpaceApiKey = '';
+        }
+        if (trim($this->googleVisionApiKey) !== '') {
+            $this->setProfileAttr('google_vision_api_key', trim($this->googleVisionApiKey), 'App');
+            $this->googleVisionApiKey = '';
+        }
+
+        Notification::make()
+            ->title('Image Contact Moderation & Seller Banner settings saved!')
             ->success()
             ->send();
     }

@@ -8,6 +8,7 @@ use App\Models\Company;
 use App\Models\BankDetails;
 use App\Models\India_pincode;
 use App\Services\GstVerificationService;
+use App\Services\ImageContactModerationService;
 use Filament\Forms;
 use Filament\Forms\Components\Actions\Action as FormAction;
 use Filament\Forms\Components\KeyValue;
@@ -159,11 +160,48 @@ class CompanyResource extends Resource
                             ->default(true)
                             ->onColor('success')
                             ->offColor('warning'),
-                        FileUpload::make('photo')
-                            ->label('Company Banner')
+                    ]),
+
+                Section::make('Brand Media: Company Logo (500 × 500 px) & Store Banner (1000 × 500 px)')
+                    ->description('Upload clean brand visuals without any phone number, email address, or physical address. Company Store Banner is managed from Admin Panel by default.')
+                    ->columns(2)
+                    ->schema([
+                        FileUpload::make('logo')
+                            ->label('Company Logo (500 × 500 px)')
                             ->image()
                             ->directory('product')
-                            ->columnSpanFull(),
+                            ->maxSize(2048)
+                            ->helperText('Note: Required size is strictly 500 × 500 px (1:1 Square, JPG/PNG/WEBP, max 2 MB). Upload without phone number, email, or address.')
+                            ->rules([
+                                function () {
+                                    return function (string $attribute, $value, \Closure $fail) {
+                                        if ($value instanceof \Illuminate\Http\UploadedFile) {
+                                            $res = app(ImageContactModerationService::class)->inspectUploadedFile($value, 'logo');
+                                            if (empty($res['allowed'])) {
+                                                $fail($res['message'] ?? 'Invalid Company Logo.');
+                                            }
+                                        }
+                                    };
+                                },
+                            ]),
+                        FileUpload::make('photo')
+                            ->label('Company Store Banner (1000 × 500 px)')
+                            ->image()
+                            ->directory('product')
+                            ->maxSize(2048)
+                            ->helperText('Note: Required size is strictly 1000 × 500 px (2:1 Landscape — matches Mobile & Web App Store Hero Banner, JPG/PNG/WEBP, max 2 MB). Upload without phone number, email, or address.')
+                            ->rules([
+                                function () {
+                                    return function (string $attribute, $value, \Closure $fail) {
+                                        if ($value instanceof \Illuminate\Http\UploadedFile) {
+                                            $res = app(ImageContactModerationService::class)->inspectUploadedFile($value, 'banner');
+                                            if (empty($res['allowed'])) {
+                                                $fail($res['message'] ?? 'Invalid Company Banner.');
+                                            }
+                                        }
+                                    };
+                                },
+                            ]),
                     ]),
 
                 Section::make('Registered Address & Location (Auto-Synced from GST)')
@@ -355,6 +393,21 @@ class CompanyResource extends Resource
     {
         return $table
             ->columns([
+                Tables\Columns\ImageColumn::make('logo')
+                    ->label('Logo')
+                    ->square()
+                    ->getStateUsing(function ($record) {
+                        $raw = trim((string) ($record->logo ?: ($record->user?->profilephoto ?? '')));
+                        return $raw !== '' ? \App\Helper\Helper::imageUrl($raw) : null;
+                    }),
+                Tables\Columns\ImageColumn::make('photo')
+                    ->label('Banner')
+                    ->height(38)
+                    ->width(76)
+                    ->getStateUsing(function ($record) {
+                        $raw = trim((string) ($record->photo ?? ''));
+                        return $raw !== '' ? \App\Helper\Helper::imageUrl($raw) : null;
+                    }),
                 Tables\Columns\TextColumn::make('name')->sortable()->searchable(),
                 Tables\Columns\TextColumn::make('user.name')->sortable()->searchable(),
                 Tables\Columns\TextInputColumn::make('comission')

@@ -70,7 +70,7 @@ HTML)
 
         // Self-healing schema check: runs once per deployment (cached via sentinel file) to avoid per-request metadata queries
         try {
-            $schemaFlag = storage_path('framework/schema_bootstrapped_20261221_v10.flag');
+            $schemaFlag = storage_path('framework/schema_bootstrapped_20261221_v11.flag');
             $shouldRunSchemaCheck = app()->runningUnitTests() || !file_exists($schemaFlag);
 
             if ($shouldRunSchemaCheck) {
@@ -193,6 +193,14 @@ HTML)
                     }
                 }
 
+                if (\Illuminate\Support\Facades\Schema::hasTable('companies') &&
+                    !\Illuminate\Support\Facades\Schema::hasColumn('companies', 'logo')) {
+                    $m10 = include base_path('database/migrations/2026_12_21_130001_add_logo_to_companies_table.php');
+                    if (is_object($m10) && method_exists($m10, 'up')) {
+                        $m10->up();
+                    }
+                }
+
                 if (!app()->runningUnitTests() &&
                     \Illuminate\Support\Facades\Schema::hasTable('sliders') &&
                     \Illuminate\Support\Facades\Schema::hasColumn('sliders', 'placement') &&
@@ -206,6 +214,7 @@ HTML)
                     \Illuminate\Support\Facades\Schema::hasColumn('companies', 'gst_legal_name') &&
                     \Illuminate\Support\Facades\Schema::hasColumn('companies', 'address') &&
                     \Illuminate\Support\Facades\Schema::hasColumn('companies', 'allow_purchase') &&
+                    \Illuminate\Support\Facades\Schema::hasColumn('companies', 'logo') &&
                     \Illuminate\Support\Facades\Schema::hasTable('seller_settlements') &&
                     \Illuminate\Support\Facades\Schema::hasColumn('seller_settlements', 'commission_invoice_no') &&
                     \Illuminate\Support\Facades\Schema::hasTable('order_tracks') &&
