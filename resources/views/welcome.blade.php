@@ -1,132 +1,814 @@
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
-    <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Apni Factory — India's Direct Factory-to-Buyer B2B Manufacturing Network</title>
+    <meta name="description" content="Apni Factory connects verified Indian manufacturers directly with B2B buyers. Explore our Mobile App and Seller Portal with GST verification, shade-pack matrix pricing, LR dispatch tracking, and 21-day bank payouts.">
 
-        <title>Laravel</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 
-        <!-- Fonts -->
-        <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --brand-red: #c62828;
+            --brand-red-dark: #991b1b;
+            --brand-navy: #0f172a;
+            --brand-slate: #334155;
+            --muted: #64748b;
+            --surface: #ffffff;
+            --bg-soft: #f8fafc;
+            --border: #e2e8f0;
+            --accent-emerald: #16a34a;
+            --accent-amber: #d97706;
+            --accent-indigo: #4f46e5;
+        }
 
-        <!-- Styles -->
-        <style>
-            /*! normalize.css v8.0.1 | MIT License | github.com/necolas/normalize.css */html{line-height:1.15;-webkit-text-size-adjust:100%}body{margin:0}a{background-color:transparent}[hidden]{display:none}html{font-family:system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica Neue,Arial,Noto Sans,sans-serif,Apple Color Emoji,Segoe UI Emoji,Segoe UI Symbol,Noto Color Emoji;line-height:1.5}*,:after,:before{box-sizing:border-box;border:0 solid #e2e8f0}a{color:inherit;text-decoration:inherit}svg,video{display:block;vertical-align:middle}video{max-width:100%;height:auto}.bg-white{--bg-opacity:1;background-color:#fff;background-color:rgba(255,255,255,var(--bg-opacity))}.bg-gray-100{--bg-opacity:1;background-color:#f7fafc;background-color:rgba(247,250,252,var(--bg-opacity))}.border-gray-200{--border-opacity:1;border-color:#edf2f7;border-color:rgba(237,242,247,var(--border-opacity))}.border-t{border-top-width:1px}.flex{display:flex}.grid{display:grid}.hidden{display:none}.items-center{align-items:center}.justify-center{justify-content:center}.font-semibold{font-weight:600}.h-5{height:1.25rem}.h-8{height:2rem}.h-16{height:4rem}.text-sm{font-size:.875rem}.text-lg{font-size:1.125rem}.leading-7{line-height:1.75rem}.mx-auto{margin-left:auto;margin-right:auto}.ml-1{margin-left:.25rem}.mt-2{margin-top:.5rem}.mr-2{margin-right:.5rem}.ml-2{margin-left:.5rem}.mt-4{margin-top:1rem}.ml-4{margin-left:1rem}.mt-8{margin-top:2rem}.ml-12{margin-left:3rem}.-mt-px{margin-top:-1px}.max-w-6xl{max-width:72rem}.min-h-screen{min-height:100vh}.overflow-hidden{overflow:hidden}.p-6{padding:1.5rem}.py-4{padding-top:1rem;padding-bottom:1rem}.px-6{padding-left:1.5rem;padding-right:1.5rem}.pt-8{padding-top:2rem}.fixed{position:fixed}.relative{position:relative}.top-0{top:0}.right-0{right:0}.shadow{box-shadow:0 1px 3px 0 rgba(0,0,0,.1),0 1px 2px 0 rgba(0,0,0,.06)}.text-center{text-align:center}.text-gray-200{--text-opacity:1;color:#edf2f7;color:rgba(237,242,247,var(--text-opacity))}.text-gray-300{--text-opacity:1;color:#e2e8f0;color:rgba(226,232,240,var(--text-opacity))}.text-gray-400{--text-opacity:1;color:#cbd5e0;color:rgba(203,213,224,var(--text-opacity))}.text-gray-500{--text-opacity:1;color:#a0aec0;color:rgba(160,174,192,var(--text-opacity))}.text-gray-600{--text-opacity:1;color:#718096;color:rgba(113,128,150,var(--text-opacity))}.text-gray-700{--text-opacity:1;color:#4a5568;color:rgba(74,85,104,var(--text-opacity))}.text-gray-900{--text-opacity:1;color:#1a202c;color:rgba(26,32,44,var(--text-opacity))}.underline{text-decoration:underline}.antialiased{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}.w-5{width:1.25rem}.w-8{width:2rem}.w-auto{width:auto}.grid-cols-1{grid-template-columns:repeat(1,minmax(0,1fr))}@media (min-width:640px){.sm\:rounded-lg{border-radius:.5rem}.sm\:block{display:block}.sm\:items-center{align-items:center}.sm\:justify-start{justify-content:flex-start}.sm\:justify-between{justify-content:space-between}.sm\:h-20{height:5rem}.sm\:ml-0{margin-left:0}.sm\:px-6{padding-left:1.5rem;padding-right:1.5rem}.sm\:pt-0{padding-top:0}.sm\:text-left{text-align:left}.sm\:text-right{text-align:right}}@media (min-width:768px){.md\:border-t-0{border-top-width:0}.md\:border-l{border-left-width:1px}.md\:grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}}@media (min-width:1024px){.lg\:px-8{padding-left:2rem;padding-right:2rem}}@media (prefers-color-scheme:dark){.dark\:bg-gray-800{--bg-opacity:1;background-color:#2d3748;background-color:rgba(45,55,72,var(--bg-opacity))}.dark\:bg-gray-900{--bg-opacity:1;background-color:#1a202c;background-color:rgba(26,32,44,var(--bg-opacity))}.dark\:border-gray-700{--border-opacity:1;border-color:#4a5568;border-color:rgba(74,85,104,var(--border-opacity))}.dark\:text-white{--text-opacity:1;color:#fff;color:rgba(255,255,255,var(--text-opacity))}.dark\:text-gray-400{--text-opacity:1;color:#cbd5e0;color:rgba(203,213,224,var(--text-opacity))}.dark\:text-gray-500{--tw-text-opacity:1;color:#6b7280;color:rgba(107,114,128,var(--tw-text-opacity))}}
-        </style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html { scroll-behavior: smooth; }
+        body {
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            color: var(--brand-navy);
+            background: var(--surface);
+            line-height: 1.6;
+            -webkit-font-smoothing: antialiased;
+        }
+        a { text-decoration: none; color: inherit; }
 
-        <style>
-            body {
-                font-family: 'Nunito', sans-serif;
-            }
-        </style>
-    </head>
-    <body class="antialiased">
-        <div class="relative flex items-top justify-center min-h-screen bg-gray-100 dark:bg-gray-900 sm:items-center py-4 sm:pt-0">
-            @if (Route::has('login'))
-                <div class="hidden fixed top-0 right-0 px-6 py-4 sm:block">
+        .container {
+            width: 100%;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 0 22px;
+        }
+
+        /* Navbar */
+        .af-nav {
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            background: rgba(255, 255, 255, 0.94);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid var(--border);
+        }
+        .af-nav-inner {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            height: 74px;
+            gap: 16px;
+        }
+        .af-logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .af-logo img {
+            height: 44px;
+            width: auto;
+            object-fit: contain;
+        }
+        .af-logo-tag {
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--brand-red);
+            background: #fef2f2;
+            padding: 3px 9px;
+            border-radius: 999px;
+            border: 1px solid #fecaca;
+        }
+        .af-nav-links {
+            display: flex;
+            align-items: center;
+            gap: 26px;
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--brand-slate);
+        }
+        .af-nav-links a:hover { color: var(--brand-red); }
+        .af-nav-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            font-weight: 700;
+            font-size: 14px;
+            padding: 10px 18px;
+            border-radius: 10px;
+            transition: all 0.2s ease;
+            cursor: pointer;
+            border: 1px solid transparent;
+            white-space: nowrap;
+        }
+        .btn-outline {
+            border-color: #cbd5e1;
+            color: var(--brand-navy);
+            background: #fff;
+        }
+        .btn-outline:hover {
+            border-color: var(--brand-navy);
+            background: var(--bg-soft);
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, var(--brand-red), var(--brand-red-dark));
+            color: #fff;
+            box-shadow: 0 6px 18px rgba(198, 40, 40, 0.25);
+        }
+        .btn-primary:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 10px 24px rgba(198, 40, 40, 0.32);
+        }
+        .btn-dark {
+            background: var(--brand-navy);
+            color: #fff;
+        }
+        .btn-dark:hover { background: #1e293b; }
+        .btn-lg {
+            padding: 13px 24px;
+            font-size: 15px;
+            border-radius: 12px;
+        }
+
+        /* Hero */
+        .af-hero {
+            background:
+                radial-gradient(circle at 88% 15%, rgba(198, 40, 40, 0.08), transparent 40%),
+                radial-gradient(circle at 10% 80%, rgba(79, 70, 229, 0.07), transparent 45%),
+                linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+            padding: 64px 0 74px;
+            border-bottom: 1px solid var(--border);
+        }
+        .af-hero-grid {
+            display: grid;
+            grid-template-columns: 1.15fr 0.85fr;
+            gap: 44px;
+            align-items: center;
+        }
+        .af-kicker {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: #fef2f2;
+            color: var(--brand-red);
+            border: 1px solid #fecaca;
+            font-size: 12px;
+            font-weight: 800;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            padding: 6px 14px;
+            border-radius: 999px;
+            margin-bottom: 18px;
+        }
+        .af-hero h1 {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: clamp(32px, 4.3vw, 50px);
+            line-height: 1.12;
+            color: var(--brand-navy);
+            margin-bottom: 18px;
+            letter-spacing: -0.02em;
+        }
+        .af-hero h1 span { color: var(--brand-red); }
+        .af-hero-lead {
+            font-size: 17px;
+            color: var(--brand-slate);
+            margin-bottom: 28px;
+            max-width: 600px;
+        }
+        .af-hero-ctas {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 30px;
+        }
+        .af-trust-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+        }
+        .af-trust-pill {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: #fff;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 10px 14px;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--brand-navy);
+        }
+        .af-trust-pill i {
+            color: var(--accent-emerald);
+            font-size: 15px;
+        }
+
+        /* Hero Showcase Card */
+        .af-showcase-card {
+            background: linear-gradient(145deg, #0f172a 0%, #1e293b 100%);
+            color: #fff;
+            border-radius: 22px;
+            padding: 26px;
+            box-shadow: 0 24px 50px rgba(15, 23, 42, 0.22);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .af-showcase-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 18px;
+            padding-bottom: 14px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+        }
+        .af-showcase-badge {
+            background: rgba(22, 163, 74, 0.2);
+            color: #86efac;
+            border: 1px solid rgba(134, 239, 172, 0.3);
+            font-size: 11px;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 999px;
+        }
+        .af-mini-panels {
+            display: grid;
+            gap: 12px;
+        }
+        .af-mini-box {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 14px;
+            padding: 14px 16px;
+        }
+        .af-mini-box-title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 700;
+            font-size: 14px;
+            margin-bottom: 6px;
+        }
+        .af-mini-box p {
+            font-size: 12.5px;
+            color: #cbd5e1;
+            line-height: 1.5;
+        }
+        .af-step-bar {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+            margin-top: 10px;
+        }
+        .af-step-chip {
+            text-align: center;
+            font-size: 10.5px;
+            font-weight: 700;
+            padding: 6px 4px;
+            border-radius: 8px;
+            background: rgba(22, 163, 74, 0.18);
+            color: #bbf7d0;
+            border: 1px solid rgba(134, 239, 172, 0.25);
+        }
+
+        /* Sections */
+        .af-section { padding: 76px 0; }
+        .af-section-alt {
+            background: var(--bg-soft);
+            border-top: 1px solid var(--border);
+            border-bottom: 1px solid var(--border);
+        }
+        .af-section-head {
+            text-align: center;
+            max-width: 720px;
+            margin: 0 auto 48px;
+        }
+        .af-section-tag {
+            display: inline-block;
+            font-size: 12px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--brand-red);
+            margin-bottom: 10px;
+        }
+        .af-section-head h2 {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: clamp(26px, 3vw, 36px);
+            line-height: 1.2;
+            margin-bottom: 12px;
+            color: var(--brand-navy);
+        }
+        .af-section-head p {
+            font-size: 15.5px;
+            color: var(--muted);
+        }
+
+        /* Feature Cards */
+        .af-cards-3 {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 22px;
+        }
+        .af-card {
+            background: #fff;
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 26px 24px;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        .af-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 16px 32px rgba(15, 23, 42, 0.08);
+        }
+        .af-icon-box {
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            margin-bottom: 16px;
+        }
+        .af-card h3 {
+            font-size: 17.5px;
+            font-weight: 700;
+            margin-bottom: 8px;
+            color: var(--brand-navy);
+        }
+        .af-card p {
+            font-size: 14px;
+            color: var(--muted);
+            line-height: 1.6;
+        }
+
+        /* Split App & Portal Highlight */
+        .af-split {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 28px;
+            align-items: stretch;
+        }
+        .af-panel-feature {
+            background: #fff;
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            padding: 32px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            box-shadow: 0 10px 26px rgba(15, 23, 42, 0.04);
+        }
+        .af-check-list {
+            list-style: none;
+            margin: 20px 0 26px;
+            display: grid;
+            gap: 12px;
+        }
+        .af-check-list li {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            font-size: 14.5px;
+            color: var(--brand-slate);
+        }
+        .af-check-list li i {
+            color: var(--accent-emerald);
+            margin-top: 4px;
+            flex-shrink: 0;
+        }
+
+        /* Workflow Steps */
+        .af-steps-4 {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 18px;
+        }
+        .af-step-card {
+            background: #fff;
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 24px 20px;
+            position: relative;
+        }
+        .af-step-num {
+            display: inline-flex;
+            width: 34px;
+            height: 34px;
+            align-items: center;
+            justify-content: center;
+            border-radius: 10px;
+            background: #fef2f2;
+            color: var(--brand-red);
+            font-weight: 800;
+            font-size: 15px;
+            margin-bottom: 14px;
+        }
+        .af-step-card h4 {
+            font-size: 16px;
+            font-weight: 700;
+            margin-bottom: 6px;
+        }
+        .af-step-card p {
+            font-size: 13.5px;
+            color: var(--muted);
+        }
+
+        /* CTA Band */
+        .af-cta-band {
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 65%, #7f1d1d 100%);
+            color: #fff;
+            border-radius: 22px;
+            padding: 46px 38px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 24px;
+        }
+        .af-cta-band h2 {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: clamp(24px, 2.8vw, 32px);
+            margin-bottom: 8px;
+        }
+        .af-cta-band p {
+            color: #cbd5e1;
+            max-width: 560px;
+            font-size: 15px;
+        }
+
+        /* Footer */
+        .af-footer {
+            background: #0f172a;
+            color: #cbd5e1;
+            padding: 44px 0 28px;
+        }
+        .af-footer-top {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 28px;
+            padding-bottom: 28px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .af-footer-links {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 22px;
+            font-size: 14px;
+        }
+        .af-footer-links a:hover { color: #fff; }
+        .af-footer-bottom {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            padding-top: 20px;
+            font-size: 13px;
+            color: #94a3b8;
+        }
+
+        @media (max-width: 992px) {
+            .af-hero-grid, .af-split { grid-template-columns: 1fr; }
+            .af-cards-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .af-steps-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .af-nav-links { display: none; }
+        }
+        @media (max-width: 640px) {
+            .af-cards-3, .af-steps-4, .af-trust-grid { grid-template-columns: 1fr; }
+            .af-logo-tag { display: none; }
+            .af-cta-band { padding: 32px 22px; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Top Navigation -->
+    <header class="af-nav">
+        <div class="container af-nav-inner">
+            <a href="{{ url('/') }}" class="af-logo">
+                <img src="{{ asset('img/Apni-Factory-3.png') }}"
+                     onerror="this.onerror=null;this.src='{{ asset('public/img/Apni-Factory-3.png') }}';"
+                     alt="Apni Factory">
+                <span class="af-logo-tag">Bharat Jodo Network</span>
+            </a>
+
+            <nav class="af-nav-links">
+                <a href="#usp">Why Apni Factory</a>
+                <a href="#platforms">App &amp; Seller Panel</a>
+                <a href="#seller-panel">Seller Features</a>
+                <a href="#how-it-works">How It Works</a>
+            </nav>
+
+            <div class="af-nav-actions">
+                <a href="{{ url('/app') }}" class="btn btn-outline">
+                    <i class="fa-solid fa-mobile-screen-button"></i> Web App
+                </a>
+                @auth
+                    @if(method_exists(Auth::user(), 'isAdmin') && Auth::user()->isAdmin())
+                        <a href="{{ url('/admin') }}" class="btn btn-dark">Admin Panel</a>
+                    @endif
+                    <a href="{{ url('seller/dashboard') }}" class="btn btn-primary">Seller Dashboard</a>
+                @else
+                    <a href="{{ route('login') }}" class="btn btn-outline">Seller Login</a>
+                    @if (Route::has('register'))
+                        <a href="{{ route('register') }}" class="btn btn-primary">Register Factory</a>
+                    @endif
+                @endauth
+            </div>
+        </div>
+    </header>
+
+    <!-- Hero Banner -->
+    <section class="af-hero">
+        <div class="container af-hero-grid">
+            <div>
+                <div class="af-kicker">
+                    <i class="fa-solid fa-industry"></i> Factory-Direct B2B Trade Ecosystem
+                </div>
+                <h1>Connecting Verified <span>Indian Factories</span> Directly with Business Buyers</h1>
+                <p class="af-hero-lead">
+                    Apni Factory is a specialized B2B marketplace built for manufacturers, paints &amp; coatings brands, industrial suppliers, dealers, and contractors — combining a fast Buyer Mobile App with a complete GST-verified Seller Control Panel.
+                </p>
+
+                <div class="af-hero-ctas">
                     @auth
-                        <a href="{{url('seller/dashboard')}}" class="text-sm text-gray-700 dark:text-gray-500 underline">Home</a>
+                        <a href="{{ url('seller/dashboard') }}" class="btn btn-primary btn-lg">
+                            <i class="fa-solid fa-gauge-high"></i> Open Seller Dashboard
+                        </a>
                     @else
-                        <a href="{{ route('login') }}" class="text-sm text-gray-700 dark:text-gray-500 underline">Log in</a>
-
-                        @if (Route::has('register'))
-                            <a href="{{ route('register') }}" class="ml-4 text-sm text-gray-700 dark:text-gray-500 underline">Register</a>
-                        @endif
+                        <a href="{{ route('register') }}" class="btn btn-primary btn-lg">
+                            <i class="fa-solid fa-rocket"></i> Register Your Factory
+                        </a>
+                        <a href="{{ route('login') }}" class="btn btn-outline btn-lg">
+                            <i class="fa-solid fa-right-to-bracket"></i> Seller Portal Login
+                        </a>
                     @endauth
-                </div>
-            @endif
-
-            <div class="max-w-6xl mx-auto sm:px-6 lg:px-8">
-                <div class="flex justify-center pt-8 sm:justify-start sm:pt-0">
-                    <svg viewBox="0 0 651 192" fill="none" xmlns="http://www.w3.org/2000/svg" class="h-16 w-auto text-gray-700 sm:h-20">
-                        <g clip-path="url(#clip0)" fill="#EF3B2D">
-                            <path d="M248.032 44.676h-16.466v100.23h47.394v-14.748h-30.928V44.676zM337.091 87.202c-2.101-3.341-5.083-5.965-8.949-7.875-3.865-1.909-7.756-2.864-11.669-2.864-5.062 0-9.69.931-13.89 2.792-4.201 1.861-7.804 4.417-10.811 7.661-3.007 3.246-5.347 6.993-7.016 11.239-1.672 4.249-2.506 8.713-2.506 13.389 0 4.774.834 9.26 2.506 13.459 1.669 4.202 4.009 7.925 7.016 11.169 3.007 3.246 6.609 5.799 10.811 7.66 4.199 1.861 8.828 2.792 13.89 2.792 3.913 0 7.804-.955 11.669-2.863 3.866-1.908 6.849-4.533 8.949-7.875v9.021h15.607V78.182h-15.607v9.02zm-1.431 32.503c-.955 2.578-2.291 4.821-4.009 6.73-1.719 1.91-3.795 3.437-6.229 4.582-2.435 1.146-5.133 1.718-8.091 1.718-2.96 0-5.633-.572-8.019-1.718-2.387-1.146-4.438-2.672-6.156-4.582-1.719-1.909-3.032-4.152-3.938-6.73-.909-2.577-1.36-5.298-1.36-8.161 0-2.864.451-5.585 1.36-8.162.905-2.577 2.219-4.819 3.938-6.729 1.718-1.908 3.77-3.437 6.156-4.582 2.386-1.146 5.059-1.718 8.019-1.718 2.958 0 5.656.572 8.091 1.718 2.434 1.146 4.51 2.674 6.229 4.582 1.718 1.91 3.054 4.152 4.009 6.729.953 2.577 1.432 5.298 1.432 8.162-.001 2.863-.479 5.584-1.432 8.161zM463.954 87.202c-2.101-3.341-5.083-5.965-8.949-7.875-3.865-1.909-7.756-2.864-11.669-2.864-5.062 0-9.69.931-13.89 2.792-4.201 1.861-7.804 4.417-10.811 7.661-3.007 3.246-5.347 6.993-7.016 11.239-1.672 4.249-2.506 8.713-2.506 13.389 0 4.774.834 9.26 2.506 13.459 1.669 4.202 4.009 7.925 7.016 11.169 3.007 3.246 6.609 5.799 10.811 7.66 4.199 1.861 8.828 2.792 13.89 2.792 3.913 0 7.804-.955 11.669-2.863 3.866-1.908 6.849-4.533 8.949-7.875v9.021h15.607V78.182h-15.607v9.02zm-1.432 32.503c-.955 2.578-2.291 4.821-4.009 6.73-1.719 1.91-3.795 3.437-6.229 4.582-2.435 1.146-5.133 1.718-8.091 1.718-2.96 0-5.633-.572-8.019-1.718-2.387-1.146-4.438-2.672-6.156-4.582-1.719-1.909-3.032-4.152-3.938-6.73-.909-2.577-1.36-5.298-1.36-8.161 0-2.864.451-5.585 1.36-8.162.905-2.577 2.219-4.819 3.938-6.729 1.718-1.908 3.77-3.437 6.156-4.582 2.386-1.146 5.059-1.718 8.019-1.718 2.958 0 5.656.572 8.091 1.718 2.434 1.146 4.51 2.674 6.229 4.582 1.718 1.91 3.054 4.152 4.009 6.729.953 2.577 1.432 5.298 1.432 8.162 0 2.863-.479 5.584-1.432 8.161zM650.772 44.676h-15.606v100.23h15.606V44.676zM365.013 144.906h15.607V93.538h26.776V78.182h-42.383v66.724zM542.133 78.182l-19.616 51.096-19.616-51.096h-15.808l25.617 66.724h19.614l25.617-66.724h-15.808zM591.98 76.466c-19.112 0-34.239 15.706-34.239 35.079 0 21.416 14.641 35.079 36.239 35.079 12.088 0 19.806-4.622 29.234-14.688l-10.544-8.158c-.006.008-7.958 10.449-19.832 10.449-13.802 0-19.612-11.127-19.612-16.884h51.777c2.72-22.043-11.772-40.877-33.023-40.877zm-18.713 29.28c.12-1.284 1.917-16.884 18.589-16.884 16.671 0 18.697 15.598 18.813 16.884h-37.402zM184.068 43.892c-.024-.088-.073-.165-.104-.25-.058-.157-.108-.316-.191-.46-.056-.097-.137-.176-.203-.265-.087-.117-.161-.242-.265-.345-.085-.086-.194-.148-.29-.223-.109-.085-.206-.182-.327-.252l-.002-.001-.002-.002-35.648-20.524a2.971 2.971 0 00-2.964 0l-35.647 20.522-.002.002-.002.001c-.121.07-.219.167-.327.252-.096.075-.205.138-.29.223-.103.103-.178.228-.265.345-.066.089-.147.169-.203.265-.083.144-.133.304-.191.46-.031.085-.08.162-.104.25-.067.249-.103.51-.103.776v38.979l-29.706 17.103V24.493a3 3 0 00-.103-.776c-.024-.088-.073-.165-.104-.25-.058-.157-.108-.316-.191-.46-.056-.097-.137-.176-.203-.265-.087-.117-.161-.242-.265-.345-.085-.086-.194-.148-.29-.223-.109-.085-.206-.182-.327-.252l-.002-.001-.002-.002L40.098 1.396a2.971 2.971 0 00-2.964 0L1.487 21.919l-.002.002-.002.001c-.121.07-.219.167-.327.252-.096.075-.205.138-.29.223-.103.103-.178.228-.265.345-.066.089-.147.169-.203.265-.083.144-.133.304-.191.46-.031.085-.08.162-.104.25-.067.249-.103.51-.103.776v122.09c0 1.063.568 2.044 1.489 2.575l71.293 41.045c.156.089.324.143.49.202.078.028.15.074.23.095a2.98 2.98 0 001.524 0c.069-.018.132-.059.2-.083.176-.061.354-.119.519-.214l71.293-41.045a2.971 2.971 0 001.489-2.575v-38.979l34.158-19.666a2.971 2.971 0 001.489-2.575V44.666a3.075 3.075 0 00-.106-.774zM74.255 143.167l-29.648-16.779 31.136-17.926.001-.001 34.164-19.669 29.674 17.084-21.772 12.428-43.555 24.863zm68.329-76.259v33.841l-12.475-7.182-17.231-9.92V49.806l12.475 7.182 17.231 9.92zm2.97-39.335l29.693 17.095-29.693 17.095-29.693-17.095 29.693-17.095zM54.06 114.089l-12.475 7.182V46.733l17.231-9.92 12.475-7.182v74.537l-17.231 9.921zM38.614 7.398l29.693 17.095-29.693 17.095L8.921 24.493 38.614 7.398zM5.938 29.632l12.475 7.182 17.231 9.92v79.676l.001.005-.001.006c0 .114.032.221.045.333.017.146.021.294.059.434l.002.007c.032.117.094.222.14.334.051.124.088.255.156.371a.036.036 0 00.004.009c.061.105.149.191.222.288.081.105.149.22.244.314l.008.01c.084.083.19.142.284.215.106.083.202.178.32.247l.013.005.011.008 34.139 19.321v34.175L5.939 144.867V29.632h-.001zm136.646 115.235l-65.352 37.625V148.31l48.399-27.628 16.953-9.677v33.862zm35.646-61.22l-29.706 17.102V66.908l17.231-9.92 12.475-7.182v33.841z"/>
-                        </g>
-                    </svg>
+                    <a href="{{ url('/app') }}" class="btn btn-dark btn-lg">
+                        <i class="fa-solid fa-bag-shopping"></i> Launch Buyer App
+                    </a>
                 </div>
 
-                <div class="mt-8 bg-white dark:bg-gray-800 overflow-hidden shadow sm:rounded-lg">
-                    <div class="grid grid-cols-1 md:grid-cols-2">
-                        <div class="p-6">
-                            <div class="flex items-center">
-                                <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" class="w-8 h-8 text-gray-500"><path d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>
-                                <div class="ml-4 text-lg leading-7 font-semibold"><a href="https://laravel.com/docs" class="underline text-gray-900 dark:text-white">Documentation</a></div>
-                            </div>
+                <div class="af-trust-grid">
+                    <div class="af-trust-pill"><i class="fa-solid fa-circle-check"></i> GSTIN-Verified Manufacturers</div>
+                    <div class="af-trust-pill"><i class="fa-solid fa-circle-check"></i> Shade &amp; Pack Matrix Ordering</div>
+                    <div class="af-trust-pill"><i class="fa-solid fa-circle-check"></i> 21-Day Assured Bank Payouts</div>
+                    <div class="af-trust-pill"><i class="fa-solid fa-circle-check"></i> Tax Invoice &amp; LR Tracking</div>
+                </div>
+            </div>
 
-                            <div class="ml-12">
-                                <div class="mt-2 text-gray-600 dark:text-gray-400 text-sm">
-                                    Laravel has wonderful, thorough documentation covering every aspect of the framework. Whether you are new to the framework or have previous experience with Laravel, we recommend reading all of the documentation from beginning to end.
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="p-6 border-t border-gray-200 dark:border-gray-700 md:border-t-0 md:border-l">
-                            <div class="flex items-center">
-                                <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" class="w-8 h-8 text-gray-500"><path d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path><path d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
-                                <div class="ml-4 text-lg leading-7 font-semibold"><a href="https://laracasts.com" class="underline text-gray-900 dark:text-white">Laracasts</a></div>
-                            </div>
-
-                            <div class="ml-12">
-                                <div class="mt-2 text-gray-600 dark:text-gray-400 text-sm">
-                                    Laracasts offers thousands of video tutorials on Laravel, PHP, and JavaScript development. Check them out, see for yourself, and massively level up your development skills in the process.
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="p-6 border-t border-gray-200 dark:border-gray-700">
-                            <div class="flex items-center">
-                                <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" class="w-8 h-8 text-gray-500"><path d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z"></path></svg>
-                                <div class="ml-4 text-lg leading-7 font-semibold"><a href="https://laravel-news.com/" class="underline text-gray-900 dark:text-white">Laravel News</a></div>
-                            </div>
-
-                            <div class="ml-12">
-                                <div class="mt-2 text-gray-600 dark:text-gray-400 text-sm">
-                                    Laravel News is a community driven portal and newsletter aggregating all of the latest and most important news in the Laravel ecosystem, including new package releases and tutorials.
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="p-6 border-t border-gray-200 dark:border-gray-700 md:border-l">
-                            <div class="flex items-center">
-                                <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" class="w-8 h-8 text-gray-500"><path d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                                <div class="ml-4 text-lg leading-7 font-semibold text-gray-900 dark:text-white">Vibrant Ecosystem</div>
-                            </div>
-
-                            <div class="ml-12">
-                                <div class="mt-2 text-gray-600 dark:text-gray-400 text-sm">
-                                    Laravel's robust library of first-party tools and libraries, such as <a href="https://forge.laravel.com" class="underline">Forge</a>, <a href="https://vapor.laravel.com" class="underline">Vapor</a>, <a href="https://nova.laravel.com" class="underline">Nova</a>, and <a href="https://envoyer.io" class="underline">Envoyer</a> help you take your projects to the next level. Pair them with powerful open source libraries like <a href="https://laravel.com/docs/billing" class="underline">Cashier</a>, <a href="https://laravel.com/docs/dusk" class="underline">Dusk</a>, <a href="https://laravel.com/docs/broadcasting" class="underline">Echo</a>, <a href="https://laravel.com/docs/horizon" class="underline">Horizon</a>, <a href="https://laravel.com/docs/sanctum" class="underline">Sanctum</a>, <a href="https://laravel.com/docs/telescope" class="underline">Telescope</a>, and more.
-                                </div>
-                            </div>
-                        </div>
+            <div class="af-showcase-card">
+                <div class="af-showcase-top">
+                    <div>
+                        <div style="font-size: 12px; color: #94a3b8; font-weight: 700; text-transform: uppercase;">Unified Ecosystem</div>
+                        <div style="font-size: 18px; font-weight: 800;">Buyer App + Seller Portal</div>
                     </div>
+                    <span class="af-showcase-badge"><i class="fa-solid fa-shield-halved me-1"></i> B2B Verified</span>
                 </div>
 
-                <div class="flex justify-center mt-4 sm:items-center sm:justify-between">
-                    <div class="text-center text-sm text-gray-500 sm:text-left">
-                        <div class="flex items-center">
-                            <svg fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" stroke="currentColor" class="-mt-px w-5 h-5 text-gray-400">
-                                <path d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"></path>
-                            </svg>
-
-                            <a href="https://laravel.bigcartel.com" class="ml-1 underline">
-                                Shop
-                            </a>
-
-                            <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" class="ml-4 -mt-px w-5 h-5 text-gray-400">
-                                <path d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"></path>
-                            </svg>
-
-                            <a href="https://github.com/sponsors/taylorotwell" class="ml-1 underline">
-                                Sponsor
-                            </a>
-                        </div>
+                <div class="af-mini-panels">
+                    <div class="af-mini-box">
+                        <div class="af-mini-box-title"><i class="fa-solid fa-mobile-screen text-danger"></i> Apni Factory Buyer App (Android &amp; iOS Web)</div>
+                        <p>Factory-direct catalogues with live shade color swatches, box/pack counts, MOV validation, seller coupons, PayU checkout, and WhatsApp order alerts.</p>
                     </div>
-
-                    <div class="ml-4 text-center text-sm text-gray-500 sm:text-right sm:ml-0">
-                        Laravel v{{ Illuminate\Foundation\Application::VERSION }} (PHP v{{ PHP_VERSION }})
+                    <div class="af-mini-box">
+                        <div class="af-mini-box-title"><i class="fa-solid fa-chart-line text-info"></i> Manufacturer Seller Panel</div>
+                        <p>Real-time revenue dashboard, bulk Excel SKU uploader, group-wise paint pricing, staff role accounts, city restrictions, and 21-day settlement statements.</p>
+                    </div>
+                    <div class="af-mini-box">
+                        <div class="af-mini-box-title"><i class="fa-solid fa-truck-fast text-success"></i> Live Order &amp; Logistics Tracker</div>
+                        <p>Transparent consignment progress with transporter contact, LR / Bilty document, Seller Tax Invoice &amp; optional E-Way Bill.</p>
+                        <div class="af-step-bar">
+                            <div class="af-step-chip">1. Received</div>
+                            <div class="af-step-chip">2. Processing</div>
+                            <div class="af-step-chip">3. Dispatch / LR</div>
+                            <div class="af-step-chip">4. Delivered</div>
+                        </div>
                     </div>
                 </div>
             </div>
         </div>
-    </body>
+    </section>
+
+    <!-- Core USPs -->
+    <section class="af-section" id="usp">
+        <div class="container">
+            <div class="af-section-head">
+                <span class="af-section-tag">Core Application USP</span>
+                <h2>Built Specifically for Real Factory Distribution Workflows</h2>
+                <p>Unlike generic e-commerce tools, Apni Factory solves multi-shade pricing, pack-quantity conversions, GST compliance, transporter dispatch, and B2B settlements out of the box.</p>
+            </div>
+
+            <div class="af-cards-3">
+                <div class="af-card">
+                    <div class="af-icon-box" style="background: #fef2f2; color: #c62828;">
+                        <i class="fa-solid fa-palette"></i>
+                    </div>
+                    <h3>Shade Group &amp; Pack Matrix</h3>
+                    <p>Configure product pricing by shade groups (Gr-0, Gr-1, Accent) and multi-pack sizes (Liters, KG, Pcs/Box) cleanly — built for industrial, paint, and chemical catalogues.</p>
+                </div>
+
+                <div class="af-card">
+                    <div class="af-icon-box" style="background: #ecfdf5; color: #16a34a;">
+                        <i class="fa-solid fa-file-invoice-dollar"></i>
+                    </div>
+                    <h3>GSTIN Verification &amp; Tax Invoices</h3>
+                    <p>Automatic GSTIN lookup on registration, HSN-wise CGST/SGST/IGST calculation, optional GST-inclusive factory pricing, and compliant Seller Tax Invoices + E-Way Bills.</p>
+                </div>
+
+                <div class="af-card">
+                    <div class="af-icon-box" style="background: #eff6ff; color: #2563eb;">
+                        <i class="fa-solid fa-money-bill-transfer"></i>
+                    </div>
+                    <h3>21-Day Dispatch-to-Payout Cycle</h3>
+                    <p>Every paid order is tracked transparently from dispatch date to bank settlement, complete with bank UTR references and downloadable Settlement Statements.</p>
+                </div>
+
+                <div class="af-card">
+                    <div class="af-icon-box" style="background: #fefce8; color: #ca8a04;">
+                        <i class="fa-solid fa-truck-ramp-box"></i>
+                    </div>
+                    <h3>Transporter, LR &amp; Bilty Workflow</h3>
+                    <p>Capture transporter name, driver contact, LR number, Bilty PDF, and Tax Invoice before shipping — giving buyers verified dispatch proof on mobile.</p>
+                </div>
+
+                <div class="af-card">
+                    <div class="af-icon-box" style="background: #f5f3ff; color: #7c3aed;">
+                        <i class="fa-solid fa-users-gear"></i>
+                    </div>
+                    <h3>Factory Team &amp; Staff Accounts</h3>
+                    <p>Invite operations managers, billing teams, or dispatch staff under your verified company with role-based access to orders, catalogue, and invoices.</p>
+                </div>
+
+                <div class="af-card">
+                    <div class="af-icon-box" style="background: #fff1f2; color: #e11d48;">
+                        <i class="fa-solid fa-shield-check"></i>
+                    </div>
+                    <h3>Protected Buyer &amp; Seller Policies</h3>
+                    <p>Extended buyer cancellation safety prior to invoice upload, 72-hour seller confirmation SLA, and structured Return &amp; Exchange (RMA) resolution.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Buyer App vs Seller Portal Split -->
+    <section class="af-section af-section-alt" id="platforms">
+        <div class="container">
+            <div class="af-section-head">
+                <span class="af-section-tag">Two Powerful Platforms</span>
+                <h2>One Connected Experience for Buyers &amp; Manufacturers</h2>
+                <p>Explore what buyers experience on the Apni Factory App and what factories control inside the Seller Panel.</p>
+            </div>
+
+            <div class="af-split">
+                <!-- Buyer Mobile App -->
+                <div class="af-panel-feature">
+                    <div>
+                        <div class="af-icon-box" style="background: #eff6ff; color: #2563eb;">
+                            <i class="fa-solid fa-mobile-screen-button"></i>
+                        </div>
+                        <h3 style="font-size: 22px; font-weight: 800; margin-bottom: 8px;">Apni Factory Buyer Application</h3>
+                        <p style="color: var(--muted); font-size: 14.5px;">Fast wholesale ordering on Android phones and our full-featured iOS / Browser Progressive Web App.</p>
+
+                        <ul class="af-check-list">
+                            <li><i class="fa-solid fa-circle-check"></i><span><strong>Verified Factory Directory:</strong> Browse companies, trademarks, and live category showcases with auto-generated product collages.</span></li>
+                            <li><i class="fa-solid fa-circle-check"></i><span><strong>Visual Shade &amp; Size Popups:</strong> Pick exact colors and pack counts (pcs/box) with transparent per-pack and tax pricing.</span></li>
+                            <li><i class="fa-solid fa-circle-check"></i><span><strong>Flipkart-Style Order Tracker:</strong> Follow Order Received → Processing → Out For Delivery → Delivered milestones with LR &amp; invoice downloads.</span></li>
+                            <li><i class="fa-solid fa-circle-check"></i><span><strong>PayU Checkout, Coupons &amp; WhatsApp:</strong> Secure online payments, GST billing support, seller offers, and instant WhatsApp/Email updates.</span></li>
+                        </ul>
+                    </div>
+
+                    <div class="d-flex flex-wrap gap-2" style="display: flex; flex-wrap: wrap; gap: 10px;">
+                        <a href="{{ url('/app') }}" class="btn btn-dark">
+                            <i class="fa-solid fa-arrow-up-right-from-square"></i> Open Buyer Web App
+                        </a>
+                        <a href="{{ route('customer.app-preview') }}" class="btn btn-outline">
+                            App Feature Preview
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Seller Panel -->
+                <div class="af-panel-feature" id="seller-panel">
+                    <div>
+                        <div class="af-icon-box" style="background: #fef2f2; color: #c62828;">
+                            <i class="fa-solid fa-industry"></i>
+                        </div>
+                        <h3 style="font-size: 22px; font-weight: 800; margin-bottom: 8px;">Manufacturer &amp; Seller Control Panel</h3>
+                        <p style="color: var(--muted); font-size: 14.5px;">Manage your entire factory digital storefront, pricing matrix, order fulfilment, and payouts from one portal.</p>
+
+                        <ul class="af-check-list">
+                            <li><i class="fa-solid fa-circle-check"></i><span><strong>Executive Seller Dashboard:</strong> Track paid revenue, monthly sales, pipeline stages, top products, and dispatch document alerts.</span></li>
+                            <li><i class="fa-solid fa-circle-check"></i><span><strong>Catalogue &amp; Bulk Excel Tools:</strong> Upload single or bulk products with embedded Excel images, automated 500×500 framing, and offer managers.</span></li>
+                            <li><i class="fa-solid fa-circle-check"></i><span><strong>Streamlined Order &amp; Invoice Hub:</strong> Accept orders, upload Seller Invoice + LR/Bilty + E-Way Bill, and access all Settlement Statements.</span></li>
+                            <li><i class="fa-solid fa-circle-check"></i><span><strong>Brand, Color, Coupons &amp; City Rules:</strong> Register brands, set Minimum Order Values, restrict non-serviceable cities, and add team staff.</span></li>
+                        </ul>
+                    </div>
+
+                    <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+                        @auth
+                            <a href="{{ url('seller/dashboard') }}" class="btn btn-primary">
+                                <i class="fa-solid fa-gauge-high"></i> Go to Seller Dashboard
+                            </a>
+                        @else
+                            <a href="{{ route('register') }}" class="btn btn-primary">
+                                <i class="fa-solid fa-user-plus"></i> Register as Seller
+                            </a>
+                            <a href="{{ route('login') }}" class="btn btn-outline">
+                                Seller Portal Login
+                            </a>
+                        @endauth
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- How It Works -->
+    <section class="af-section" id="how-it-works">
+        <div class="container">
+            <div class="af-section-head">
+                <span class="af-section-tag">Simple Onboarding</span>
+                <h2>Start Selling Factory-Direct in 4 Clear Steps</h2>
+                <p>Designed for verified Indian manufacturers and brand owners ready to scale B2B distribution nationwide.</p>
+            </div>
+
+            <div class="af-steps-4">
+                <div class="af-step-card">
+                    <div class="af-step-num">01</div>
+                    <h4>Verify Factory &amp; GSTIN</h4>
+                    <p>Sign up with your verified GSTIN, Email &amp; Mobile OTP. Legal name and registered address sync automatically.</p>
+                </div>
+                <div class="af-step-card">
+                    <div class="af-step-num">02</div>
+                    <h4>Add Brands &amp; Matrix SKUs</h4>
+                    <p>Submit your brand trademarks and publish products with pack sizes, shade groups, and factory pricing.</p>
+                </div>
+                <div class="af-step-card">
+                    <div class="af-step-num">03</div>
+                    <h4>Process &amp; Dispatch Orders</h4>
+                    <p>Confirm paid orders, generate your Tax Invoice, and upload transporter LR / Bilty &amp; optional E-Way Bill.</p>
+                </div>
+                <div class="af-step-card">
+                    <div class="af-step-num">04</div>
+                    <h4>Track 21-Day Bank Payouts</h4>
+                    <p>Monitor maturity countdowns, download Admin-issued Settlement Statements, and receive verified UTR transfers.</p>
+                </div>
+            </div>
+
+            <div style="margin-top: 56px;">
+                <div class="af-cta-band">
+                    <div>
+                        <h2>Take Your Manufacturing Business Digital with Apni Factory</h2>
+                        <p>Join verified factories selling directly to B2B buyers with structured pricing, GST compliance, and guaranteed settlement tracking.</p>
+                    </div>
+                    <div style="display: flex; flex-wrap: wrap; gap: 12px;">
+                        @auth
+                            <a href="{{ url('seller/dashboard') }}" class="btn btn-primary btn-lg">Open Dashboard</a>
+                        @else
+                            <a href="{{ route('register') }}" class="btn btn-primary btn-lg">Register Factory</a>
+                            <a href="{{ route('login') }}" class="btn btn-outline btn-lg" style="background: rgba(255,255,255,0.1); color: #fff; border-color: rgba(255,255,255,0.28);">Seller Login</a>
+                        @endauth
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="af-footer">
+        <div class="container">
+            <div class="af-footer-top">
+                <div>
+                    <div style="font-size: 18px; font-weight: 800; color: #fff; margin-bottom: 6px;">Apni Factory</div>
+                    <div style="font-size: 13.5px; color: #94a3b8;">Bharat Jodo Manufacturing Network &bull; Factory-to-Buyer B2B Commerce</div>
+                </div>
+
+                <div class="af-footer-links">
+                    <a href="{{ route('login') }}">Seller Login</a>
+                    @if (Route::has('register'))
+                        <a href="{{ route('register') }}">Seller Registration</a>
+                    @endif
+                    <a href="{{ url('/app') }}">Buyer Web App</a>
+                    <a href="{{ url('/TermsAndCondition') }}">Terms &amp; Conditions</a>
+                    <a href="mailto:support@apnifactory.com">support@apnifactory.com</a>
+                </div>
+            </div>
+
+            <div class="af-footer-bottom">
+                <span>&copy; {{ date('Y') }} Apni Factory. All rights reserved.</span>
+                <span>Seller &amp; Factory Operations Portal</span>
+            </div>
+        </div>
+    </footer>
+
+</body>
 </html>
