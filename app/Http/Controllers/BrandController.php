@@ -229,6 +229,9 @@ class BrandController extends Controller
         foreach ($cats as $cat) {
             $check = Brand::where("user_id", $addby)->where("name", $name)->where("category_id", $cat)->first();
             if (empty($check)) {
+                $brandInitialType = \App\Filament\Resources\BrandResource::isMissingTrademark($trade)
+                    ? 'Unregistred'
+                    : 'Processing';
                 $array = array(
                     "category_id" => $cat,
                     "mid"         => $mid,
@@ -238,7 +241,7 @@ class BrandController extends Controller
                     "user_id"     => $addby,
                     "image"       => $images,
                     "trademarkno" => $trade,
-                    "type"        => "Processing"
+                    "type"        => $brandInitialType
                 );
                 Brand::insert($array);
                 $addedCount++;
@@ -349,12 +352,15 @@ class BrandController extends Controller
             : ($firstRow->image ?: 'brand/default.png');
 
         DB::transaction(function () use ($existingRows, $newCats, $newName, $newMid, $newTno, $imagePath, $cmpId, $userId) {
+            $resolvedEditType = \App\Filament\Resources\BrandResource::isMissingTrademark($newTno)
+                ? 'Unregistred'
+                : 'Processing';
             $updatePayload = [
                 'name'          => $newName,
                 'mid'           => $newMid,
                 'trademarkno'   => $newTno !== '' ? $newTno : null,
                 'image'         => $imagePath,
-                'type'          => 'Processing',
+                'type'          => $resolvedEditType,
                 'adminresponse' => 'Edited by seller - pending admin approval',
             ];
 

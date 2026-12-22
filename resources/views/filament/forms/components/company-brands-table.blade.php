@@ -72,6 +72,22 @@
                 </svg>
                 <span>Approve &amp; Register Selected</span>
             </button>
+
+            <button type="button"
+                    wire:click="bulkActivateSelectedBrands"
+                    wire:loading.attr="disabled"
+                    wire:target="bulkActivateSelectedBrands"
+                    class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-primary-600 hover:bg-primary-500 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 transition-colors">
+                <span>Activate Selected</span>
+            </button>
+
+            <button type="button"
+                    wire:click="bulkUnregisterSelectedBrands"
+                    wire:loading.attr="disabled"
+                    wire:target="bulkUnregisterSelectedBrands"
+                    class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-danger-600 hover:bg-danger-500 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-danger-500 transition-colors">
+                <span>Unregister Selected</span>
+            </button>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">

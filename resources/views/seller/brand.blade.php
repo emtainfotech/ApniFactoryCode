@@ -244,8 +244,10 @@
                                     </td>
                                     <td>
                                         <strong class="d-block">{{ $lt->name }}</strong>
-                                        @if(!empty($lt->trademarkno))
+                                        @if(!empty(trim((string) ($lt->trademarkno ?? ''))) && !in_array(strtolower(trim((string) $lt->trademarkno)), ['na', 'n/a', 'null', '-', 'none', 'nil'], true))
                                             <div class="small text-muted">TM: {{ $lt->trademarkno }}</div>
+                                        @else
+                                            <div class="small text-danger fw-semibold">Unregistered (No Trademark No.)</div>
                                         @endif
                                         @if(!empty($lt->adminresponse))
                                             <div class="small text-info mt-1">{{ $lt->adminresponse }}</div>
@@ -253,7 +255,11 @@
                                     </td>
                                     <td>
                                         @php
-                                            $brandType = $lt->type ?: 'Processing';
+                                            $hasTrademark = !empty(trim((string) ($lt->trademarkno ?? '')))
+                                                && !in_array(strtolower(trim((string) $lt->trademarkno)), ['na', 'n/a', 'null', '-', 'none', 'nil'], true);
+                                            $brandType = (!$hasTrademark && $lt->type !== 'Processing')
+                                                ? 'Unregistred'
+                                                : ($lt->type ?: ($hasTrademark ? 'Processing' : 'Unregistred'));
                                             $typeBadgeClass = $brandType === 'Registered'
                                                 ? 'bg-primary'
                                                 : ($brandType === 'Processing' ? 'bg-warning text-dark' : 'bg-danger');

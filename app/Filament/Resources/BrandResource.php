@@ -35,6 +35,26 @@ class BrandResource extends Resource
 
     protected static ?string $model = Brand::class;
 
+    public static function isMissingTrademark(?string $trademarkNo): bool
+    {
+        $clean = trim((string) $trademarkNo);
+        return $clean === '' || in_array(strtolower($clean), ['na', 'n/a', 'null', '-', 'none', 'nil'], true);
+    }
+
+    public static function isBrandActive($state): bool
+    {
+        return in_array(strtolower(trim((string) $state)), ['1', 'active', 'true', 'yes'], true);
+    }
+
+    public static function resolveBrandTypeForRecord(string $requestedType, ?string $trademarkNo): string
+    {
+        $normalized = static::normalizeBrandType($requestedType);
+        if ($normalized === 'Registered' && static::isMissingTrademark($trademarkNo)) {
+            return 'Unregistred';
+        }
+        return $normalized;
+    }
+
     public static function normalizeBrandType(string $type): string
     {
         $trimmed = trim($type);
@@ -60,15 +80,28 @@ class BrandResource extends Resource
         string $type,
         ?int $status = null,
         ?string $adminResponse = null,
-        bool $includeCompanySiblings = false
+        bool $includeCompanySiblings = false,
+        bool $autoResolveMissingTrademark = true
     ): array {
-        $normalizedType = static::normalizeBrandType($type);
+        $requestedType = static::normalizeBrandType($type);
         $updatedRows = 0;
+        $registeredCount = 0;
+        $unregisteredCount = 0;
         $notifiedKeys = [];
 
         foreach ($brandRecords as $record) {
             if (!$record instanceof Brand) {
                 continue;
+            }
+
+            $normalizedType = $autoResolveMissingTrademark
+                ? static::resolveBrandTypeForRecord($requestedType, $record->trademarkno)
+                : $requestedType;
+
+            if ($normalizedType === 'Registered') {
+                $registeredCount++;
+            } elseif ($normalizedType === 'Unregistred') {
+                $unregisteredCount++;
             }
 
             $payload = ['type' => $normalizedType];
@@ -162,8 +195,10 @@ class BrandResource extends Resource
         Cache::forget('admin_processing_brands_badge');
 
         return [
-            'updated_rows' => $updatedRows,
-            'distinct_brands' => count($notifiedKeys),
+            'updated_rows'       => $updatedRows,
+            'distinct_brands'    => count($notifiedKeys),
+            'registered_count'   => $registeredCount,
+            'unregistered_count' => $unregisteredCount,
         ];
     }
 
@@ -229,24 +264,35 @@ public static function table(Table $table): Table
             Tables\Columns\TextColumn::make('maincategory.name')
                 ->label('MainCategory')
                 ->searchable(),
+            Tables\Columns\TextColumn::make('trademarkno')
+                ->label('Trademark No.')
+                ->searchable()
+                ->formatStateUsing(fn (?string $state): string => static::isMissingTrademark($state) ? 'No TM (Unregistered)' : trim((string) $state)),
             BadgeColumn::make('type')
                 ->label('Type')
                 ->searchable()
+                ->getStateUsing(function (Brand $record): string {
+                    if (static::isMissingTrademark($record->trademarkno) && strcasecmp((string) $record->type, 'Processing') !== 0) {
+                        return 'Unregistred';
+                    }
+                    return $record->type ?: (static::isMissingTrademark($record->trademarkno) ? 'Unregistred' : 'Processing');
+                })
+                ->formatStateUsing(fn (?string $state): string => in_array(strtolower(trim((string) $state)), ['unregistred', 'unregistered'], true) ? 'Unregistered' : ($state ?: 'Processing'))
                 ->colors([
-                    'warning' => 'Processing',   // Amber color
-                    'success' => 'Registered',   // Green color
-                    'danger'  => 'Unregistred',  // Red color
+                    'warning' => 'Processing',
+                    'success' => 'Registered',
+                    'danger'  => fn ($state): bool => in_array(strtolower(trim((string) $state)), ['unregistred', 'unregistered'], true),
                 ]),
-            // Status Column (Renders a visual icon based on 1 or 0)
+            // Status Column (Renders green check for Active/1 or red X otherwise)
             Tables\Columns\IconColumn::make('status')
                 ->label('Status')
                 ->options([
-                    'heroicon-o-check-circle' => fn ($state): bool => $state === 1,
-                    'heroicon-o-x-circle' => fn ($state): bool => $state !== 1,
+                    'heroicon-o-check-circle' => fn ($state): bool => static::isBrandActive($state),
+                    'heroicon-o-x-circle' => fn ($state): bool => !static::isBrandActive($state),
                 ])
                 ->colors([
-                    'success' => fn ($state): bool => $state === 1,
-                    'danger' => fn ($state): bool => $state !== 1,
+                    'success' => fn ($state): bool => static::isBrandActive($state),
+                    'danger' => fn ($state): bool => !static::isBrandActive($state),
                 ]),
         ])
         ->filters([
@@ -277,18 +323,108 @@ public static function table(Table $table): Table
                 }),
         ])
         ->actions([
-            Tables\Actions\EditAction::make(),
-
-        ])
-        ->bulkActions([
-            BulkAction::make('approveAndRegister')
-                ->label('Approve & Register Selected')
+            Tables\Actions\Action::make('activateBrand')
+                ->label('Activate')
                 ->icon('heroicon-o-check-circle')
                 ->color('success')
                 ->requiresConfirmation()
-                ->modalHeading('Approve & Register Selected Brands')
-                ->modalSubheading('All selected brands (including all their categories for each company) will be marked as Registered and Active.')
-                ->modalButton('Approve & Register')
+                ->modalHeading('Activate Brand')
+                ->modalSubheading('Activates this brand across all categories. Brands without a Trademark Number will be marked Unregistered; brands with a Trademark Number will be marked Registered.')
+                ->visible(fn (Brand $record): bool => !static::isBrandActive($record->status) || strcasecmp((string) $record->type, 'Processing') === 0)
+                ->action(function (Brand $record): void {
+                    $targetType = static::isMissingTrademark($record->trademarkno) ? 'Unregistred' : 'Registered';
+                    $result = static::applyBrandDecision([$record], $targetType, 1, null, true);
+                    $typeLabel = $targetType === 'Unregistred' ? 'Unregistered' : 'Registered';
+                    Notification::make()
+                        ->title("Brand Activated ({$typeLabel})")
+                        ->body("{$result['updated_rows']} entry/entries activated as {$typeLabel}.")
+                        ->success()
+                        ->send();
+                }),
+
+            Tables\Actions\Action::make('unregisterBrand')
+                ->label('Unregister')
+                ->icon('heroicon-o-ban')
+                ->color('danger')
+                ->requiresConfirmation()
+                ->modalHeading('Mark Brand as Unregistered')
+                ->modalSubheading('Marks this brand as Unregistered across all its categories.')
+                ->visible(fn (Brand $record): bool => !in_array(strtolower(trim((string) $record->type)), ['unregistred', 'unregistered'], true))
+                ->action(function (Brand $record): void {
+                    $result = static::applyBrandDecision([$record], 'Unregistred', null, 'Marked as Unregistered by Admin', true);
+                    Notification::make()
+                        ->title('Brand Marked Unregistered')
+                        ->body("{$result['updated_rows']} entry/entries marked as Unregistered.")
+                        ->warning()
+                        ->send();
+                }),
+
+            Tables\Actions\EditAction::make(),
+        ])
+        ->bulkActions([
+            BulkAction::make('activateSelected')
+                ->label('Activate Selected')
+                ->icon('heroicon-o-check-circle')
+                ->color('success')
+                ->requiresConfirmation()
+                ->modalHeading('Activate Selected Brands')
+                ->modalSubheading('Selected brands will become Active (1). Brands with a Trademark Number are marked Registered; brands without a Trademark Number are marked Unregistered.')
+                ->modalButton('Activate Selected')
+                ->action(function (Collection $records): void {
+                    $result = static::applyBrandDecision($records, 'Registered', 1, null, true);
+                    Notification::make()
+                        ->title('Selected Brands Activated!')
+                        ->body("{$result['updated_rows']} entry/entries activated ({$result['registered_count']} Registered, {$result['unregistered_count']} Unregistered due to missing TM).")
+                        ->success()
+                        ->send();
+                })
+                ->deselectRecordsAfterCompletion(),
+
+            BulkAction::make('unregisterSelected')
+                ->label('Unregister Selected')
+                ->icon('heroicon-o-ban')
+                ->color('danger')
+                ->requiresConfirmation()
+                ->modalHeading('Unregister Selected Brands')
+                ->modalSubheading('Marks all selected brands (across all categories) as Unregistered.')
+                ->modalButton('Unregister Selected')
+                ->form([
+                    Select::make('status')
+                        ->label('Visibility After Unregister')
+                        ->options([
+                            1 => 'Keep Active (1)',
+                            0 => 'Deactivate (0)',
+                        ])
+                        ->default(1)
+                        ->required(),
+                    TextInput::make('adminresponse')
+                        ->label('Admin Remark (Optional)')
+                        ->placeholder('e.g. No valid Trademark number provided'),
+                ])
+                ->action(function (Collection $records, array $data): void {
+                    $result = static::applyBrandDecision(
+                        $records,
+                        'Unregistred',
+                        (int) ($data['status'] ?? 1),
+                        $data['adminresponse'] ?? 'Marked as Unregistered by Admin',
+                        true
+                    );
+                    Notification::make()
+                        ->title('Selected Brands Marked Unregistered')
+                        ->body("{$result['updated_rows']} entry/entries marked as Unregistered.")
+                        ->warning()
+                        ->send();
+                })
+                ->deselectRecordsAfterCompletion(),
+
+            BulkAction::make('approveAndRegister')
+                ->label('Approve & Register Selected')
+                ->icon('heroicon-o-badge-check')
+                ->color('success')
+                ->requiresConfirmation()
+                ->modalHeading('Approve Selected Brands')
+                ->modalSubheading('Brands with a Trademark Number become Registered & Active; brands without a Trademark Number are automatically marked Unregistered & Active.')
+                ->modalButton('Approve Selected')
                 ->form([
                     TextInput::make('adminresponse')
                         ->label('Admin Remark (Optional)')
@@ -304,8 +440,8 @@ public static function table(Table $table): Table
                     );
 
                     Notification::make()
-                        ->title('Brands Approved & Registered!')
-                        ->body("{$result['updated_rows']} brand entry/entries marked as Registered and Active.")
+                        ->title('Brands Approved!')
+                        ->body("{$result['updated_rows']} entry/entries activated ({$result['registered_count']} Registered, {$result['unregistered_count']} Unregistered without TM).")
                         ->success()
                         ->send();
                 })

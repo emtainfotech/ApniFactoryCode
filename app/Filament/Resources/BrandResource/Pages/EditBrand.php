@@ -153,10 +153,14 @@ class EditBrand extends EditRecord
             $brand = Brand::find($brandId);
 
             if ($brand) {
-                $normalizedType = BrandResource::normalizeBrandType((string) ($data['type'] ?? $brand->type));
+                $tmValue = $data['trademarkno'] ?? $brand->trademarkno;
+                $normalizedType = BrandResource::resolveBrandTypeForRecord(
+                    (string) ($data['type'] ?? $brand->type),
+                    $tmValue
+                );
                 $updateData = [
                     'name' => $data['name'],
-                    'trademarkno' => $data['trademarkno'] ?? $brand->trademarkno,
+                    'trademarkno' => $tmValue,
                     'adminresponse' => $data['adminresponse'] ?? $brand->adminresponse,
                 ];
 
@@ -167,9 +171,7 @@ class EditBrand extends EditRecord
 
                 $brand->update($updateData);
 
-                $newStatus = $normalizedType === 'Registered'
-                    ? 1
-                    : ($normalizedType === 'Unregistred' ? 0 : null);
+                $newStatus = in_array($normalizedType, ['Registered', 'Unregistred'], true) ? 1 : null;
 
                 BrandResource::applyBrandDecision(
                     [$brand->fresh()],
@@ -199,12 +201,20 @@ class EditBrand extends EditRecord
         $this->applyBulkInlineDecision('Registered', 1);
     }
 
+    public function bulkActivateSelectedBrands(): void
+    {
+        $this->applyBulkInlineDecision('Registered', 1);
+    }
+
+    public function bulkUnregisterSelectedBrands(): void
+    {
+        $this->applyBulkInlineDecision('Unregistred', 1);
+    }
+
     public function bulkUpdateSelectedBrandsStatus(): void
     {
         $type = BrandResource::normalizeBrandType($this->bulkBrandType);
-        $status = $type === 'Registered'
-            ? 1
-            : ($type === 'Unregistred' ? 0 : null);
+        $status = $type === 'Registered' ? 1 : null;
         $this->applyBulkInlineDecision($type, $status);
     }
 

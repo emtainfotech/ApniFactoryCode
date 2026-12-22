@@ -5,6 +5,7 @@ namespace Tests\Unit;
 use App\Filament\Resources\BrandResource;
 use App\Filament\Resources\BrandResource\Pages\EditBrand;
 use App\Http\Controllers\BrandController;
+use Illuminate\Support\Facades\Blade;
 use Tests\TestCase;
 
 class BrandApprovalAndEditUnitTest extends TestCase
@@ -17,12 +18,41 @@ class BrandApprovalAndEditUnitTest extends TestCase
         $this->assertSame('Unregistred', BrandResource::normalizeBrandType('Unregistred'));
     }
 
+    public function test_missing_trademark_forces_unregistered_and_status_helper_normalizes_active(): void
+    {
+        $this->assertTrue(BrandResource::isMissingTrademark(null));
+        $this->assertTrue(BrandResource::isMissingTrademark(''));
+        $this->assertTrue(BrandResource::isMissingTrademark('N/A'));
+        $this->assertTrue(BrandResource::isMissingTrademark('null'));
+        $this->assertFalse(BrandResource::isMissingTrademark('TM-4812099'));
+
+        $this->assertSame('Unregistred', BrandResource::resolveBrandTypeForRecord('Registered', null));
+        $this->assertSame('Unregistred', BrandResource::resolveBrandTypeForRecord('Registered', ''));
+        $this->assertSame('Registered', BrandResource::resolveBrandTypeForRecord('Registered', 'TM-4812099'));
+
+        $this->assertTrue(BrandResource::isBrandActive(1));
+        $this->assertTrue(BrandResource::isBrandActive('1'));
+        $this->assertTrue(BrandResource::isBrandActive('Active'));
+        $this->assertFalse(BrandResource::isBrandActive(0));
+        $this->assertFalse(BrandResource::isBrandActive('0'));
+        $this->assertFalse(BrandResource::isBrandActive(null));
+    }
+
     public function test_admin_brand_bulk_and_inline_methods_exist(): void
     {
         $this->assertTrue(method_exists(BrandResource::class, 'applyBrandDecision'));
         $this->assertTrue(method_exists(EditBrand::class, 'bulkApproveSelectedBrands'));
+        $this->assertTrue(method_exists(EditBrand::class, 'bulkActivateSelectedBrands'));
+        $this->assertTrue(method_exists(EditBrand::class, 'bulkUnregisterSelectedBrands'));
         $this->assertTrue(method_exists(EditBrand::class, 'bulkUpdateSelectedBrandsStatus'));
         $this->assertTrue(method_exists(EditBrand::class, 'updatedSelectAllBrands'));
+
+        $resourceCode = file_get_contents(app_path('Filament/Resources/BrandResource.php'));
+        $this->assertNotFalse($resourceCode);
+        $this->assertStringContainsString("Action::make('activateBrand')", $resourceCode);
+        $this->assertStringContainsString("Action::make('unregisterBrand')", $resourceCode);
+        $this->assertStringContainsString("BulkAction::make('activateSelected')", $resourceCode);
+        $this->assertStringContainsString("BulkAction::make('unregisterSelected')", $resourceCode);
     }
 
     public function test_seller_brand_edit_route_and_controller_method_exist(): void
@@ -31,6 +61,9 @@ class BrandApprovalAndEditUnitTest extends TestCase
         $this->assertNotNull($route);
         $this->assertSame('seller/brand/edit', $route->uri());
         $this->assertTrue(method_exists(BrandController::class, 'editDetails'));
+
+        $ctrlCode = file_get_contents(app_path('Http/Controllers/BrandController.php'));
+        $this->assertStringContainsString('isMissingTrademark', $ctrlCode);
     }
 
     public function test_blade_templates_include_bulk_approval_and_seller_edit_ui(): void
@@ -39,11 +72,16 @@ class BrandApprovalAndEditUnitTest extends TestCase
         $this->assertStringContainsString('wire:model="selectAllBrands"', $adminTableView);
         $this->assertStringContainsString('wire:model="selectedBrandIds"', $adminTableView);
         $this->assertStringContainsString('wire:click="bulkApproveSelectedBrands"', $adminTableView);
+        $this->assertStringContainsString('wire:click="bulkActivateSelectedBrands"', $adminTableView);
+        $this->assertStringContainsString('wire:click="bulkUnregisterSelectedBrands"', $adminTableView);
         $this->assertStringContainsString('wire:click="bulkUpdateSelectedBrandsStatus"', $adminTableView);
+        $this->assertNotEmpty(Blade::compileString($adminTableView));
 
         $sellerBrandView = file_get_contents(resource_path('views/seller/brand.blade.php'));
         $this->assertStringContainsString('btn-edit-brand', $sellerBrandView);
         $this->assertStringContainsString('id="editBrandModal"', $sellerBrandView);
         $this->assertStringContainsString("route('seller.brand.edit')", $sellerBrandView);
+        $this->assertStringContainsString('Unregistered (No Trademark No.)', $sellerBrandView);
+        $this->assertNotEmpty(Blade::compileString($sellerBrandView));
     }
 }
