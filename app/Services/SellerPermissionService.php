@@ -84,12 +84,17 @@ class SellerPermissionService
 
         return DB::transaction(function () use ($actingUser, $companyId, $data) {
             // Find or create user account for the new staff member
-            $user = User::where('email', $data['email'])->first();
+            $normalizedEmail = trim(strtolower((string) ($data['email'] ?? '')));
+            $user = User::where('email', $normalizedEmail)->first();
             if (!$user) {
                 $user = User::create([
                     'name'     => $data['name'],
-                    'email'    => $data['email'],
+                    'email'    => $normalizedEmail,
                     'password' => Hash::make($data['password'] ?? Str::random(16)),
+                ]);
+            } elseif ($user->isAdmin() || $user->company()->where('id', '!=', $companyId)->exists()) {
+                throw ValidationException::withMessages([
+                    'email' => 'This email belongs to an Admin or another registered seller account and cannot be added as staff.',
                 ]);
             }
 

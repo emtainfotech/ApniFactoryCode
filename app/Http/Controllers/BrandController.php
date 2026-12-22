@@ -52,7 +52,7 @@ class BrandController extends Controller
         $file = $request->file('brand_image');
         $images = $this->storeBrandLogo($file);
 
-        $userId = Auth::id();
+        $userId = Auth::user()->resolveSellerUserId();
         $oldImageName = trim((string) $request->input('old_image_name', ''));
         $brandName = trim((string) $request->input('brand_name', ''));
         $mid = $request->input('mid');
@@ -120,7 +120,7 @@ class BrandController extends Controller
     public function index(Request $request)
     {
         $data['title'] = 'Brand';
-        $userId = Auth::id();
+        $userId = Auth::user()->resolveSellerUserId();
 
         $maincategory = Company::select('maincategory_id')->where('user_id', $userId)->first();
         $maincatid = $maincategory?->maincategory_id;
@@ -200,10 +200,10 @@ class BrandController extends Controller
 
         $mid = $request->maincategory;
         $name = trim((string) $request->name);
-        $addby = Auth::user()->id;
-        $cmp = Company::where("user_id", $addby)->first();
+        $addby = Auth::user()->resolveSellerUserId();
+        $cmp = Auth::user()->resolveSellerCompany() ?: Company::where("user_id", $addby)->first();
         if (!$cmp) {
-            $user = Auth::user();
+            $user = User::find($addby) ?: Auth::user();
             $cmp = Company::create([
                 'user_id' => $addby,
                 'name' => $user->name ?: ($name . ' Company'),
@@ -296,7 +296,7 @@ class BrandController extends Controller
             'image.image'           => 'The brand logo must be a valid image file.',
         ]);
 
-        $userId = Auth::id();
+        $userId = Auth::user()->resolveSellerUserId();
         $originalName = trim((string) $request->input('original_name'));
         $originalMid = (int) $request->input('original_mid');
         $rawBrandIds = array_values(array_unique(array_filter(array_map('intval', explode(',', (string) $request->input('brand_ids', ''))))));

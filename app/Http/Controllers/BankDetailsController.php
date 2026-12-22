@@ -17,19 +17,23 @@ class BankDetailsController extends Controller
      */
     public function index(Request $request)
     {
-        $banklist = BankDetails::where('user_id',Auth::user()->id)->get();
+        $authUser = Auth::user();
+        $sellerUserId = ($authUser && method_exists($authUser, 'resolveSellerUserId'))
+            ? $authUser->resolveSellerUserId()
+            : (int) Auth::user()->id;
+        $banklist = BankDetails::where('user_id', $sellerUserId)->get();
         if(!empty($banklist[0])){$data["first"]=$banklist[0];}else{ $data["first"]='';}
         // if(!empty($banklist[1])){$data["second"]=$banklist[1];}else{ $data["second"]='';}
          $data['title'] = 'Bank Details';
          $data['otpsend']=0;
          /////otp send to registed mobile
-        $cmpid = Company::where("user_id",Auth::user()->id)->first();
+        $cmpid = Company::where("user_id", $sellerUserId)->first();
         if(empty($cmpid)){
           
              return back()->withErrors(["Please Registered Your Company And its Mobile Number"]);
         }
          $mobile = $cmpid->mobile ?? '';
-         $email  = $cmpid->email ?: (Auth::user()->email ?? '');
+         $email  = $cmpid->email ?: ($authUser->email ?? '');
          $otpsend = $request->input('otpsend', $_GET['otpsend'] ?? null);
          $getotp = trim((string)$request->input('otp', $_GET['otp'] ?? ''));
          $channel = strtolower(trim((string)$request->input('channel', 'whatsapp')));
@@ -108,7 +112,11 @@ class BankDetailsController extends Controller
      */
     public function store(Request $request)
     {
-        $cmpid = Company::where("user_id",Auth::user()->id)->first();
+        $authUser = Auth::user();
+        $sellerUserId = ($authUser && method_exists($authUser, 'resolveSellerUserId'))
+            ? $authUser->resolveSellerUserId()
+            : (int) Auth::user()->id;
+        $cmpid = Company::where("user_id", $sellerUserId)->first();
                 if(!empty($request->accountno1)){
                 if($request->isprimary==1){$pr='Y';}else{$pr='N';}
                 $array = array(
@@ -118,7 +126,7 @@ class BankDetailsController extends Controller
                                 "branch"=>$request->branch1,
                                 "ifsc"=>$request->ifsc1,
                                 "isprimary"=>$pr,
-                                "user_id"=>Auth::user()->id,
+                                "user_id"=>$sellerUserId,
                                 "status"=>'1',
                                 "company_id"=>$cmpid->id
                                 );
@@ -133,14 +141,14 @@ class BankDetailsController extends Controller
                                 "branch"=>$request->branch2,
                                 "ifsc"=>$request->ifsc2,
                                 "isprimary"=>$pr,
-                                "user_id"=>Auth::user()->id,
+                                "user_id"=>$sellerUserId,
                                 "status"=>'1',
                                 "company_id"=>$cmpid->id
                                 );
                 if($request->actionof2=='insert'){  BankDetails::insert($array2);  }else{BankDetails::where("id",$request->actionof2)->update($array2);}
                 }
                 
-            Helper::addnotificationindb(Auth::user()->id,'seller','Bank Detail Updated','Your Bank Details Are Successfully Updated Your Related Bank '.$request->bankname1);
+            Helper::addnotificationindb($sellerUserId,'seller','Bank Detail Updated','Your Bank Details Are Successfully Updated Your Related Bank '.$request->bankname1);
             try {
                 if (!empty($cmpid->mobile)) {
                     static::sendWhatsappTextMessage(

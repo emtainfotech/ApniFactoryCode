@@ -21,7 +21,9 @@ class SellerClaimWebController extends Controller
     public function index(Request $request): View
     {
         $user = auth()->user();
-        $sellerUserId = $user ? (int)$user->id : 0;
+        $sellerUserId = ($user && method_exists($user, 'resolveSellerUserId'))
+            ? $user->resolveSellerUserId()
+            : ($user ? (int) $user->id : 0);
 
         $status = $request->input('status');
         $claims = $this->disputeService->getSellerClaims($sellerUserId, $status);
@@ -37,8 +39,9 @@ class SellerClaimWebController extends Controller
         $claim = FulfilmentClaim::with(['items', 'evidence', 'history', 'sellerFulfilment.company', 'order'])->findOrFail($id);
         $user = auth()->user();
 
-        // Enforce seller isolation
-        if ($user && !str_contains($user->email ?? '', 'admin') && $claim->seller_user_id !== (int)$user->id) {
+        // Enforce seller isolation (supports parent owner & active staff)
+        $resolvedSellerId = ($user && method_exists($user, 'resolveSellerUserId')) ? $user->resolveSellerUserId() : (int) ($user?->id ?? 0);
+        if ($user && !$user->isAdmin() && (int) $claim->seller_user_id !== $resolvedSellerId) {
             abort(403, 'Unauthorized. You can only view claims regarding your own seller orders.');
         }
 
@@ -55,7 +58,8 @@ class SellerClaimWebController extends Controller
         $claim = FulfilmentClaim::findOrFail($id);
         $user = auth()->user();
 
-        if ($user && !str_contains($user->email ?? '', 'admin') && $claim->seller_user_id !== (int)$user->id) {
+        $resolvedSellerId = ($user && method_exists($user, 'resolveSellerUserId')) ? $user->resolveSellerUserId() : (int) ($user?->id ?? 0);
+        if ($user && !$user->isAdmin() && (int) $claim->seller_user_id !== $resolvedSellerId) {
             abort(403, 'Unauthorized.');
         }
 

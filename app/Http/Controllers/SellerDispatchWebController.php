@@ -25,8 +25,9 @@ class SellerDispatchWebController extends Controller
         $order = Order::with(['orderdetails', 'user', 'sellerFulfilment'])->findOrFail($orderId);
         $user = auth()->user();
 
-        // Enforce seller isolation
-        if ($user && !str_contains($user->email ?? '', 'admin') && $order->user_id != $user->id) {
+        // Enforce seller isolation (supports parent owner & active staff)
+        $resolvedSellerId = $user && method_exists($user, 'resolveSellerUserId') ? $user->resolveSellerUserId() : (int) ($user?->id ?? 0);
+        if ($user && !$user->isAdmin() && (int) $order->user_id !== $resolvedSellerId) {
             abort(403, 'Unauthorized. You can only manage dispatch for your own seller orders.');
         }
 
@@ -170,7 +171,8 @@ class SellerDispatchWebController extends Controller
         $order = Order::findOrFail($orderId);
         $user = auth()->user();
 
-        if ($user && !str_contains($user->email ?? '', 'admin') && $order->user_id != $user->id) {
+        $resolvedSellerId = $user && method_exists($user, 'resolveSellerUserId') ? $user->resolveSellerUserId() : (int) ($user?->id ?? 0);
+        if ($user && !$user->isAdmin() && (int) $order->user_id !== $resolvedSellerId) {
             abort(403, 'Unauthorized.');
         }
 

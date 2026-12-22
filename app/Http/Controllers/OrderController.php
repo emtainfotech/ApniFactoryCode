@@ -1135,7 +1135,10 @@ class OrderController extends Controller
     
     public function sellerorderlist(Request $request)
     {
-        $sellerId = Auth::user()->id;
+        $authUser = Auth::user();
+        $sellerId = ($authUser && method_exists($authUser, 'resolveSellerUserId'))
+            ? $authUser->resolveSellerUserId()
+            : (int) Auth::user()->id;
         $query = Order::where("user_id", $sellerId)->paidOrders();
 
         // Filter by Order Number
@@ -1250,7 +1253,11 @@ class OrderController extends Controller
         $data['order'] = $order;
         $data['orderdetail'] = $cartattribut;
         $data['profile'] = Profile::where("viewon", 'Invoice')->get();
-        $data['seller'] = Company::where("user_id", Auth::user()->id)->first() ?: Company::where("user_id", $order->user_id)->first();
+        $authUser = Auth::user();
+        $resolvedSellerId = ($authUser && method_exists($authUser, 'resolveSellerUserId'))
+            ? $authUser->resolveSellerUserId()
+            : (int) $authUser->id;
+        $data['seller'] = Company::where("user_id", $resolvedSellerId)->first() ?: Company::where("user_id", $order->user_id)->first();
         $data['buyer'] = $order->customer_id ? Customer::where("id", $order->customer_id)->first() : null;
         $data['track'] = DB::table("order_tracks")
             ->where(function($q) use ($orderno, $order) {
@@ -1459,7 +1466,8 @@ class OrderController extends Controller
         }
 
         $user = Auth::user();
-        if ($user && !$user->isAdmin() && (int) $order->user_id !== (int) $user->id) {
+        $resolvedSellerId = ($user && method_exists($user, 'resolveSellerUserId')) ? $user->resolveSellerUserId() : (int) ($user?->id ?? 0);
+        if ($user && !$user->isAdmin() && (int) $order->user_id !== $resolvedSellerId) {
             abort(403, 'Unauthorized.');
         }
 

@@ -21,6 +21,10 @@ class SellerCategoryPricingController extends Controller
 
     private function getSellerId(): int
     {
+        $user = Auth::user();
+        if ($user && method_exists($user, 'resolveSellerUserId')) {
+            return $user->resolveSellerUserId();
+        }
         return Auth::id() ?? 1;
     }
 

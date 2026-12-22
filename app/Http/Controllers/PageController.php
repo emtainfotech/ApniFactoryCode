@@ -38,7 +38,8 @@ class PageController extends Controller
     {
             //  $data['list']  = DB::table("transections")->where("user_id",Auth::user()->id)->get();
                 $data['title'] = 'Transections';
-                $query = DB::table("transections")->where("user_id",Auth::user()->id);
+                $sellerUserId = Auth::user()->resolveSellerUserId();
+                $query = DB::table("transections")->where("user_id", $sellerUserId);
                         if ($request->filled('from_date')) {
                             $query->where('created_at', '>=', $request->from_date);
                         }
@@ -68,7 +69,8 @@ class PageController extends Controller
             $data['order'] = $order;
             $data['orderdetail'] = $cartattribut;
             $data['profile'] = Profile::where("viewon",'Invoice')->get();
-            $data['seller'] = Company::where("user_id",Auth::user()->id)->first();
+            $sellerUserId = Auth::user()->resolveSellerUserId();
+            $data['seller'] = Company::where("user_id", $sellerUserId)->first() ?: Company::where("user_id", $order->user_id)->first();
             $data['buyer'] = Customer::where("id",$order->customer_id)->first();
             $data['track'] = DB::table("order_tracks")->where("order_id",$order->id)->first();
             $data['laststatus'] = DB::table("order_status")->where("order_id",$order->id)->orderby("id","desc")->first();
@@ -199,7 +201,7 @@ class PageController extends Controller
     }
       public function sellerview($name)
     {
-         $pg = Page::where('user_id',Auth::user()->id)->where('slug',$name)->first();
+         $pg = Page::where('user_id', Auth::user()->resolveSellerUserId())->where('slug',$name)->first();
         $data['list'] = $pg;
         if(!empty($pg)){$data['logslist'] = DB::table("logsofpages")->where("page_id",$pg->id)->get();}else{$data['logslist'] = '';}
          $data['title'] = $name;
@@ -208,9 +210,10 @@ class PageController extends Controller
     
     public function addrupdatepage(Request $request)
     {
-        $name = Page::where('user_id',Auth::user()->id)->where('slug',$request->name)->first();
+        $sellerUserId = Auth::user()->resolveSellerUserId();
+        $name = Page::where('user_id', $sellerUserId)->where('slug',$request->name)->first();
         if(empty($name)){
-            $ary = array("name"=>$request->name,"slug"=>$request->name,"user_id"=>Auth::user()->id,"description"=>$request->description,"status"=>"1");
+            $ary = array("name"=>$request->name,"slug"=>$request->name,"user_id"=>$sellerUserId,"description"=>$request->description,"status"=>"1");
             $id=Page::insertGetId($ary);
             $pgname = $request->name;
         }else{
@@ -219,7 +222,7 @@ class PageController extends Controller
             $id = $name->id;
             $pgname = $name->name;
         }
-        DB::table("logsofpages")->insert(["page_id"=>$id,"user_id"=>Auth::user()->id,"updateon"=>date("Y-m-d"),"pagename"=>$pgname]);
+        DB::table("logsofpages")->insert(["page_id"=>$id,"user_id"=>$sellerUserId,"updateon"=>date("Y-m-d"),"pagename"=>$pgname]);
          return back()->withErrors(["Successfully Updated"]);
     }
     

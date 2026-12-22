@@ -49,14 +49,21 @@ class CompanyController extends Controller
             $file->move('storage/app/public/product', $filename);
             $photoPath = 'product/' . $filename;
 
-            // Update authenticated user & company logo record
-            $user = User::find(Auth::id());
-            $oldPhoto = $user->profilephoto;
-            $user->profilephoto = $photoPath;
-            $user->save();
+            // Update parent seller / company logo record (works for both owner and active staff)
+            $authUser = Auth::user();
+            $sellerUserId = $authUser && method_exists($authUser, 'resolveSellerUserId')
+                ? $authUser->resolveSellerUserId()
+                : (int) Auth::id();
+            $company = ($authUser && method_exists($authUser, 'resolveSellerCompany') ? $authUser->resolveSellerCompany() : null)
+                ?: Company::where('user_id', $sellerUserId)->first();
+            $user = User::find($sellerUserId) ?: $authUser;
+            $oldPhoto = $user?->profilephoto;
+            if ($user) {
+                $user->profilephoto = $photoPath;
+                $user->save();
+            }
 
             // Log change
-            $company = Company::where('user_id', $user->id)->first();
             if ($company) {
                 $company->logo = $photoPath;
                 $company->save();
@@ -65,7 +72,7 @@ class CompanyController extends Controller
                     $company->id,
                     'profile_update',
                     'Profile Photo / Logo Updated',
-                    "User {$user->name} updated their 500x500 profile logo.",
+                    "User {$authUser->name} updated their 500x500 profile logo.",
                     ['old_photo' => $oldPhoto],
                     ['new_photo' => $photoPath]
                 );
@@ -86,11 +93,13 @@ class CompanyController extends Controller
 
     public function  update_restrictedcity(Request $request){
             $city = json_encode($request->get('city'));
-            $rt = Company::where('user_id',Auth::user()->id)->update(["restricted_city"=>$city]);
+            $sellerUserId = Auth::user()->resolveSellerUserId();
+            $rt = Company::where('user_id', $sellerUserId)->update(["restricted_city"=>$city]);
               return back()->withErrors(["Cities Successfully Updated"]);
       }
       public function  restrictedcity(){
-     $rt = Company::where('user_id',Auth::user()->id)->first();
+     $sellerUserId = Auth::user()->resolveSellerUserId();
+     $rt = Company::where('user_id', $sellerUserId)->first();
      if(!empty($rt->restricted_city)){    $cityy = json_decode($rt->restricted_city,true); }else{$citty = '';}
             $html='';
        $onlystate = DB::table("india_pincode")->select('state')->groupBy('state')->orderBy("state", "asc")->get();
@@ -119,12 +128,15 @@ class CompanyController extends Controller
       }
      public function profile_sellerview()
     {  
-        $company = Company::with('maincategory')->where('user_id', Auth::user()->id)->first();
+        $authUser = Auth::user();
+        $sellerUserId = $authUser->resolveSellerUserId();
+        $company = Company::with('maincategory')->where('user_id', $sellerUserId)->first()
+            ?: $authUser->resolveSellerCompany();
         if (!$company) {
             $company = new Company();
-            $company->name = Auth::user()->name;
-            $company->email = Auth::user()->email;
-            $company->mobile = Auth::user()->phone ?? Auth::user()->mobile ?? '';
+            $company->name = $authUser->name;
+            $company->email = $authUser->email;
+            $company->mobile = $authUser->phone ?? $authUser->mobile ?? '';
         }
         $gstUpper = strtoupper(trim((string) ($company->gst ?? '')));
         $extractedPan = strlen($gstUpper) === 15 ? substr($gstUpper, 2, 10) : '';
@@ -196,7 +208,8 @@ class CompanyController extends Controller
     public function update(Request $request, Company $company)
     {
         $user = Auth::user();
-        $detail = Company::where('user_id', $user->id)->firstOrFail();
+        $sellerUserId = $user->resolveSellerUserId();
+        $detail = Company::where('user_id', $sellerUserId)->firstOrFail();
 
         if($request->action == 'minordervalue'){
             $oldMin = $detail->minordervalue;

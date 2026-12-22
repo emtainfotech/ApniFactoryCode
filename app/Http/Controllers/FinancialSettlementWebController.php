@@ -96,7 +96,8 @@ class FinancialSettlementWebController extends Controller
     {
         $settlement = SellerSettlement::findOrFail($id);
         $user = Auth::user();
-        if (!$user || (!$user->isAdmin() && (int) $settlement->seller_user_id !== (int) $user->id)) {
+        $sellerId = $user && method_exists($user, 'resolveSellerUserId') ? $user->resolveSellerUserId() : (int) ($user?->id ?? 0);
+        if (!$user || (!$user->isAdmin() && (int) $settlement->seller_user_id !== $sellerId)) {
             abort(403, 'Unauthorized access to settlement statement.');
         }
 
@@ -212,7 +213,9 @@ class FinancialSettlementWebController extends Controller
     public function sellerSettlements(Request $request)
     {
         $user = Auth::user();
-        $sellerId = (int) $user->id;
+        $sellerId = ($user && method_exists($user, 'resolveSellerUserId'))
+            ? $user->resolveSellerUserId()
+            : (int) $user->id;
 
         $this->payoutService->syncOverdueSettlements($sellerId);
 

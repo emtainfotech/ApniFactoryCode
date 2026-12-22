@@ -19,7 +19,10 @@ class SellerInvoiceHubController extends Controller
 {
     public function index(Request $request): View
     {
-        $sellerId = (int) Auth::id();
+        $user = Auth::user();
+        $sellerId = ($user && method_exists($user, 'resolveSellerUserId'))
+            ? $user->resolveSellerUserId()
+            : (int) Auth::id();
         $activeTab = $request->query('tab', 'order-invoices');
         if (!in_array($activeTab, ['order-invoices', 'commission', 'seller-invoices', 'marketing'], true)) {
             $activeTab = 'order-invoices';
@@ -142,7 +145,8 @@ class SellerInvoiceHubController extends Controller
         }
 
         $user = Auth::user();
-        if (!$user || (!$user->isAdmin() && (int) $order->user_id !== (int) $user->id)) {
+        $sellerId = $user && method_exists($user, 'resolveSellerUserId') ? $user->resolveSellerUserId() : (int) ($user?->id ?? 0);
+        if (!$user || (!$user->isAdmin() && (int) $order->user_id !== $sellerId)) {
             abort(403, 'Unauthorized.');
         }
 

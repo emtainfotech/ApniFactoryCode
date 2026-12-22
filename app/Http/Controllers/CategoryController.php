@@ -25,7 +25,7 @@ class CategoryController extends Controller
         $mid = $request->maincategory;
         $name = $request->name;
         $hexacode = $request->hexacode;
-        $addby = Auth::user()->id;
+        $addby = Auth::user()->resolveSellerUserId();
         $status = '0';
         $file = $request->file('image');
           $fname=$file->getClientOriginalName();

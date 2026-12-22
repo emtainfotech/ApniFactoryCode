@@ -14,7 +14,7 @@ class TicketController extends Controller
      */
     public function index()
     {
-        $data['list'] = Ticket::where('user_id',Auth::user()->id)->get();
+        $data['list'] = Ticket::where('user_id', Auth::user()->resolveSellerUserId())->get();
          $data['title'] = 'Ticket';
         return view('seller.ticketsupport',$data);
     }
@@ -39,7 +39,7 @@ class TicketController extends Controller
     {
         $question = $request->topic;
         $answer = $request->message;
-        $addby = Auth::user()->id;
+        $addby = Auth::user()->resolveSellerUserId();
         $status = 'Pending';
             $check = Ticket::where("user_id",$addby)->where("topic",$question)->first();
             if(empty($check)){

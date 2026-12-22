@@ -323,59 +323,131 @@ Route::delete('/product/filter/{id}', [ProductController::class, 'destroyFilter'
         Route::get('/seller/pricing/revisions/{id}',     [\App\Http\Controllers\SellerPriceRevisionWebController::class, 'show'])->name('seller.pricing.revisions.show')->whereNumber('id');
         Route::post('/seller/pricing/revisions/{id}/cancel', [\App\Http\Controllers\SellerPriceRevisionWebController::class, 'cancel'])->name('seller.pricing.revisions.cancel')->whereNumber('id');
 
-        // --- Admin Catalogue Review Queue (Phase 2.5) ---
-        Route::get('/admin/catalogue/reviews', [\App\Http\Controllers\AdminCatalogueReviewWebController::class, 'queue'])->name('admin.catalogue.reviews');
-        Route::get('/admin/catalogue/reviews/{id}', [\App\Http\Controllers\AdminCatalogueReviewWebController::class, 'show'])->name('admin.catalogue.reviews.show')->whereNumber('id');
-        Route::post('/admin/catalogue/reviews/bulk-approve', [\App\Http\Controllers\AdminCatalogueReviewWebController::class, 'bulkApprove'])->name('admin.catalogue.reviews.bulk-approve');
-        Route::post('/admin/catalogue/reviews/{id}/approve', [\App\Http\Controllers\AdminCatalogueReviewWebController::class, 'approve'])->name('admin.catalogue.reviews.approve')->whereNumber('id');
-        Route::post('/admin/catalogue/reviews/{id}/reject', [\App\Http\Controllers\AdminCatalogueReviewWebController::class, 'reject'])->name('admin.catalogue.reviews.reject')->whereNumber('id');
-        Route::post('/admin/catalogue/reviews/{id}/request-corrections', [\App\Http\Controllers\AdminCatalogueReviewWebController::class, 'requestCorrections'])->name('admin.catalogue.reviews.request-corrections')->whereNumber('id');
-        Route::post('/admin/catalogue/reviews/{id}/update-pricing', [\App\Http\Controllers\AdminCatalogueReviewWebController::class, 'updatePricing'])->name('admin.catalogue.reviews.update-pricing')->whereNumber('id');
+        // --- Admin Portal Web Routes (Strictly Restricted to Platform Administrators) ---
+        Route::group(['middleware' => ['admin.catalogue']], function () {
+            // --- Admin Catalogue Review Queue (Phase 2.5) ---
+            Route::get('/admin/catalogue/reviews', [\App\Http\Controllers\AdminCatalogueReviewWebController::class, 'queue'])->name('admin.catalogue.reviews');
+            Route::get('/admin/catalogue/reviews/{id}', [\App\Http\Controllers\AdminCatalogueReviewWebController::class, 'show'])->name('admin.catalogue.reviews.show')->whereNumber('id');
+            Route::post('/admin/catalogue/reviews/bulk-approve', [\App\Http\Controllers\AdminCatalogueReviewWebController::class, 'bulkApprove'])->name('admin.catalogue.reviews.bulk-approve');
+            Route::post('/admin/catalogue/reviews/{id}/approve', [\App\Http\Controllers\AdminCatalogueReviewWebController::class, 'approve'])->name('admin.catalogue.reviews.approve')->whereNumber('id');
+            Route::post('/admin/catalogue/reviews/{id}/reject', [\App\Http\Controllers\AdminCatalogueReviewWebController::class, 'reject'])->name('admin.catalogue.reviews.reject')->whereNumber('id');
+            Route::post('/admin/catalogue/reviews/{id}/request-corrections', [\App\Http\Controllers\AdminCatalogueReviewWebController::class, 'requestCorrections'])->name('admin.catalogue.reviews.request-corrections')->whereNumber('id');
+            Route::post('/admin/catalogue/reviews/{id}/update-pricing', [\App\Http\Controllers\AdminCatalogueReviewWebController::class, 'updatePricing'])->name('admin.catalogue.reviews.update-pricing')->whereNumber('id');
 
-        // --- Phase 3.1: Admin Price Revision Review Queue (Admin Web Portal) ---
-        Route::get('/admin/pricing/revisions',           [\App\Http\Controllers\AdminPriceRevisionWebController::class, 'queue'])->name('admin.pricing.revisions.queue');
-        Route::get('/admin/pricing/revisions/{id}',      [\App\Http\Controllers\AdminPriceRevisionWebController::class, 'show'])->name('admin.pricing.revisions.show')->whereNumber('id');
-        Route::post('/admin/pricing/revisions/{id}/approve', [\App\Http\Controllers\AdminPriceRevisionWebController::class, 'approve'])->name('admin.pricing.revisions.approve')->whereNumber('id');
-        Route::post('/admin/pricing/revisions/{id}/reject',  [\App\Http\Controllers\AdminPriceRevisionWebController::class, 'reject'])->name('admin.pricing.revisions.reject')->whereNumber('id');
+            // --- Phase 3.1: Admin Price Revision Review Queue (Admin Web Portal) ---
+            Route::get('/admin/pricing/revisions',           [\App\Http\Controllers\AdminPriceRevisionWebController::class, 'queue'])->name('admin.pricing.revisions.queue');
+            Route::get('/admin/pricing/revisions/{id}',      [\App\Http\Controllers\AdminPriceRevisionWebController::class, 'show'])->name('admin.pricing.revisions.show')->whereNumber('id');
+            Route::post('/admin/pricing/revisions/{id}/approve', [\App\Http\Controllers\AdminPriceRevisionWebController::class, 'approve'])->name('admin.pricing.revisions.approve')->whereNumber('id');
+            Route::post('/admin/pricing/revisions/{id}/reject',  [\App\Http\Controllers\AdminPriceRevisionWebController::class, 'reject'])->name('admin.pricing.revisions.reject')->whereNumber('id');
 
-        // --- Phase 3.2: Seller Commission Agreement Visibility ---
-        Route::get('/seller/commissions/agreements',     [\App\Http\Controllers\SellerCommissionWebController::class, 'agreements'])->name('seller.commissions.agreements');
-        Route::get('/seller/commissions/orders/{id}',    [\App\Http\Controllers\SellerCommissionWebController::class, 'orderSnapshot'])->name('seller.commissions.orders.show')->whereNumber('id');
+            // --- Phase 3.2: Admin Commission & Platform Fee Engine ---
+            Route::get('/admin/commissions/rules',           [\App\Http\Controllers\AdminCommissionRuleWebController::class, 'index'])->name('admin.commissions.rules.index');
+            Route::get('/admin/commissions/rules/create',    [\App\Http\Controllers\AdminCommissionRuleWebController::class, 'create'])->name('admin.commissions.rules.create');
+            Route::post('/admin/commissions/rules',          [\App\Http\Controllers\AdminCommissionRuleWebController::class, 'store'])->name('admin.commissions.rules.store');
+            Route::get('/admin/commissions/rules/{id}',      [\App\Http\Controllers\AdminCommissionRuleWebController::class, 'show'])->name('admin.commissions.rules.show')->whereNumber('id');
+            Route::post('/admin/commissions/rules/{id}/approve', [\App\Http\Controllers\AdminCommissionRuleWebController::class, 'approve'])->name('admin.commissions.rules.approve')->whereNumber('id');
+            Route::post('/admin/commissions/rules/{id}/reject',  [\App\Http\Controllers\AdminCommissionRuleWebController::class, 'reject'])->name('admin.commissions.rules.reject')->whereNumber('id');
+            Route::post('/admin/commissions/rules/{id}/deactivate', [\App\Http\Controllers\AdminCommissionRuleWebController::class, 'deactivate'])->name('admin.commissions.rules.deactivate')->whereNumber('id');
+            Route::get('/admin/commissions/orders/{id}',     [\App\Http\Controllers\AdminCommissionRuleWebController::class, 'orderBreakdown'])->name('admin.commissions.orders.show')->whereNumber('id');
+            Route::get('/admin/commissions/categories',      [\App\Http\Controllers\AdminCommissionCategoryTreeController::class, 'index'])->name('admin.commissions.categories');
+            Route::post('/admin/commissions/category-update', [\App\Http\Controllers\AdminCommissionCategoryTreeController::class, 'update'])->name('admin.commissions.categories.update');
 
-        // --- Phase 4.1: Seller Minimum Order Value (MOV) Configuration ---
-        Route::get('/seller/settings/mov',               [\App\Http\Controllers\SellerMovWebController::class, 'index'])->name('seller.settings.mov.index');
-        Route::post('/seller/settings/mov',              [\App\Http\Controllers\SellerMovWebController::class, 'update'])->name('seller.settings.mov.update');
+            // --- Phase 4.3: Finance Payment Reconciliation ---
+            Route::get('/admin/finance/payments',           [\App\Http\Controllers\FinancePaymentWebController::class, 'index'])->name('admin.finance.payments.index');
+            Route::get('/admin/finance/payments/{id}',      [\App\Http\Controllers\FinancePaymentWebController::class, 'show'])->name('admin.finance.payments.show')->whereNumber('id');
+            Route::post('/admin/finance/payments/{id}/reconcile', [\App\Http\Controllers\FinancePaymentWebController::class, 'reconcile'])->name('admin.finance.payments.reconcile')->whereNumber('id');
 
-        // --- Phase 3.2: Admin Commission & Platform Fee Engine ---
-        Route::get('/admin/commissions/rules',           [\App\Http\Controllers\AdminCommissionRuleWebController::class, 'index'])->name('admin.commissions.rules.index');
-        Route::get('/admin/commissions/rules/create',    [\App\Http\Controllers\AdminCommissionRuleWebController::class, 'create'])->name('admin.commissions.rules.create');
-        Route::post('/admin/commissions/rules',          [\App\Http\Controllers\AdminCommissionRuleWebController::class, 'store'])->name('admin.commissions.rules.store');
-        Route::get('/admin/commissions/rules/{id}',      [\App\Http\Controllers\AdminCommissionRuleWebController::class, 'show'])->name('admin.commissions.rules.show')->whereNumber('id');
-        Route::post('/admin/commissions/rules/{id}/approve', [\App\Http\Controllers\AdminCommissionRuleWebController::class, 'approve'])->name('admin.commissions.rules.approve')->whereNumber('id');
-        Route::post('/admin/commissions/rules/{id}/reject',  [\App\Http\Controllers\AdminCommissionRuleWebController::class, 'reject'])->name('admin.commissions.rules.reject')->whereNumber('id');
-        Route::post('/admin/commissions/rules/{id}/deactivate', [\App\Http\Controllers\AdminCommissionRuleWebController::class, 'deactivate'])->name('admin.commissions.rules.deactivate')->whereNumber('id');
-        Route::get('/admin/commissions/orders/{id}',     [\App\Http\Controllers\AdminCommissionRuleWebController::class, 'orderBreakdown'])->name('admin.commissions.orders.show')->whereNumber('id');
-        Route::get('/admin/commissions/categories',      [\App\Http\Controllers\AdminCommissionCategoryTreeController::class, 'index'])->name('admin.commissions.categories');
-        Route::post('/admin/commissions/category-update', [\App\Http\Controllers\AdminCommissionCategoryTreeController::class, 'update'])->name('admin.commissions.categories.update');
+            // --- Phase 4.4: GST / HSN Tax Master Web Portal ---
+            Route::get('/admin/finance/tax-master',                 [\App\Http\Controllers\TaxMasterWebController::class, 'index'])->name('admin.finance.tax-master.index');
+            Route::post('/admin/finance/tax-master',                [\App\Http\Controllers\TaxMasterWebController::class, 'store'])->name('admin.finance.tax-master.store');
+            Route::post('/admin/finance/tax-master/{id}/approve',   [\App\Http\Controllers\TaxMasterWebController::class, 'approve'])->name('admin.finance.tax-master.approve')->whereNumber('id');
+            Route::post('/admin/finance/tax-master/{id}/reject',    [\App\Http\Controllers\TaxMasterWebController::class, 'reject'])->name('admin.finance.tax-master.reject')->whereNumber('id');
 
-        // --- Phase 4.3: Finance Payment Reconciliation ---
-        Route::get('/admin/finance/payments',           [\App\Http\Controllers\FinancePaymentWebController::class, 'index'])->name('admin.finance.payments.index');
-        Route::get('/admin/finance/payments/{id}',      [\App\Http\Controllers\FinancePaymentWebController::class, 'show'])->name('admin.finance.payments.show')->whereNumber('id');
-        Route::post('/admin/finance/payments/{id}/reconcile', [\App\Http\Controllers\FinancePaymentWebController::class, 'reconcile'])->name('admin.finance.payments.reconcile')->whereNumber('id');
+            // --- Phase 4.4: Financial Settlements & 21-Day Seller Payout Portal ---
+            Route::get('/admin/finance/settlements',                [\App\Http\Controllers\FinancialSettlementWebController::class, 'settlementsIndex'])->name('admin.finance.settlements.index');
+            Route::post('/admin/finance/settlements/sync',          [\App\Http\Controllers\FinancialSettlementWebController::class, 'syncEligibility'])->name('admin.finance.settlements.sync');
+            Route::get('/admin/finance/settlements/export',         [\App\Http\Controllers\FinancialSettlementWebController::class, 'exportCsv'])->name('admin.finance.settlements.export');
+            Route::post('/admin/finance/settlements/{id}/status',   [\App\Http\Controllers\FinancialSettlementWebController::class, 'updateSettlementStatus'])->name('admin.finance.settlements.update-status')->whereNumber('id');
+            Route::post('/admin/settlements/{id}/issue-commission-invoice', [\App\Http\Controllers\FinancialSettlementWebController::class, 'issueAndSendCommissionInvoice'])->name('admin.settlements.issue-commission-invoice')->whereNumber('id');
+            Route::get('/admin/finance/ledger',                     [\App\Http\Controllers\FinancialSettlementWebController::class, 'ledgerIndex'])->name('admin.finance.ledger.index');
 
-        // --- Phase 4.4: GST / HSN Tax Master Web Portal ---
-        Route::get('/admin/finance/tax-master',                 [\App\Http\Controllers\TaxMasterWebController::class, 'index'])->name('admin.finance.tax-master.index');
-        Route::post('/admin/finance/tax-master',                [\App\Http\Controllers\TaxMasterWebController::class, 'store'])->name('admin.finance.tax-master.store');
-        Route::post('/admin/finance/tax-master/{id}/approve',   [\App\Http\Controllers\TaxMasterWebController::class, 'approve'])->name('admin.finance.tax-master.approve')->whereNumber('id');
-        Route::post('/admin/finance/tax-master/{id}/reject',    [\App\Http\Controllers\TaxMasterWebController::class, 'reject'])->name('admin.finance.tax-master.reject')->whereNumber('id');
+            Route::get('/admin/logistics/fulfilments',              [\App\Http\Controllers\AdminLogisticsWebController::class, 'index'])->name('admin.logistics.index');
+            Route::get('/admin/logistics/fulfilments/{id}',         [\App\Http\Controllers\AdminLogisticsWebController::class, 'show'])->name('admin.logistics.show')->whereNumber('id');
 
-        // --- Phase 4.4: Financial Settlements & 21-Day Seller Payout Portal ---
-        Route::get('/admin/finance/settlements',                [\App\Http\Controllers\FinancialSettlementWebController::class, 'settlementsIndex'])->name('admin.finance.settlements.index');
-        Route::post('/admin/finance/settlements/sync',          [\App\Http\Controllers\FinancialSettlementWebController::class, 'syncEligibility'])->name('admin.finance.settlements.sync');
-        Route::get('/admin/finance/settlements/export',         [\App\Http\Controllers\FinancialSettlementWebController::class, 'exportCsv'])->name('admin.finance.settlements.export');
-        Route::post('/admin/finance/settlements/{id}/status',   [\App\Http\Controllers\FinancialSettlementWebController::class, 'updateSettlementStatus'])->name('admin.finance.settlements.update-status')->whereNumber('id');
-        Route::post('/admin/settlements/{id}/issue-commission-invoice', [\App\Http\Controllers\FinancialSettlementWebController::class, 'issueAndSendCommissionInvoice'])->name('admin.settlements.issue-commission-invoice')->whereNumber('id');
-        Route::get('/admin/finance/ledger',                     [\App\Http\Controllers\FinancialSettlementWebController::class, 'ledgerIndex'])->name('admin.finance.ledger.index');
+            // --- Phase 5.2: Admin Central Claims & Dispute Adjudication ---
+            Route::get('/admin/claims',                             [\App\Http\Controllers\AdminClaimWebController::class, 'index'])->name('admin.claims.index');
+            Route::get('/admin/claims/{id}',                        [\App\Http\Controllers\AdminClaimWebController::class, 'show'])->name('admin.claims.show')->whereNumber('id');
+            Route::post('/admin/claims/{id}/status',                [\App\Http\Controllers\AdminClaimWebController::class, 'updateStatus'])->name('admin.claims.status.update')->whereNumber('id');
+
+            // --- Return Management System (RMS): Admin Portals ---
+            Route::get('/admin/returns',                            [\App\Http\Controllers\AdminReturnWebController::class, 'index'])->name('admin.returns.index');
+            Route::get('/admin/returns/export',                     [\App\Http\Controllers\AdminReturnWebController::class, 'exportCsv'])->name('admin.returns.export');
+            Route::get('/admin/returns/{id}',                       [\App\Http\Controllers\AdminReturnWebController::class, 'show'])->name('admin.returns.show')->whereNumber('id');
+            Route::post('/admin/returns/{id}/review',               [\App\Http\Controllers\AdminReturnWebController::class, 'review'])->name('admin.returns.review')->whereNumber('id');
+            Route::post('/admin/returns/{id}/pickup',               [\App\Http\Controllers\AdminReturnWebController::class, 'schedulePickup'])->name('admin.returns.pickup')->whereNumber('id');
+            Route::post('/admin/returns/{id}/shipments/{shipmentId}', [\App\Http\Controllers\AdminReturnWebController::class, 'updateShipment'])->name('admin.returns.shipment.update')->whereNumber('id')->whereNumber('shipmentId');
+            Route::post('/admin/returns/{id}/inspection',           [\App\Http\Controllers\AdminReturnWebController::class, 'recordInspection'])->name('admin.returns.inspection')->whereNumber('id');
+            Route::post('/admin/returns/{id}/refund',               [\App\Http\Controllers\AdminReturnWebController::class, 'processRefund'])->name('admin.returns.refund')->whereNumber('id');
+            Route::post('/admin/returns/{id}/replacement',          [\App\Http\Controllers\AdminReturnWebController::class, 'updateReplacement'])->name('admin.returns.replacement')->whereNumber('id');
+
+            // --- Phase 6.1: Admin Field Sales Agent Master & Buyer Attribution ---
+            Route::get('/admin/agents',                             [\App\Http\Controllers\AdminFieldAgentWebController::class, 'index'])->name('admin.agents.index');
+            Route::get('/admin/agents/create',                      [\App\Http\Controllers\AdminFieldAgentWebController::class, 'create'])->name('admin.agents.create');
+            Route::post('/admin/agents',                            [\App\Http\Controllers\AdminFieldAgentWebController::class, 'store'])->name('admin.agents.store');
+            Route::get('/admin/agents/{id}',                        [\App\Http\Controllers\AdminFieldAgentWebController::class, 'show'])->name('admin.agents.show')->whereNumber('id');
+            Route::get('/admin/agents/{id}/edit',                   [\App\Http\Controllers\AdminFieldAgentWebController::class, 'edit'])->name('admin.agents.edit')->whereNumber('id');
+            Route::put('/admin/agents/{id}',                        [\App\Http\Controllers\AdminFieldAgentWebController::class, 'update'])->name('admin.agents.update')->whereNumber('id');
+            Route::post('/admin/agents/{id}/status',                [\App\Http\Controllers\AdminFieldAgentWebController::class, 'updateStatus'])->name('admin.agents.status')->whereNumber('id');
+
+            Route::get('/admin/attributions',                       [\App\Http\Controllers\AdminBuyerAttributionWebController::class, 'index'])->name('admin.attributions.index');
+            Route::post('/admin/attributions',                      [\App\Http\Controllers\AdminBuyerAttributionWebController::class, 'store'])->name('admin.attributions.store');
+            Route::get('/admin/attributions/{id}',                  [\App\Http\Controllers\AdminBuyerAttributionWebController::class, 'show'])->name('admin.attributions.show')->whereNumber('id');
+            Route::post('/admin/attributions/{id}/approve',         [\App\Http\Controllers\AdminBuyerAttributionWebController::class, 'approve'])->name('admin.attributions.approve')->whereNumber('id');
+            Route::post('/admin/attributions/{id}/reject',          [\App\Http\Controllers\AdminBuyerAttributionWebController::class, 'reject'])->name('admin.attributions.reject')->whereNumber('id');
+            Route::post('/admin/attributions/reassign',             [\App\Http\Controllers\AdminBuyerAttributionWebController::class, 'reassign'])->name('admin.attributions.reassign');
+
+            // --- Phase 6.2 & 6.3 & 7.1 Admin Routes ---
+            Route::get('/admin/incentives/eligible-orders',         [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'eligibleOrders'])->name('admin.incentives.eligible-orders');
+            Route::get('/admin/incentives/eligible-orders/{id}',    [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'showEligibleOrder'])->name('admin.incentives.eligible-orders.show')->whereNumber('id');
+            Route::post('/admin/incentives/failures/{logId}/retry', [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'retryFailure'])->name('admin.incentives.failures.retry')->whereNumber('logId');
+            Route::get('/admin/incentives/rules',                   [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'rules'])->name('admin.incentives.rules.index');
+            Route::get('/admin/incentives/rules/create',            [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'createRule'])->name('admin.incentives.rules.create');
+            Route::post('/admin/incentives/rules',                  [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'storeRule'])->name('admin.incentives.rules.store');
+            Route::get('/admin/incentives/rules/{id}',              [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'showRule'])->name('admin.incentives.rules.show')->whereNumber('id');
+            Route::post('/admin/incentives/rules/{id}/approve-business', [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'approveRuleBusiness'])->name('admin.incentives.rules.approve-business')->whereNumber('id');
+            Route::post('/admin/incentives/rules/{id}/approve-finance',  [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'approveRuleFinance'])->name('admin.incentives.rules.approve-finance')->whereNumber('id');
+            Route::post('/admin/incentives/rules/{id}/activate',    [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'activateRule'])->name('admin.incentives.rules.activate')->whereNumber('id');
+            Route::post('/admin/incentives/rules/{id}/deactivate',  [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'deactivateRule'])->name('admin.incentives.rules.deactivate')->whereNumber('id');
+            Route::get('/admin/incentives/ledger',                  [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'ledger'])->name('admin.incentives.ledger.index');
+            Route::post('/admin/incentives/ledger/{id}/approve',    [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'approveLedger'])->name('admin.incentives.ledger.approve')->whereNumber('id');
+            Route::post('/admin/incentives/ledger/{id}/reverse',    [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'reverseLedger'])->name('admin.incentives.ledger.reverse')->whereNumber('id');
+            Route::post('/admin/incentives/ledger/{id}/adjust',     [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'adjustLedger'])->name('admin.incentives.ledger.adjust')->whereNumber('id');
+            Route::get('/admin/incentives/reports',                 [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'reports'])->name('admin.incentives.reports');
+            Route::get('/admin/incentives/reports/export',          [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'exportCsv'])->name('admin.incentives.reports.export');
+            Route::post('/admin/incentives/ledger/{id}/hold',       [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'holdLedger'])->name('admin.incentives.ledger.hold')->whereNumber('id');
+            Route::post('/admin/incentives/ledger/{id}/reject',     [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'rejectLedger'])->name('admin.incentives.ledger.reject')->whereNumber('id');
+
+            Route::get('/admin/incentives/payouts',                 [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'payoutsIndex'])->name('admin.incentives.payouts.index');
+            Route::post('/admin/incentives/payouts',                [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'payoutsCreateBatch'])->name('admin.incentives.payouts.store');
+            Route::get('/admin/incentives/payouts/{id}',            [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'payoutsShow'])->name('admin.incentives.payouts.show')->whereNumber('id');
+            Route::post('/admin/incentives/payouts/{id}/authorize', [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'payoutsAuthorize'])->name('admin.incentives.payouts.authorize')->whereNumber('id');
+            Route::post('/admin/incentives/payouts/{id}/initiate',  [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'payoutsInitiate'])->name('admin.incentives.payouts.initiate')->whereNumber('id');
+            Route::post('/admin/incentives/payouts/{id}/confirm',   [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'payoutsConfirm'])->name('admin.incentives.payouts.confirm')->whereNumber('id');
+            Route::post('/admin/incentives/payouts/{id}/fail',      [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'payoutsFail'])->name('admin.incentives.payouts.fail')->whereNumber('id');
+            Route::get('/admin/incentives/exceptions',              [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'reconciliationExceptions'])->name('admin.incentives.exceptions.index');
+            Route::post('/admin/incentives/exceptions/{id}/resolve',[\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'resolveException'])->name('admin.incentives.exceptions.resolve')->whereNumber('id');
+
+            Route::get('/admin/integrations/sync',                       [\App\Http\Controllers\AdminIntegrationSyncWebController::class, 'syncDashboard'])->name('admin.integrations.sync');
+            Route::post('/admin/integrations/events/{id}/retry',         [\App\Http\Controllers\AdminIntegrationSyncWebController::class, 'retryEvent'])->name('admin.integrations.events.retry')->whereNumber('id');
+            Route::get('/admin/integrations/reconciliation',             [\App\Http\Controllers\AdminIntegrationSyncWebController::class, 'reconciliationDashboard'])->name('admin.integrations.reconciliation');
+            Route::post('/admin/integrations/reconciliation/scan',       [\App\Http\Controllers\AdminIntegrationSyncWebController::class, 'scanDiscrepancies'])->name('admin.integrations.reconciliation.scan');
+            Route::post('/admin/integrations/reconciliation/{id}/resolve',[\App\Http\Controllers\AdminIntegrationSyncWebController::class, 'resolveReconciliation'])->name('admin.integrations.reconciliation.resolve')->whereNumber('id');
+
+            // --- Admin Credit Notes & Settlements ---
+            Route::get('/admin/creditnotes', [PageController::class, 'adminCreditNotesIndex'])->name('admin.creditnotes.index');
+            Route::post('/admin/creditnotes/generate', [PageController::class, 'adminGenerateCreditNotes'])->name('admin.creditnotes.generate');
+            Route::post('/admin/creditnotes/{id}/update-note', [PageController::class, 'updateCreditNoteMsg'])->name('admin.creditnotes.update-note');
+        });
 
         // --- Phase 4.4: Seller 21-Day Payouts & Settlements Portal ---
         Route::get('/seller/finance/settlements',               [\App\Http\Controllers\FinancialSettlementWebController::class, 'sellerSettlements'])->name('seller.finance.settlements');
@@ -385,98 +457,20 @@ Route::delete('/product/filter/{id}', [ProductController::class, 'destroyFilter'
         Route::post('/seller/orders/{order}/dispatch',          [\App\Http\Controllers\SellerDispatchWebController::class, 'submitDispatch'])->name('seller.orders.dispatch.submit')->whereNumber('order');
         Route::post('/seller/orders/{order}/lr-upload',         [\App\Http\Controllers\SellerDispatchWebController::class, 'uploadLr'])->name('seller.orders.dispatch.upload-lr')->whereNumber('order');
 
-        Route::get('/admin/logistics/fulfilments',              [\App\Http\Controllers\AdminLogisticsWebController::class, 'index'])->name('admin.logistics.index');
-        Route::get('/admin/logistics/fulfilments/{id}',         [\App\Http\Controllers\AdminLogisticsWebController::class, 'show'])->name('admin.logistics.show')->whereNumber('id');
-
         // --- Phase 5.2: Seller Consignment Claims & Disputes ---
         Route::get('/seller/claims',                            [\App\Http\Controllers\SellerClaimWebController::class, 'index'])->name('seller.claims.index');
         Route::get('/seller/claims/{id}',                       [\App\Http\Controllers\SellerClaimWebController::class, 'show'])->name('seller.claims.show')->whereNumber('id');
         Route::post('/seller/claims/{id}/respond',              [\App\Http\Controllers\SellerClaimWebController::class, 'submitResponse'])->name('seller.claims.respond')->whereNumber('id');
 
-        // --- Phase 5.2: Admin Central Claims & Dispute Adjudication ---
-        Route::get('/admin/claims',                             [\App\Http\Controllers\AdminClaimWebController::class, 'index'])->name('admin.claims.index');
-        Route::get('/admin/claims/{id}',                        [\App\Http\Controllers\AdminClaimWebController::class, 'show'])->name('admin.claims.show')->whereNumber('id');
-        Route::post('/admin/claims/{id}/status',                [\App\Http\Controllers\AdminClaimWebController::class, 'updateStatus'])->name('admin.claims.status.update')->whereNumber('id');
-
-        // --- Return Management System (RMS): Seller & Admin Portals ---
+        // --- Return Management System (RMS): Seller Portal ---
         Route::get('/seller/returns',                           [\App\Http\Controllers\SellerReturnWebController::class, 'index'])->name('seller.returns.index');
         Route::get('/seller/returns/{id}',                      [\App\Http\Controllers\SellerReturnWebController::class, 'show'])->name('seller.returns.show')->whereNumber('id');
         Route::post('/seller/returns/{id}/respond',             [\App\Http\Controllers\SellerReturnWebController::class, 'respond'])->name('seller.returns.respond')->whereNumber('id');
-
-        Route::get('/admin/returns',                            [\App\Http\Controllers\AdminReturnWebController::class, 'index'])->name('admin.returns.index');
-        Route::get('/admin/returns/export',                     [\App\Http\Controllers\AdminReturnWebController::class, 'exportCsv'])->name('admin.returns.export');
-        Route::get('/admin/returns/{id}',                       [\App\Http\Controllers\AdminReturnWebController::class, 'show'])->name('admin.returns.show')->whereNumber('id');
-        Route::post('/admin/returns/{id}/review',               [\App\Http\Controllers\AdminReturnWebController::class, 'review'])->name('admin.returns.review')->whereNumber('id');
-        Route::post('/admin/returns/{id}/pickup',               [\App\Http\Controllers\AdminReturnWebController::class, 'schedulePickup'])->name('admin.returns.pickup')->whereNumber('id');
-        Route::post('/admin/returns/{id}/shipments/{shipmentId}', [\App\Http\Controllers\AdminReturnWebController::class, 'updateShipment'])->name('admin.returns.shipment.update')->whereNumber('id')->whereNumber('shipmentId');
-        Route::post('/admin/returns/{id}/inspection',           [\App\Http\Controllers\AdminReturnWebController::class, 'recordInspection'])->name('admin.returns.inspection')->whereNumber('id');
-        Route::post('/admin/returns/{id}/refund',               [\App\Http\Controllers\AdminReturnWebController::class, 'processRefund'])->name('admin.returns.refund')->whereNumber('id');
-        Route::post('/admin/returns/{id}/replacement',          [\App\Http\Controllers\AdminReturnWebController::class, 'updateReplacement'])->name('admin.returns.replacement')->whereNumber('id');
-
-        // --- Phase 6.1: Admin Field Sales Agent Master & Buyer Attribution ---
-        Route::get('/admin/agents',                             [\App\Http\Controllers\AdminFieldAgentWebController::class, 'index'])->name('admin.agents.index');
-        Route::get('/admin/agents/create',                      [\App\Http\Controllers\AdminFieldAgentWebController::class, 'create'])->name('admin.agents.create');
-        Route::post('/admin/agents',                            [\App\Http\Controllers\AdminFieldAgentWebController::class, 'store'])->name('admin.agents.store');
-        Route::get('/admin/agents/{id}',                        [\App\Http\Controllers\AdminFieldAgentWebController::class, 'show'])->name('admin.agents.show')->whereNumber('id');
-        Route::get('/admin/agents/{id}/edit',                   [\App\Http\Controllers\AdminFieldAgentWebController::class, 'edit'])->name('admin.agents.edit')->whereNumber('id');
-        Route::put('/admin/agents/{id}',                        [\App\Http\Controllers\AdminFieldAgentWebController::class, 'update'])->name('admin.agents.update')->whereNumber('id');
-        Route::post('/admin/agents/{id}/status',                [\App\Http\Controllers\AdminFieldAgentWebController::class, 'updateStatus'])->name('admin.agents.status')->whereNumber('id');
-
-        Route::get('/admin/attributions',                       [\App\Http\Controllers\AdminBuyerAttributionWebController::class, 'index'])->name('admin.attributions.index');
-        Route::post('/admin/attributions',                      [\App\Http\Controllers\AdminBuyerAttributionWebController::class, 'store'])->name('admin.attributions.store');
-        Route::get('/admin/attributions/{id}',                  [\App\Http\Controllers\AdminBuyerAttributionWebController::class, 'show'])->name('admin.attributions.show')->whereNumber('id');
-        Route::post('/admin/attributions/{id}/approve',         [\App\Http\Controllers\AdminBuyerAttributionWebController::class, 'approve'])->name('admin.attributions.approve')->whereNumber('id');
-        Route::post('/admin/attributions/{id}/reject',          [\App\Http\Controllers\AdminBuyerAttributionWebController::class, 'reject'])->name('admin.attributions.reject')->whereNumber('id');
-        Route::post('/admin/attributions/reassign',             [\App\Http\Controllers\AdminBuyerAttributionWebController::class, 'reassign'])->name('admin.attributions.reassign');
 
         // --- Phase 6.1 & 6.2: Field Sales Agent Dashboard ---
         Route::get('/agent/dashboard',                          [\App\Http\Controllers\AgentPortalWebController::class, 'dashboard'])->name('agent.dashboard');
         Route::get('/agent/buyers/{customerId}',                [\App\Http\Controllers\AgentPortalWebController::class, 'showBuyer'])->name('agent.buyers.show')->whereNumber('customerId');
         Route::get('/agent/incentives',                         [\App\Http\Controllers\AgentPortalWebController::class, 'incentives'])->name('agent.incentives.index');
-
-        // --- Phase 6.2: Admin Eligible Orders, Incentive Rules, Ledger & Reporting ---
-        Route::get('/admin/incentives/eligible-orders',         [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'eligibleOrders'])->name('admin.incentives.eligible-orders');
-        Route::get('/admin/incentives/eligible-orders/{id}',    [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'showEligibleOrder'])->name('admin.incentives.eligible-orders.show')->whereNumber('id');
-        Route::post('/admin/incentives/failures/{logId}/retry', [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'retryFailure'])->name('admin.incentives.failures.retry')->whereNumber('logId');
-        Route::get('/admin/incentives/rules',                   [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'rules'])->name('admin.incentives.rules.index');
-        Route::get('/admin/incentives/rules/create',            [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'createRule'])->name('admin.incentives.rules.create');
-        Route::post('/admin/incentives/rules',                  [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'storeRule'])->name('admin.incentives.rules.store');
-        Route::get('/admin/incentives/rules/{id}',              [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'showRule'])->name('admin.incentives.rules.show')->whereNumber('id');
-        Route::post('/admin/incentives/rules/{id}/approve-business', [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'approveRuleBusiness'])->name('admin.incentives.rules.approve-business')->whereNumber('id');
-        Route::post('/admin/incentives/rules/{id}/approve-finance',  [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'approveRuleFinance'])->name('admin.incentives.rules.approve-finance')->whereNumber('id');
-        Route::post('/admin/incentives/rules/{id}/activate',    [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'activateRule'])->name('admin.incentives.rules.activate')->whereNumber('id');
-        Route::post('/admin/incentives/rules/{id}/deactivate',  [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'deactivateRule'])->name('admin.incentives.rules.deactivate')->whereNumber('id');
-        Route::get('/admin/incentives/ledger',                  [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'ledger'])->name('admin.incentives.ledger.index');
-        Route::post('/admin/incentives/ledger/{id}/approve',    [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'approveLedger'])->name('admin.incentives.ledger.approve')->whereNumber('id');
-        Route::post('/admin/incentives/ledger/{id}/reverse',    [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'reverseLedger'])->name('admin.incentives.ledger.reverse')->whereNumber('id');
-        Route::post('/admin/incentives/ledger/{id}/adjust',     [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'adjustLedger'])->name('admin.incentives.ledger.adjust')->whereNumber('id');
-        Route::get('/admin/incentives/reports',                 [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'reports'])->name('admin.incentives.reports');
-        Route::get('/admin/incentives/reports/export',          [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'exportCsv'])->name('admin.incentives.reports.export');
-        Route::post('/admin/incentives/ledger/{id}/hold',       [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'holdLedger'])->name('admin.incentives.ledger.hold')->whereNumber('id');
-        Route::post('/admin/incentives/ledger/{id}/reject',     [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'rejectLedger'])->name('admin.incentives.ledger.reject')->whereNumber('id');
-
-        // --- Phase 6.3: Agent Payout Management & Financial Reconciliation ---
-        Route::get('/admin/incentives/payouts',                 [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'payoutsIndex'])->name('admin.incentives.payouts.index');
-        Route::post('/admin/incentives/payouts',                [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'payoutsCreateBatch'])->name('admin.incentives.payouts.store');
-        Route::get('/admin/incentives/payouts/{id}',            [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'payoutsShow'])->name('admin.incentives.payouts.show')->whereNumber('id');
-        Route::post('/admin/incentives/payouts/{id}/authorize', [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'payoutsAuthorize'])->name('admin.incentives.payouts.authorize')->whereNumber('id');
-        Route::post('/admin/incentives/payouts/{id}/initiate',  [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'payoutsInitiate'])->name('admin.incentives.payouts.initiate')->whereNumber('id');
-        Route::post('/admin/incentives/payouts/{id}/confirm',   [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'payoutsConfirm'])->name('admin.incentives.payouts.confirm')->whereNumber('id');
-        Route::post('/admin/incentives/payouts/{id}/fail',      [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'payoutsFail'])->name('admin.incentives.payouts.fail')->whereNumber('id');
-        Route::get('/admin/incentives/exceptions',              [\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'reconciliationExceptions'])->name('admin.incentives.exceptions.index');
-        Route::post('/admin/incentives/exceptions/{id}/resolve',[\App\Http\Controllers\AdminAgentIncentiveWebController::class, 'resolveException'])->name('admin.incentives.exceptions.resolve')->whereNumber('id');
-
-        // --- Phase 7.1: Cross-Platform Integration Sync & Reconciliation Dashboards ---
-        Route::get('/admin/integrations/sync',                       [\App\Http\Controllers\AdminIntegrationSyncWebController::class, 'syncDashboard'])->name('admin.integrations.sync');
-        Route::post('/admin/integrations/events/{id}/retry',         [\App\Http\Controllers\AdminIntegrationSyncWebController::class, 'retryEvent'])->name('admin.integrations.events.retry')->whereNumber('id');
-        Route::get('/admin/integrations/reconciliation',             [\App\Http\Controllers\AdminIntegrationSyncWebController::class, 'reconciliationDashboard'])->name('admin.integrations.reconciliation');
-        Route::post('/admin/integrations/reconciliation/scan',       [\App\Http\Controllers\AdminIntegrationSyncWebController::class, 'scanDiscrepancies'])->name('admin.integrations.reconciliation.scan');
-        Route::post('/admin/integrations/reconciliation/{id}/resolve',[\App\Http\Controllers\AdminIntegrationSyncWebController::class, 'resolveReconciliation'])->name('admin.integrations.reconciliation.resolve')->whereNumber('id');
-
-        // --- Admin Credit Notes & Settlements ---
-        Route::get('/admin/creditnotes', [PageController::class, 'adminCreditNotesIndex'])->name('admin.creditnotes.index');
-        Route::post('/admin/creditnotes/generate', [PageController::class, 'adminGenerateCreditNotes'])->name('admin.creditnotes.generate');
-        Route::post('/admin/creditnotes/{id}/update-note', [PageController::class, 'updateCreditNoteMsg'])->name('admin.creditnotes.update-note');
 
 });
 

@@ -14,7 +14,7 @@ class AdvertisementController extends Controller
      */
     public function index()
     {
-         $data['list'] = Advertisement::where('user_id',Auth::user()->id)->get();
+         $data['list'] = Advertisement::where('user_id', Auth::user()->resolveSellerUserId())->get();
          $data['title'] = 'Advertisement';
         return view('seller.advertisement',$data);
     }
@@ -39,7 +39,7 @@ class AdvertisementController extends Controller
     {
         $name = $request->name;
         $content = $request->content;
-        $user_id = Auth::user()->id;
+        $user_id = Auth::user()->resolveSellerUserId();
         $status = '0';
         $file = $request->file('image');
           $fname=$file->getClientOriginalName();

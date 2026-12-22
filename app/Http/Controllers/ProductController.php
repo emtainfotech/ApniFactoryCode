@@ -106,7 +106,7 @@ class ProductController extends Controller
           "approval_status" => $approvalStatus,
           "brand_id"        => $Brand,
           "product_id"      => $prid,
-          "user_id"         => Auth::user()->id,
+          "user_id"         => Auth::user()->resolveSellerUserId(),
           "multipleimages"  => json_encode($images),
           "image"           => $img,
           "hsncode"         => $hsncode,
@@ -145,7 +145,8 @@ class ProductController extends Controller
       }
 
       $pricingService = app(\App\Services\PaintPricingService::class);
-      $commissionRate = $pricingService->getEffectiveCommissionRate(Auth::id(), null, $cid, null, $mid);
+      $sellerOwnerId = Auth::user()->resolveSellerUserId();
+      $commissionRate = $pricingService->getEffectiveCommissionRate($sellerOwnerId, null, $cid, null, $mid);
 
       return [
           'pid'              => (int) $pid,
@@ -257,7 +258,7 @@ class ProductController extends Controller
   {
       @set_time_limit(120);
       $product = Product::findOrFail($id);
-      if ((int) $product->user_id !== (int) Auth::id() && !Auth::user()->isAdmin()) {
+      if ((int) $product->user_id !== Auth::user()->resolveSellerUserId() && !Auth::user()->isAdmin()) {
           return response()->json(['status' => false, 'message' => 'Unauthorized.'], 403);
       }
 
@@ -295,7 +296,7 @@ class ProductController extends Controller
   public function ajaxStoreFinalize(Request $request, $id)
   {
       $product = Product::findOrFail($id);
-      if ((int) $product->user_id !== (int) Auth::id() && !Auth::user()->isAdmin()) {
+      if ((int) $product->user_id !== Auth::user()->resolveSellerUserId() && !Auth::user()->isAdmin()) {
           return response()->json(['status' => false, 'message' => 'Unauthorized.'], 403);
       }
 
@@ -311,11 +312,12 @@ class ProductController extends Controller
               null,
               $product->maincategory_id
           );
-          $company = Company::where('user_id', Auth::id())->first();
+          $sellerOwnerId = Auth::user()->resolveSellerUserId();
+          $company = Auth::user()->resolveSellerCompany() ?: Company::where('user_id', $sellerOwnerId)->first();
           \App\Models\ProductReviewHistory::create([
               'product_id'      => $product->id,
               'company_id'      => $company?->id,
-              'seller_user_id'  => Auth::id(),
+              'seller_user_id'  => $sellerOwnerId,
               'reviewer_id'     => null,
               'action'          => 'submitted_for_gst_review',
               'previous_status' => 'draft',
@@ -403,11 +405,12 @@ class ProductController extends Controller
         \Illuminate\Support\Facades\Cache::forget('admin_active_products_badge');
 
         if ($hasGstIncluded) {
-            $company = Company::where('user_id', Auth::id())->first();
+            $sellerOwnerId = Auth::user()->resolveSellerUserId();
+            $company = Auth::user()->resolveSellerCompany() ?: Company::where('user_id', $sellerOwnerId)->first();
             \App\Models\ProductReviewHistory::create([
                 'product_id'      => $pid,
                 'company_id'      => $company?->id,
-                'seller_user_id'  => Auth::id(),
+                'seller_user_id'  => $sellerOwnerId,
                 'reviewer_id'     => null,
                 'action'          => 'submitted_for_gst_review',
                 'previous_status' => 'draft',
@@ -425,10 +428,11 @@ class ProductController extends Controller
         return redirect('/seller/product')->with('success', 'Product successfully created and published.');
   }
   public function list(Request $request){
+        $sellerUserId = Auth::user()->resolveSellerUserId();
         $data['title'] = 'Product';
         $data['categorylist'] = Category::where(function($q){ $q->where('status', 'Active')->orWhere('status', '1')->orWhere('status', 1); })->orderby('name','asc')->get();
-        $data['Brandlist'] = Brand::where('user_id',Auth::user()->id)->where(function($q){ $q->where('status', 'Active')->orWhere('status', '1')->orWhere('status', 1); })->orderby('name','asc')->get();
-        $query = Product::where('user_id',Auth::user()->id);
+        $data['Brandlist'] = Brand::where('user_id', $sellerUserId)->where(function($q){ $q->where('status', 'Active')->orWhere('status', '1')->orWhere('status', 1); })->orderby('name','asc')->get();
+        $query = Product::where('user_id', $sellerUserId);
         if ($request->filled('Brand')) {    $query = $query->where("brand_id", $request->input('Brand'));           }
         if ($request->filled('srchcategory')) {    $query = $query->where("category_id", $request->input('srchcategory'));  }
         if ($request->filled('product')) {    $query = $query->where("name", 'like', '%' . $request->input('product') . '%');           }
@@ -439,14 +443,15 @@ class ProductController extends Controller
 
   public function bulkUploadView()
   {
-      $company = Company::where("user_id", Auth::user()->id)->first();
+      $sellerUserId = Auth::user()->resolveSellerUserId();
+      $company = Auth::user()->resolveSellerCompany() ?: Company::where("user_id", $sellerUserId)->first();
       if (empty($company)) {
           return redirect('/seller/product')->withErrors(["Please complete your factory company profile and get Admin approval before uploading products."]);
       }
       $data['title'] = 'Bulk Upload Products';
       $data['company'] = $company;
       $data['categorylist'] = Category::where(function($q){ $q->where('status', 'Active')->orWhere('status', '1')->orWhere('status', 1); })->orderby('name','asc')->get();
-      $data['Brandlist'] = Brand::where('user_id', Auth::user()->id)->where(function($q){ $q->where('status', 'Active')->orWhere('status', '1')->orWhere('status', 1); })->orderby('name','asc')->get();
+      $data['Brandlist'] = Brand::where('user_id', $sellerUserId)->where(function($q){ $q->where('status', 'Active')->orWhere('status', '1')->orWhere('status', 1); })->orderby('name','asc')->get();
       if ($data['Brandlist']->isEmpty()) {
           $data['Brandlist'] = Brand::where(function($q){ $q->where('status', 'Active')->orWhere('status', '1')->orWhere('status', 1); })->take(15)->get();
       }
@@ -457,7 +462,7 @@ class ProductController extends Controller
 
   public function downloadBulkSampleExcel(BulkProductSpreadsheetService $service)
   {
-      $tempPath = $service->generateSampleExcel(Auth::id());
+      $tempPath = $service->generateSampleExcel(Auth::user()->resolveSellerUserId());
       return response()->download($tempPath, 'apnifactory_products_bulk_template.xlsx')->deleteFileAfterSend(true);
   }
 
@@ -478,7 +483,8 @@ class ProductController extends Controller
           'images_zip'       => 'nullable|file|mimes:zip|max:51200',
       ]);
 
-      $company = Company::where("user_id", Auth::user()->id)->first();
+      $sellerUserId = Auth::user()->resolveSellerUserId();
+      $company = Auth::user()->resolveSellerCompany() ?: Company::where("user_id", $sellerUserId)->first();
       if (empty($company)) {
           return redirect()->back()->withErrors(["Please complete your factory company profile and get Admin approval before uploading products."]);
       }
@@ -492,7 +498,7 @@ class ProductController extends Controller
           $imageFiles = $request->file('image_files') ?: [];
           $zipFile = $request->file('images_zip');
 
-          $result = $service->importSpreadsheet($file, $imageFiles, $zipFile, Auth::id());
+          $result = $service->importSpreadsheet($file, $imageFiles, $zipFile, $sellerUserId);
 
           $msg = "Bulk Upload Successful! {$result['products_count']} products processed, {$result['variants_count']} size/shade variants saved, and {$result['images_count']} product images linked.";
           if (!empty($result['skipped_rows'])) {
@@ -511,9 +517,10 @@ class ProductController extends Controller
         return redirect()->back()->with('success', 'Product deleted successfully.');
     }
   public function addform(){
-       $company = Company::where("user_id",Auth::user()->id)->first();
+       $sellerUserId = Auth::user()->resolveSellerUserId();
+       $company = Auth::user()->resolveSellerCompany() ?: Company::where("user_id", $sellerUserId)->first();
        if(empty($company)){return redirect()->back()->withErrors(["Please complete your factory company profile and get Admin approval before adding products."]);}
-       $Brand = Brand::where("user_id",Auth::user()->id)->first();
+       $Brand = Brand::where("user_id", $sellerUserId)->first();
        if(empty($Brand)){return redirect()->back()->withErrors(["Please add at least one brand before creating products."]);}
         $data['title'] = 'Add Product';
         $data['step1Data'] =session()->get('product_step1', []);
@@ -582,7 +589,7 @@ class ProductController extends Controller
     public function updateGroupPricing(Request $request, $id)
     {
         $product = Product::findOrFail($id);
-        if ($product->user_id != Auth::id() && !Auth::user()->isAdmin()) {
+        if ($product->user_id != Auth::user()->resolveSellerUserId() && !Auth::user()->isAdmin()) {
             abort(403, 'Unauthorized.');
         }
 
@@ -718,7 +725,7 @@ class ProductController extends Controller
     public function addShadeToGroup(Request $request, $id)
     {
         $product = Product::findOrFail($id);
-        if ($product->user_id != Auth::id() && !Auth::user()->isAdmin()) {
+        if ($product->user_id != Auth::user()->resolveSellerUserId() && !Auth::user()->isAdmin()) {
             abort(403, 'Unauthorized.');
         }
 
@@ -835,7 +842,7 @@ class ProductController extends Controller
     public function removeShadeFromGroup(Request $request, $id)
     {
         $product = Product::findOrFail($id);
-        if ($product->user_id != Auth::id() && !Auth::user()->isAdmin()) {
+        if ($product->user_id != Auth::user()->resolveSellerUserId() && !Auth::user()->isAdmin()) {
             abort(403, 'Unauthorized.');
         }
 
@@ -893,7 +900,7 @@ class ProductController extends Controller
     public function createShadeGroup(Request $request, $id)
     {
         $product = Product::findOrFail($id);
-        if ($product->user_id != Auth::id() && !Auth::user()->isAdmin()) {
+        if ($product->user_id != Auth::user()->resolveSellerUserId() && !Auth::user()->isAdmin()) {
             abort(403, 'Unauthorized.');
         }
 
@@ -1024,7 +1031,7 @@ class ProductController extends Controller
     public function manageGroupSize(Request $request, $id)
     {
         $product = Product::findOrFail($id);
-        if ($product->user_id != Auth::id() && !Auth::user()->isAdmin()) {
+        if ($product->user_id != Auth::user()->resolveSellerUserId() && !Auth::user()->isAdmin()) {
             abort(403, 'Unauthorized.');
         }
 

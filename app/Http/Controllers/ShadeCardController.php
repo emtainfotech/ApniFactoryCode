@@ -23,7 +23,7 @@ class ShadeCardController extends Controller
     {
         $name = $request->name;
         $hexacode = $request->hexacode;
-        $addby = Auth::user()->id;
+        $addby = Auth::user()->resolveSellerUserId();
         $status = '0';$images='';
         $file = $request->file('image');
         if(!empty($file)){

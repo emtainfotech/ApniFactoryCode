@@ -16,7 +16,8 @@ class CouponController extends Controller
      */
     public function index()
     {
-        $data['list'] = Coupon::where('user_id',Auth::user()->id)->get();
+        $sellerUserId = Auth::user()->resolveSellerUserId();
+        $data['list'] = Coupon::where('user_id', $sellerUserId)->get();
         $data['title'] = 'Coupon';
         return view('seller.coupon',$data);
     }
@@ -50,7 +51,7 @@ class CouponController extends Controller
         $enddate = $request->enddate;
         $startdate = $request->startdate;
         $file = $request->file('image');
-        $addby = Auth::user()->id;
+        $addby = Auth::user()->resolveSellerUserId();
         $status = '0';
         if(!empty($request->file('image'))){
             $fname=$file->getClientOriginalName();

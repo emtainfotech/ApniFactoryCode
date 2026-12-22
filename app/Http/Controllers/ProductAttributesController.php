@@ -103,11 +103,13 @@ class ProductAttributesController extends Controller
 
      // Log to ProductReviewHistory
      if ($product) {
+         $authUser = auth()->user();
+         $sellerOwnerId = $product->user_id ?: ($authUser && method_exists($authUser, 'resolveSellerUserId') ? $authUser->resolveSellerUserId() : auth()->id());
          \App\Models\ProductReviewHistory::create([
              'product_id'      => $product->id,
-             'company_id'      => $product->user?->company?->id ?? 0,
-             'seller_user_id'  => auth()->id(),
-             'reviewer_id'     => auth()->user() && auth()->user()->isAdmin() ? auth()->id() : null,
+             'company_id'      => $product->user?->company?->id ?? ($authUser?->resolveSellerCompany()?->id ?? 0),
+             'seller_user_id'  => $sellerOwnerId,
+             'reviewer_id'     => $authUser && $authUser->isAdmin() ? $authUser->id : null,
              'action'          => 'variant_price_updated',
              'previous_status' => $product->approval_status,
              'new_status'      => $isGstIncluded ? 'pending_review' : $product->approval_status,

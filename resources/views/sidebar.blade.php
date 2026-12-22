@@ -63,7 +63,10 @@
         @php
             $pendingOrdersCount = 0;
             if (Auth::check()) {
-                $sellerUserId = Auth::user()->id;
+                $authUser = Auth::user();
+                $sellerUserId = method_exists($authUser, 'resolveSellerUserId')
+                    ? $authUser->resolveSellerUserId()
+                    : $authUser->id;
                 $pendingOrdersCount = \Illuminate\Support\Facades\Cache::remember("seller_pending_orders_{$sellerUserId}", 30, function() use ($sellerUserId) {
                     return \DB::table('orders')
                         ->where('orders.user_id', $sellerUserId)
@@ -592,8 +595,19 @@ document.addEventListener('DOMContentLoaded', function() {
 					</div>
 					
 					<div class="user-box dropdown px-3">
+					    @php
+					        $headerAuthUser = auth()->user();
+					        $headerCompany = ($headerAuthUser && method_exists($headerAuthUser, 'resolveSellerCompany'))
+					            ? $headerAuthUser->resolveSellerCompany()
+					            : null;
+					        $headerLogoPath = $headerCompany?->logo ?: $headerCompany?->photo ?: ($headerCompany?->user?->profilephoto ?? $headerAuthUser?->profilephoto);
+					        $headerIsStaff = $headerAuthUser && method_exists($headerAuthUser, 'isSellerStaff') && $headerAuthUser->isSellerStaff();
+					        $headerStaffRole = $headerIsStaff
+					            ? ($headerAuthUser->sellerStaff()->with('role')->first()?->role?->display_name ?? $headerAuthUser->sellerStaff()->with('role')->first()?->role?->name ?? 'Staff')
+					            : null;
+					    @endphp
 					    	<div class="profile-image-upload-container" style="cursor: pointer; position: relative;">
-            <img src="{{ auth()->user()->profilephoto ? \App\Helper\Helper::imageUrl(auth()->user()->profilephoto) : asset('public/img/Apni-Factory-3.png') }}" 
+            <img src="{{ $headerLogoPath ? \App\Helper\Helper::imageUrl($headerLogoPath) : asset('public/img/Apni-Factory-3.png') }}" 
                  class="logo-icon" 
                  id="sidebarProfileImage" 
                  alt="Company Logo" 
@@ -604,12 +618,17 @@ document.addEventListener('DOMContentLoaded', function() {
 						<a class="d-flex align-items-center nav-link dropdown-toggle dropdown-toggle-nocaret" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
 							<!--<img src="{{asset('public/img/avatar-2.png')}}" class="user-img" alt="user avatar">-->
 							<div class="user-info ps-3">
-								<p class="user-name mb-0">{{Auth::user()->name}}</p>
-								<p class="designattion mb-0">{{Auth::user()->email}}</p>
+								<p class="user-name mb-0">
+								    {{ Auth::user()->name }}
+								    @if($headerIsStaff)
+								        <span class="badge bg-warning text-dark ms-1" style="font-size: 0.65rem;">{{ $headerStaffRole }}</span>
+								    @endif
+								</p>
+								<p class="designattion mb-0">{{ $headerCompany ? $headerCompany->name . ' • ' : '' }}{{ Auth::user()->email }}</p>
 							</div>
 						</a>
 						<ul class="dropdown-menu dropdown-menu-end">
-							<li><a class="dropdown-item" href="profile"><i class="bx bx-user"></i><span>Profile</span></a>
+							<li><a class="dropdown-item" href="{{ url('seller/profile') }}"><i class="bx bx-user"></i><span>Profile</span></a>
 							</li>
 							
 							<li>

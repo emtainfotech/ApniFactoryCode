@@ -36,7 +36,8 @@ class SellerDashboardTest extends TestCase
         $this->assertNotFalse($ctrl);
 
         $this->assertStringContainsString('SellerDashboardService $dashboardService', $ctrl);
-        $this->assertStringContainsString('buildForSeller((int) Auth::id())', $ctrl);
+        $this->assertStringContainsString('resolveSellerUserId()', $ctrl);
+        $this->assertStringContainsString('buildForSeller($sellerUserId)', $ctrl);
         $this->assertStringContainsString("view('seller.dashboard', compact('dashboard'))", $ctrl);
     }
 

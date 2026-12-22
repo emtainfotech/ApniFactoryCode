@@ -71,17 +71,32 @@ class User extends Authenticatable implements FilamentUser
 
     public function isAdmin(): bool
     {
-        return $this->id === 1 || str_contains(strtolower($this->email ?? ''), 'admin');
+        if ((int) $this->id === 1) {
+            return true;
+        }
+
+        // Seller company owners, seller staff, and field agents must never gain Admin privileges
+        if ($this->company()->exists() || $this->sellerStaff()->exists() || $this->isFieldAgent()) {
+            return false;
+        }
+
+        return str_contains(strtolower($this->email ?? ''), 'admin');
+    }
+
+    public function isSellerStaff(): bool
+    {
+        return !$this->company()->exists()
+            && $this->sellerStaff()->where('is_active', true)->exists();
     }
 
     public function isSeller(): bool
     {
-        if ($this->isFieldAgent() && !$this->company()->exists() && !$this->sellerStaff()->exists() && !str_contains(strtolower($this->email ?? ''), 'seller')) {
+        if ($this->isFieldAgent() && !$this->company()->exists() && !$this->sellerStaff()->where('is_active', true)->exists() && !str_contains(strtolower($this->email ?? ''), 'seller')) {
             return false;
         }
 
         return $this->company()->exists() 
-            || $this->sellerStaff()->exists()
+            || $this->sellerStaff()->where('is_active', true)->exists()
             || str_contains(strtolower($this->email ?? ''), 'seller') 
             || !$this->isAdmin();
     }
@@ -95,7 +110,7 @@ class User extends Authenticatable implements FilamentUser
     }
 
     /**
-     * Get the company this user belongs to (either as owner or staff).
+     * Get the company this user belongs to (either as owner or active staff).
      */
     public function resolveSellerCompany(): ?Company
     {
@@ -103,8 +118,25 @@ class User extends Authenticatable implements FilamentUser
             return $this->company;
         }
 
-        $staff = $this->sellerStaff()->with('company')->first();
+        $staff = $this->sellerStaff()
+            ->where('is_active', true)
+            ->with('company')
+            ->first();
+
         return $staff?->company;
+    }
+
+    /**
+     * Resolve the parent seller owner's user ID for both owners and active staff.
+     */
+    public function resolveSellerUserId(): int
+    {
+        $company = $this->resolveSellerCompany();
+        if ($company && !empty($company->user_id)) {
+            return (int) $company->user_id;
+        }
+
+        return (int) $this->id;
     }
 
     /**
@@ -121,16 +153,16 @@ class User extends Authenticatable implements FilamentUser
             return true;
         }
 
-        $staff = $this->sellerStaff()->with(['role.permissions', 'overridePermissions.permission'])->first();
+        $staff = $this->sellerStaff()
+            ->where('is_active', true)
+            ->with(['role.permissions', 'overridePermissions.permission'])
+            ->first();
+
         return $staff ? $staff->hasPermission($permission) : false;
     }
 
     public function canAccessFilament(): bool
     {
-        if ($this->isFieldAgent() && !$this->isAdmin()) {
-            return false;
-        }
-
-        return true;
+        return $this->isAdmin();
     }
 }

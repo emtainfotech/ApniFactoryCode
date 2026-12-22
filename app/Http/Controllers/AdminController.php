@@ -22,7 +22,11 @@ class AdminController extends Controller
     
     public function index(SellerDashboardService $dashboardService)
     {
-        $dashboard = $dashboardService->buildForSeller((int) Auth::id());
+        $user = Auth::user();
+        $sellerUserId = $user && method_exists($user, 'resolveSellerUserId')
+            ? $user->resolveSellerUserId()
+            : (int) Auth::id();
+        $dashboard = $dashboardService->buildForSeller($sellerUserId);
         return view('seller.dashboard', compact('dashboard'));
     }
     

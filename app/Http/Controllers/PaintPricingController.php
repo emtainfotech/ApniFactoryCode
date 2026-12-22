@@ -22,12 +22,21 @@ class PaintPricingController extends Controller
         $this->pricingService = $pricingService;
     }
 
+    private function resolveSellerId(): int
+    {
+        $user = Auth::user();
+        if ($user && method_exists($user, 'resolveSellerUserId')) {
+            return $user->resolveSellerUserId();
+        }
+        return Auth::id() ?? 1;
+    }
+
     /**
      * Display Paint Family Pricing Dashboard (Seller Web Portal).
      */
     public function index(Request $request)
     {
-        $userId = Auth::id() ?? 1;
+        $userId = $this->resolveSellerId();
         $data['title'] = 'Paint Family Pricing Manager';
 
         // Load categories
@@ -185,7 +194,7 @@ class PaintPricingController extends Controller
             'skus'             => 'nullable|array',
         ]);
 
-        $userId = Auth::id() ?? 1;
+        $userId = $this->resolveSellerId();
 
         $scope = [
             'type'     => $request->input('scope_type', 'family'),
@@ -287,7 +296,7 @@ class PaintPricingController extends Controller
             'adjustment_value' => 'required|numeric',
         ]);
 
-        $userId = Auth::id() ?? 1;
+        $userId = $this->resolveSellerId();
         $preview = $this->pricingService->calculateCategoryPreview(
             (int)$request->category_id,
             (string)$request->adjustment_type,
@@ -313,7 +322,7 @@ class PaintPricingController extends Controller
             'adjustment_value' => 'required|numeric',
         ]);
 
-        $userId = Auth::id() ?? 1;
+        $userId = $this->resolveSellerId();
         $result = $this->pricingService->applyCategoryAdjustment(
             (int)$request->category_id,
             (string)$request->adjustment_type,

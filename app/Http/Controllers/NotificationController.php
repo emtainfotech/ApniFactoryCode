@@ -107,7 +107,10 @@ class NotificationController extends Controller
             return response()->json(['count' => 0, 'notifications' => []]);
         }
 
-        $userId = (int) Auth::user()->id;
+        $authUser = Auth::user();
+        $userId = ($authUser && method_exists($authUser, 'resolveSellerUserId'))
+            ? $authUser->resolveSellerUserId()
+            : (int) $authUser->id;
         session_write_close(); // Release session file lock immediately so other tabs don't stall!
 
         // Fetch unread count
@@ -196,7 +199,10 @@ class NotificationController extends Controller
      */
     public function indexSeller(Request $request)
     {
-        $userId = (int) Auth::user()->id;
+        $authUser = Auth::user();
+        $userId = ($authUser && method_exists($authUser, 'resolveSellerUserId'))
+            ? $authUser->resolveSellerUserId()
+            : (int) $authUser->id;
 
         $query = $this->applySellerNotificationScope(DB::table('notifications'), $userId);
 
@@ -227,7 +233,10 @@ class NotificationController extends Controller
      */
     public function markSellerAsRead($id)
     {
-        $userId = (int) Auth::user()->id;
+        $authUser = Auth::user();
+        $userId = ($authUser && method_exists($authUser, 'resolveSellerUserId'))
+            ? $authUser->resolveSellerUserId()
+            : (int) $authUser->id;
 
         $this->applySellerNotificationScope(DB::table('notifications')->where('id', $id), $userId)
             ->update(['msgread' => 1, 'updated_at' => now()]);
@@ -240,7 +249,10 @@ class NotificationController extends Controller
      */
     public function markAllSellerAsRead()
     {
-        $userId = (int) Auth::user()->id;
+        $authUser = Auth::user();
+        $userId = ($authUser && method_exists($authUser, 'resolveSellerUserId'))
+            ? $authUser->resolveSellerUserId()
+            : (int) $authUser->id;
 
         $this->applySellerNotificationScope(DB::table('notifications'), $userId)
             ->update(['msgread' => 1, 'updated_at' => now()]);

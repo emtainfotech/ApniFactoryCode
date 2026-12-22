@@ -15,7 +15,7 @@ class FaqController extends Controller
      
       public function sellerview()
     {
-        $data['list'] = faq::where('user_id',Auth::user()->id)->get();
+        $data['list'] = faq::where('user_id', Auth::user()->resolveSellerUserId())->get();
          $data['title'] = 'FAQ';
         return view('seller.faq',$data);
     } 
@@ -47,7 +47,7 @@ class FaqController extends Controller
         
         $question = $request->question;
         $answer = $request->answer;
-        $user_id = Auth::user()->id;
+        $addby = Auth::user()->resolveSellerUserId();
         $status = '1';
             $check = faq::where("user_id",$addby)->where("question",$question)->first();
             if(empty($check)){

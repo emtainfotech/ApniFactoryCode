@@ -18,7 +18,9 @@ class SellerReturnWebController extends Controller
     public function index(Request $request): View
     {
         $user = auth()->user();
-        $sellerId = $user ? (int) $user->id : 0;
+        $sellerId = ($user && method_exists($user, 'resolveSellerUserId'))
+            ? $user->resolveSellerUserId()
+            : ($user ? (int) $user->id : 0);
 
         $query = ReturnRequest::where('seller_user_id', $sellerId)
             ->with(['items', 'customer', 'order', 'evidence'])
@@ -43,7 +45,9 @@ class SellerReturnWebController extends Controller
     public function show(int $id): View
     {
         $user = auth()->user();
-        $sellerId = $user ? (int) $user->id : 0;
+        $sellerId = ($user && method_exists($user, 'resolveSellerUserId'))
+            ? $user->resolveSellerUserId()
+            : ($user ? (int) $user->id : 0);
 
         $rma = ReturnRequest::with([
             'items',
@@ -70,7 +74,9 @@ class SellerReturnWebController extends Controller
     public function respond(Request $request, int $id): RedirectResponse
     {
         $user = auth()->user();
-        $sellerId = $user ? (int) $user->id : 0;
+        $sellerId = ($user && method_exists($user, 'resolveSellerUserId'))
+            ? $user->resolveSellerUserId()
+            : ($user ? (int) $user->id : 0);
         $rma = ReturnRequest::findOrFail($id);
 
         if ($user && !$user->isAdmin() && (int) $rma->seller_user_id !== $sellerId) {

@@ -180,7 +180,12 @@
                             </span>
                         </div>
                         <div class="small text-white-50 d-flex flex-wrap gap-3">
-                            <span><i class="fa-solid fa-user-tie me-1"></i>{{ Auth::user()->name }}</span>
+                            <span>
+                                <i class="fa-solid fa-user-tie me-1"></i>{{ Auth::user()->name }}
+                                @if(method_exists(Auth::user(), 'isSellerStaff') && Auth::user()->isSellerStaff())
+                                    <span class="badge bg-warning text-dark ms-1">Staff Account</span>
+                                @endif
+                            </span>
                             @if($locText !== '')
                                 <span><i class="fa-solid fa-location-dot me-1"></i>{{ $locText }}</span>
                             @endif
