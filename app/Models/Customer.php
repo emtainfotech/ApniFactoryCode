@@ -18,6 +18,23 @@ class Customer extends Model
         'email',
         'password',
         'mobile',
+        'whatsappno',
+        'gstorpan',
+        'gst_verified',
+        'gst_legal_name',
+        'gst_trade_name',
+        'gst_status',
+        'gst_taxpayer_type',
+        'gst_registration_date',
+        'gst_constitution',
+        'gst_nature_of_business',
+        'gst_state_jurisdiction',
+        'gst_central_jurisdiction',
+        'gst_einvoice_status',
+        'gst_address',
+        'gst_address_details',
+        'gst_verified_at',
+        'gst_provider',
         'lastlogin',
         'type',
         'status',
@@ -32,11 +49,30 @@ class Customer extends Model
         'regby'
     ];
 
+    protected $casts = [
+        'gst_verified' => 'boolean',
+        'gst_address_details' => 'array',
+        'gst_verified_at' => 'datetime',
+    ];
+
     protected $hidden = [
         'password',
         'remember_token',
         'otp',
     ];
+
+    /**
+     * Mandatory B2B purchase check: buyer must have a valid 15-digit GSTIN verified on record.
+     */
+    public function isGstVerified(): bool
+    {
+        $gst = strtoupper(trim((string) ($this->gstorpan ?? '')));
+        if (!preg_match(\App\Services\GstVerificationService::GST_REGEX, $gst)) {
+            return false;
+        }
+
+        return (bool) $this->gst_verified || !empty($this->gst_verified_at);
+    }
 
     public function attributions()
     {

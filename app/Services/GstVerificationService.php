@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Company;
 use App\Models\CompanyAuditLog;
+use App\Models\Customer;
 use App\Models\India_pincode;
 use App\Models\IntegrationSyncEvent;
 use Illuminate\Support\Facades\DB;
@@ -631,6 +632,99 @@ class GstVerificationService
 
         $res['attributes'] = $attrs;
         $res['company'] = $company->fresh();
+        return $res;
+    }
+
+    /**
+     * Build clean Customer (Buyer) model attribute updates from a successful GST verification response.
+     */
+    public function extractCustomerAttributesFromGstResult(array $gstResult, ?Customer $existingCustomer = null): array
+    {
+        $d = is_array($gstResult['data'] ?? null) ? $gstResult['data'] : [];
+        $addrData = is_array($d['address'] ?? null) ? $d['address'] : [];
+        $gstin = strtoupper(trim((string)($d['gstin'] ?? ($existingCustomer->gstorpan ?? ''))));
+
+        $resolvedLoc = $this->resolveIndianAddressFromGst($addrData, $gstin);
+        $legalName = trim((string)($d['legal_name'] ?? ''));
+        $tradeName = trim((string)($d['trade_name'] ?? $d['business_name'] ?? $legalName));
+
+        $flatAddressDetails = [];
+        foreach ($addrData as $k => $v) {
+            if (is_scalar($v) && trim((string)$v) !== '') {
+                $flatAddressDetails[(string)$k] = trim((string)$v);
+            }
+        }
+        if ($resolvedLoc['address'] !== '' && empty($flatAddressDetails['full'])) {
+            $flatAddressDetails['full'] = $resolvedLoc['address'];
+        }
+
+        $attrs = [
+            'gstorpan'                 => $gstin,
+            'gst_verified'             => true,
+            'gst_legal_name'           => $legalName !== '' ? $legalName : ($existingCustomer->gst_legal_name ?? null),
+            'gst_trade_name'           => $tradeName !== '' ? $tradeName : ($existingCustomer->gst_trade_name ?? null),
+            'gst_status'               => trim((string)($d['status'] ?? 'Active')),
+            'gst_taxpayer_type'        => trim((string)($d['taxpayer_type'] ?? 'Regular')),
+            'gst_registration_date'    => trim((string)($d['registration_date'] ?? '')),
+            'gst_constitution'         => trim((string)($d['constitution_of_business'] ?? '')),
+            'gst_nature_of_business'   => trim((string)($d['nature_of_business'] ?? '')),
+            'gst_state_jurisdiction'   => trim((string)($d['state_jurisdiction'] ?? '')),
+            'gst_central_jurisdiction' => trim((string)($d['central_jurisdiction'] ?? '')),
+            'gst_einvoice_status'      => trim((string)($d['einvoice_status'] ?? '')),
+            'gst_address'              => $resolvedLoc['address'] !== '' ? $resolvedLoc['address'] : ($existingCustomer->gst_address ?? null),
+            'gst_address_details'      => $flatAddressDetails,
+            'gst_verified_at'          => now()->toDateTimeString(),
+            'gst_provider'             => (string)($gstResult['provider'] ?? 'crm'),
+        ];
+
+        $existingLoc = trim((string)($existingCustomer->location ?? ''));
+        if ($resolvedLoc['city'] !== '' && ($existingLoc === '' || strtoupper($existingLoc) === 'NA')) {
+            $attrs['location'] = trim($resolvedLoc['city'] . ($resolvedLoc['state'] !== '' && strtoupper($resolvedLoc['state']) !== 'NA' ? ', ' . $resolvedLoc['state'] : ''));
+        }
+
+        try {
+            if (Schema::hasTable('customers')) {
+                $existingCols = array_flip(Schema::getColumnListing('customers'));
+                $attrs = array_intersect_key($attrs, $existingCols);
+            }
+        } catch (\Throwable $e) {
+            Log::debug('Skipped customers column filtering: ' . $e->getMessage());
+        }
+
+        return $attrs;
+    }
+
+    /**
+     * Verify a buyer's 15-digit GSTIN and persist verified GST metadata on the Customer record.
+     */
+    public function syncCustomerFromGst(Customer $customer, ?string $gstOverride = null, bool $requireGstin = true): array
+    {
+        $gst = strtoupper(trim((string)($gstOverride ?? $customer->gstorpan ?? '')));
+        if ($gst === '') {
+            return [
+                'status'  => false,
+                'message' => '15-digit GST number is required.',
+            ];
+        }
+
+        if ($requireGstin && !$this->isValidGstFormat($gst)) {
+            return [
+                'status'  => false,
+                'message' => 'Please enter a valid 15-digit GSTIN number (PAN is not accepted for GST billing).',
+            ];
+        }
+
+        $res = $this->verify($gst);
+        if (empty($res['status'])) {
+            return $res;
+        }
+
+        $attrs = $this->extractCustomerAttributesFromGstResult($res, $customer);
+        $customer->fill($attrs);
+        $customer->save();
+
+        $res['attributes'] = $attrs;
+        $res['customer'] = $customer->fresh();
         return $res;
     }
 

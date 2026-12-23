@@ -425,6 +425,22 @@ class OrderController extends Controller
     public function placeorder(Request $request){
            $customerid = $request->get('userid');
            $addressid = $request->get('addressid');
+
+           // Mandatory verified 15-digit GSTIN check before checkout / order creation
+           $buyerCustomer = $customerid ? \App\Models\Customer::find($customerid) : null;
+           if (!$buyerCustomer || !$buyerCustomer->isGstVerified()) {
+               return response()->json([
+                   "status"                    => false,
+                   "code"                      => 422,
+                   "gst_verification_required" => true,
+                   "msg"                       => "Verified 15-digit GST number is mandatory before placing an order. Please enter and verify your GSTIN.",
+                   "data"                      => [
+                       "customer_id"  => $customerid,
+                       "gstorpan"     => $buyerCustomer?->gstorpan ?? '',
+                       "gst_verified" => false,
+                   ],
+               ], 422);
+           }
            
            $txn_id = '0';       //$request->get('txn_id');
            $txnstatus ='0';         //$request->get('txnstatus');///success or failed

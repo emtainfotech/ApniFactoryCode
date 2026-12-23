@@ -70,7 +70,7 @@ HTML)
 
         // Self-healing schema check: runs once per deployment (cached via sentinel file) to avoid per-request metadata queries
         try {
-            $schemaFlag = storage_path('framework/schema_bootstrapped_20261221_v11.flag');
+            $schemaFlag = storage_path('framework/schema_bootstrapped_20261223_v12.flag');
             $shouldRunSchemaCheck = app()->runningUnitTests() || !file_exists($schemaFlag);
 
             if ($shouldRunSchemaCheck) {
@@ -147,6 +147,15 @@ HTML)
                     $m4 = include base_path('database/migrations/2026_12_07_100001_ensure_fcm_token_columns_on_customers_table.php');
                     if (is_object($m4) && method_exists($m4, 'up')) {
                         $m4->up();
+                    }
+                }
+
+                if (\Illuminate\Support\Facades\Schema::hasTable('customers') &&
+                    (!\Illuminate\Support\Facades\Schema::hasColumn('customers', 'gst_verified') ||
+                     !\Illuminate\Support\Facades\Schema::hasColumn('customers', 'gst_legal_name'))) {
+                    $mCustGst = include base_path('database/migrations/2026_12_23_100001_add_gst_verification_fields_to_customers_table.php');
+                    if (is_object($mCustGst) && method_exists($mCustGst, 'up')) {
+                        $mCustGst->up();
                     }
                 }
 

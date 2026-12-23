@@ -22,12 +22,54 @@ class CustomerController extends Controller
      * @return \Illuminate\Http\Response
      */
      public function verifyGST(Request $request)
-    { 
-        $gst = trim((string)($request->input('gst') ?? $request->input('gst_number') ?? ($_POST['gst'] ?? '')));
+    {
+        $gst = strtoupper(trim((string)($request->input('gst') ?? $request->input('gst_number') ?? ($_POST['gst'] ?? ''))));
         if ($gst === '') {
-            return response()->json(["status" => false, "code" => 400, "msg" => "GST number is required", "data" => []], 400);
+            return response()->json([
+                "status" => false,
+                "code"   => 400,
+                "msg"    => "GST number is required",
+                "data"   => [],
+            ], 400);
         }
-        $array = app(\App\Services\GstVerificationService::class)->verify($gst);
+
+        $gstService = app(\App\Services\GstVerificationService::class);
+        $customerId = $request->input('customer_id') ?? $request->input('userid') ?? $request->input('user_id');
+        if (empty($customerId) && auth('sanctum')->user() instanceof Customer) {
+            $customerId = auth('sanctum')->user()->id;
+        }
+        $customer = !empty($customerId) ? Customer::find((int) $customerId) : null;
+
+        $requireGstin = filter_var($request->input('require_gstin', !empty($customer)), FILTER_VALIDATE_BOOLEAN);
+        if ($requireGstin && !$gstService->isValidGstFormat($gst)) {
+            return response()->json([
+                "status" => false,
+                "code"   => 422,
+                "msg"    => "Please enter a valid 15-digit GSTIN number (e.g. 08AAACA3622K1ZV).",
+                "data"   => [],
+            ], 422);
+        }
+
+        if ($customer) {
+            $array = $gstService->syncCustomerFromGst($customer, $gst, $requireGstin);
+            if (!empty($array['status'])) {
+                return response()->json([
+                    "status"   => true,
+                    "code"     => 100,
+                    "msg"      => "Successfully Verified",
+                    "data"     => $array,
+                    "customer" => $array['customer'] ?? $customer->fresh(),
+                ]);
+            }
+            return response()->json([
+                "status" => false,
+                "code"   => 500,
+                "msg"    => $array["message"] ?? "Not Verified",
+                "data"   => $array,
+            ]);
+        }
+
+        $array = $gstService->verify($gst);
         if (!empty($array["status"])) {
             return response()->json(["status" => true, "code" => 100, "msg" => "Successfully Verified", "data" => $array]);
         } else {
@@ -687,7 +729,8 @@ $data = [
         $rawLoc = $request->has('location') ? trim((string)$request->input('location')) : null;
         $location = ($rawLoc !== null && strcasecmp($rawLoc, 'Na') !== 0 && $rawLoc !== '') ? $rawLoc : $rmn->location;
         $whatsappno = $request->has('whatsappno') ? trim((string)$request->input('whatsappno')) : $rmn->whatsappno;
-        $gstorpan = $request->has('gstorpan') ? trim((string)$request->input('gstorpan')) : $rmn->gstorpan;
+        $gstorpan = $request->has('gstorpan') ? strtoupper(trim((string)$request->input('gstorpan'))) : $rmn->gstorpan;
+        $oldGst = strtoupper(trim((string)($rmn->gstorpan ?? '')));
 
         $file = $request->file('image') ?: ($request->file('company_logo') ?: $request->file('logo'));
         if (!empty($file)) {
@@ -707,6 +750,10 @@ $data = [
             "gstorpan" => $gstorpan,
             "image"    => $imagePathValue,
         ];
+        if ($request->has('gstorpan') && $gstorpan !== $oldGst && Schema::hasColumn('customers', 'gst_verified')) {
+            $data['gst_verified'] = false;
+            $data['gst_verified_at'] = null;
+        }
         if (Schema::hasColumn('customers', 'whatsappno')) {
             $data['whatsappno'] = $whatsappno;
         }
