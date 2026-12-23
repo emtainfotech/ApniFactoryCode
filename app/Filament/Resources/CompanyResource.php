@@ -386,6 +386,47 @@ class CompanyResource extends Resource
                             ->dehydrated()
                             ->columnSpanFull(),
                     ]),
+
+                Section::make('Company Staff Members')
+                    ->description('Staff accounts are shown inside their parent Company Profile (excluded from the top-level Users directory).')
+                    ->schema([
+                        Placeholder::make('staff_overview_html')
+                            ->label('Staff Directory')
+                            ->content(function ($record) {
+                                if (!$record || !$record->exists) {
+                                    return 'Save company first to view staff members.';
+                                }
+                                $staffList = $record->staff()->with(['user', 'role'])->orderByDesc('id')->get();
+                                if ($staffList->isEmpty()) {
+                                    return new HtmlString('<span class="text-sm text-gray-500">No staff members added for this company yet.</span>');
+                                }
+                                $rows = $staffList->map(function ($st) {
+                                    $uId = e((string) $st->user_id);
+                                    $uName = e((string) ($st->user?->name ?? 'Unknown'));
+                                    $uEmail = e((string) ($st->user?->email ?? '-'));
+                                    $roleLabel = e((string) ($st->role?->label ?? $st->role?->name ?? 'Staff'));
+                                    $statusBadge = $st->is_active
+                                        ? '<span style="background:#dcfce7;color:#166534;padding:2px 8px;border-radius:9999px;font-size:11px;font-weight:600;">Active</span>'
+                                        : '<span style="background:#fee2e2;color:#991b1b;padding:2px 8px;border-radius:9999px;font-size:11px;font-weight:600;">Inactive</span>';
+                                    return "<tr style='border-top:1px solid #e5e7eb;'>"
+                                        . "<td style='padding:6px 8px;font-weight:600;'>#{$uId}</td>"
+                                        . "<td style='padding:6px 8px;font-weight:600;'>{$uName}</td>"
+                                        . "<td style='padding:6px 8px;'>{$uEmail}</td>"
+                                        . "<td style='padding:6px 8px;'>{$roleLabel}</td>"
+                                        . "<td style='padding:6px 8px;'>{$statusBadge}</td>"
+                                        . "</tr>";
+                                })->implode('');
+
+                                return new HtmlString(
+                                    "<div style='overflow-x:auto;border:1px solid #e5e7eb;border-radius:8px;'>"
+                                    . "<table style='width:100%;font-size:13px;border-collapse:collapse;'>"
+                                    . "<thead style='background:#f9fafb;text-align:left;'>"
+                                    . "<tr><th style='padding:6px 8px;'>User ID</th><th style='padding:6px 8px;'>Staff Name</th><th style='padding:6px 8px;'>Email</th><th style='padding:6px 8px;'>Role</th><th style='padding:6px 8px;'>Status</th></tr>"
+                                    . "</thead><tbody>{$rows}</tbody></table></div>"
+                                );
+                            })
+                            ->columnSpanFull(),
+                    ]),
             ]);
     }
 
@@ -409,7 +450,12 @@ class CompanyResource extends Resource
                         return $raw !== '' ? \App\Helper\Helper::imageUrl($raw) : null;
                     }),
                 Tables\Columns\TextColumn::make('name')->sortable()->searchable(),
-                Tables\Columns\TextColumn::make('user.name')->sortable()->searchable(),
+                Tables\Columns\TextColumn::make('user.name')->label('Owner')->sortable()->searchable(),
+                Tables\Columns\BadgeColumn::make('staff_count')
+                    ->label('Staff')
+                    ->counts('staff')
+                    ->color('info')
+                    ->sortable(),
                 Tables\Columns\TextInputColumn::make('comission')
                     ->label('Commission %')
                     ->rules(['numeric', 'min:0', 'max:100'])
@@ -583,6 +629,7 @@ class CompanyResource extends Resource
     public static function getRelations(): array
     {
         return [
+            RelationManagers\StaffRelationManager::class,
             RelationManagers\PriceAdjustmentsRelationManager::class,
             RelationManagers\AuditLogsRelationManager::class,
         ];

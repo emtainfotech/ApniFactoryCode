@@ -19,12 +19,24 @@ class UserResource extends Resource
     protected static ?string $model = User::class;
 
     protected static ?string $navigationIcon = 'heroicon-o-collection';
- public static function getNavigationBadge(): ?string
+    public static function getNavigationBadge(): ?string
     {
         $count = \Illuminate\Support\Facades\Cache::remember('admin_total_users_badge', 60, function () {
-            return static::getModel()::count();
+            return static::getEloquentQuery()->count();
         });
         return 'Total : ' . $count;
+    }
+
+    /**
+     * Exclude seller staff accounts from the top-level Users list;
+     * staff members are displayed inside their Company Profile.
+     */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->where(function (Builder $query) {
+            $query->whereHas('company')
+                ->orWhereDoesntHave('sellerStaff');
+        });
     }
     public static function getNavigationBadgeColor(): ?string
     {
@@ -44,18 +56,42 @@ class UserResource extends Resource
     {
         return $table
             ->columns([
-               
-                 Tables\Columns\TextColumn::make('name')->sortable()->searchable(),
-                 Tables\Columns\TextColumn::make('email')->searchable(),
-                 Tables\Columns\TextColumn::make('company.name'),
-                //  Tables\Columns\TextColumn::make('password'),
-                 Tables\Columns\TextColumn::make('created_at')
+                Tables\Columns\BadgeColumn::make('id')
+                    ->label('User ID')
+                    ->formatStateUsing(fn ($state) => '#' . $state)
+                    ->color('secondary')
+                    ->sortable(),
+                Tables\Columns\TextColumn::make('name')->sortable()->searchable(),
+                Tables\Columns\TextColumn::make('email')->searchable(),
+                Tables\Columns\TextColumn::make('company.name')->label('Company')->searchable()->placeholder('-'),
+                Tables\Columns\BadgeColumn::make('account_role')
+                    ->label('Role')
+                    ->getStateUsing(function ($record) {
+                        if ($record->isAdmin()) {
+                            return 'Admin';
+                        }
+                        if ($record->company()->exists()) {
+                            return 'Seller Owner';
+                        }
+                        if ($record->isFieldAgent()) {
+                            return 'Field Agent';
+                        }
+                        return 'User';
+                    })
+                    ->colors([
+                        'danger' => 'Admin',
+                        'success' => 'Seller Owner',
+                        'info' => 'Field Agent',
+                        'secondary' => 'User',
+                    ]),
+                Tables\Columns\TextColumn::make('created_at')->dateTime('d M Y, h:i A')->sortable(),
             ])
+            ->defaultSort('id', 'desc')
             ->filters([
                 //
             ])
             ->actions([
-                // Tables\Actions\EditAction::make(),
+                Tables\Actions\EditAction::make(),
             ])
             ->bulkActions([
                 Tables\Actions\DeleteBulkAction::make(),
