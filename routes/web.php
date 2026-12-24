@@ -150,6 +150,8 @@ Route::group(['middleware' => ['auth']], function () {
         Route::post('/seller/brand', [BrandController::class,"store"]);
         Route::match(['put', 'post'], '/seller/brand/update-image', [BrandController::class, 'updateImage'])->name('seller.brand.update-image');
         Route::post('/seller/brand/edit', [BrandController::class, 'editDetails'])->name('seller.brand.edit');
+        Route::post('/seller/brand/toggle-status', [BrandController::class, 'toggleStatus'])->name('seller.brand.toggle-status');
+        Route::post('/seller/brand/delete', [BrandController::class, 'deleteGroup'])->name('seller.brand.delete');
         Route::post('/seller/brand/{id}', [BrandController::class,"update"])->whereNumber('id')->name('brand.update');
         Route::delete('/seller/brand/{brand}', [BrandController::class,"destroy"])->name('brand.delete');
         

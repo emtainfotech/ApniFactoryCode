@@ -192,18 +192,32 @@
                         line-height: 1.25;
                         font-weight: 500;
                     }
+                    .brand-action-stack {
+                        display: flex;
+                        flex-direction: column;
+                        gap: 6px;
+                        min-width: 118px;
+                    }
+                    .brand-action-stack form {
+                        margin: 0;
+                    }
+                    .brand-action-stack .btn {
+                        width: 100%;
+                        font-size: 12px;
+                        padding: 5px 10px;
+                    }
                 </style>
                 <div class="table-responsive">
-                    <table id="example2" class="table table-striped table-bordered align-middle brand-list-table" style="width:100%; min-width: 760px;">
+                    <table id="example2" class="table table-striped table-bordered align-middle brand-list-table" style="width:100%; min-width: 820px;">
                         <thead>
                             <tr>
                                 <th style="width: 5%;">S.no</th>
-                                <th style="width: 13%;">Image</th>
+                                <th style="width: 12%;">Image</th>
                                 <th style="width: 18%;">Name</th>
-                                <th style="width: 14%;">Status</th>
-                                <th style="width: 13%;">Main Category</th>
-                                <th style="width: 27%;">Categories</th>
-                                <th style="width: 10%;" class="text-center">Actions</th>
+                                <th style="width: 13%;">Status</th>
+                                <th style="width: 12%;">Main Category</th>
+                                <th style="width: 24%;">Categories</th>
+                                <th style="width: 16%;" class="text-center">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -284,17 +298,48 @@
                                         </div>
                                     </td>
                                     <td class="text-center">
-                                        <button type="button"
-                                                class="btn btn-sm btn-primary btn-edit-brand text-nowrap"
-                                                data-name="{{ $lt->name }}"
-                                                data-mid="{{ $lt->mid }}"
-                                                data-categories="{{ $lt->categories }}"
-                                                data-brand-ids="{{ $lt->brand_ids ?? '' }}"
-                                                data-tno="{{ $lt->trademarkno ?? '' }}"
-                                                data-type="{{ $lt->type ?? 'Processing' }}"
-                                                data-image-url="{{ Helper::imageUrl($lt->image) }}">
-                                            <i class="fa-solid fa-pen-to-square me-1"></i>Edit
-                                        </button>
+                                        <div class="brand-action-stack">
+                                            <button type="button"
+                                                    class="btn btn-sm btn-primary btn-edit-brand text-nowrap"
+                                                    data-name="{{ $lt->name }}"
+                                                    data-mid="{{ $lt->mid }}"
+                                                    data-categories="{{ $lt->categories }}"
+                                                    data-brand-ids="{{ $lt->brand_ids ?? '' }}"
+                                                    data-tno="{{ $lt->trademarkno ?? '' }}"
+                                                    data-type="{{ $lt->type ?? 'Processing' }}"
+                                                    data-image-url="{{ Helper::imageUrl($lt->image) }}">
+                                                <i class="fa-solid fa-pen-to-square me-1"></i>Edit
+                                            </button>
+
+                                            <form action="{{ route('seller.brand.toggle-status') }}"
+                                                  method="POST"
+                                                  data-brand-name="{{ $lt->name }}"
+                                                  data-action-label="{{ $isActive ? 'deactivate' : 'activate' }}"
+                                                  onsubmit="return confirm('Are you sure you want to ' + this.dataset.actionLabel + ' brand &quot;' + this.dataset.brandName + '&quot;?');">
+                                                @csrf
+                                                <input type="hidden" name="brand_ids" value="{{ $lt->brand_ids ?? '' }}">
+                                                <input type="hidden" name="brand_name" value="{{ $lt->name }}">
+                                                <input type="hidden" name="mid" value="{{ $lt->mid }}">
+                                                <input type="hidden" name="target_status" value="{{ $isActive ? '0' : '1' }}">
+                                                <button type="submit"
+                                                        class="btn btn-sm {{ $isActive ? 'btn-warning text-dark' : 'btn-success' }} text-nowrap">
+                                                    <i class="fa-solid {{ $isActive ? 'fa-ban' : 'fa-circle-check' }} me-1"></i>{{ $isActive ? 'Deactivate' : 'Activate' }}
+                                                </button>
+                                            </form>
+
+                                            <form action="{{ route('seller.brand.delete') }}"
+                                                  method="POST"
+                                                  data-brand-name="{{ $lt->name }}"
+                                                  onsubmit="return confirm('Are you sure you want to permanently delete brand &quot;' + this.dataset.brandName + '&quot;? This cannot be undone.');">
+                                                @csrf
+                                                <input type="hidden" name="brand_ids" value="{{ $lt->brand_ids ?? '' }}">
+                                                <input type="hidden" name="brand_name" value="{{ $lt->name }}">
+                                                <input type="hidden" name="mid" value="{{ $lt->mid }}">
+                                                <button type="submit" class="btn btn-sm btn-danger text-nowrap">
+                                                    <i class="fa-solid fa-trash-can me-1"></i>Delete
+                                                </button>
+                                            </form>
+                                        </div>
                                     </td>
                                 </tr>
                             @endforeach

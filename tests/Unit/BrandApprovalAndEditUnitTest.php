@@ -62,8 +62,22 @@ class BrandApprovalAndEditUnitTest extends TestCase
         $this->assertSame('seller/brand/edit', $route->uri());
         $this->assertTrue(method_exists(BrandController::class, 'editDetails'));
 
+        $toggleRoute = app('router')->getRoutes()->getByName('seller.brand.toggle-status');
+        $this->assertNotNull($toggleRoute);
+        $this->assertSame('seller/brand/toggle-status', $toggleRoute->uri());
+        $this->assertTrue(method_exists(BrandController::class, 'toggleStatus'));
+
+        $deleteRoute = app('router')->getRoutes()->getByName('seller.brand.delete');
+        $this->assertNotNull($deleteRoute);
+        $this->assertSame('seller/brand/delete', $deleteRoute->uri());
+        $this->assertTrue(method_exists(BrandController::class, 'deleteGroup'));
+
         $ctrlCode = file_get_contents(app_path('Http/Controllers/BrandController.php'));
         $this->assertStringContainsString('isMissingTrademark', $ctrlCode);
+        $this->assertStringContainsString('resolveSellerBrandRows', $ctrlCode);
+        $this->assertStringContainsString('resolveSellerUserId', $ctrlCode);
+        $this->assertStringContainsString("Product::whereIn('brand_id'", $ctrlCode);
+        $this->assertStringContainsString("Cache::forget('admin_active_products_badge')", $ctrlCode);
     }
 
     public function test_blade_templates_include_bulk_approval_and_seller_edit_ui(): void
@@ -81,6 +95,11 @@ class BrandApprovalAndEditUnitTest extends TestCase
         $this->assertStringContainsString('btn-edit-brand', $sellerBrandView);
         $this->assertStringContainsString('id="editBrandModal"', $sellerBrandView);
         $this->assertStringContainsString("route('seller.brand.edit')", $sellerBrandView);
+        $this->assertStringContainsString("route('seller.brand.toggle-status')", $sellerBrandView);
+        $this->assertStringContainsString("route('seller.brand.delete')", $sellerBrandView);
+        $this->assertStringContainsString('Deactivate', $sellerBrandView);
+        $this->assertStringContainsString('Activate', $sellerBrandView);
+        $this->assertStringContainsString('Delete', $sellerBrandView);
         $this->assertStringContainsString('Unregistered (No Trademark No.)', $sellerBrandView);
         $this->assertNotEmpty(Blade::compileString($sellerBrandView));
     }

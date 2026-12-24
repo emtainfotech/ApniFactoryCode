@@ -302,22 +302,13 @@ class BrandController extends Controller
         $userId = Auth::user()->resolveSellerUserId();
         $originalName = trim((string) $request->input('original_name'));
         $originalMid = (int) $request->input('original_mid');
-        $rawBrandIds = array_values(array_unique(array_filter(array_map('intval', explode(',', (string) $request->input('brand_ids', ''))))));
 
-        $existingQuery = Brand::where('user_id', $userId);
-        if (!empty($rawBrandIds)) {
-            $existingQuery->whereIn('id', $rawBrandIds);
-        } else {
-            $existingQuery->where('name', $originalName)->where('mid', $originalMid);
-        }
-
-        $existingRows = $existingQuery->get();
-        if ($existingRows->isEmpty()) {
-            $existingRows = Brand::where('user_id', $userId)
-                ->where('name', $originalName)
-                ->where('mid', $originalMid)
-                ->get();
-        }
+        $existingRows = $this->resolveSellerBrandRows(
+            $userId,
+            (string) $request->input('brand_ids', ''),
+            $originalName,
+            $originalMid
+        );
 
         if ($existingRows->isEmpty()) {
             return redirect()->back()->with('error', 'No matching brand record was found to update for your account.');
@@ -431,6 +422,117 @@ class BrandController extends Controller
     }
 
     /**
+     * Resolve grouped seller brand rows safely scoped to the seller account.
+     */
+    private function resolveSellerBrandRows(int $userId, string $brandIdsCsv = '', string $brandName = '', int $mid = 0)
+    {
+        $rawBrandIds = array_values(array_unique(array_filter(array_map('intval', explode(',', $brandIdsCsv)))));
+
+        if (!empty($rawBrandIds)) {
+            $rows = Brand::where('user_id', $userId)
+                ->whereIn('id', $rawBrandIds)
+                ->get();
+            if ($rows->isNotEmpty()) {
+                return $rows;
+            }
+        }
+
+        if ($brandName === '') {
+            return collect();
+        }
+
+        $query = Brand::where('user_id', $userId)->where('name', $brandName);
+        if ($mid > 0) {
+            $query->where('mid', $mid);
+        }
+
+        return $query->get();
+    }
+
+    /**
+     * Toggle active/deactive status for all rows in a seller brand group.
+     */
+    public function toggleStatus(Request $request)
+    {
+        $request->validate([
+            'target_status' => 'required|in:0,1',
+        ]);
+
+        $userId = Auth::user()->resolveSellerUserId();
+        $brandNameInput = trim((string) $request->input('brand_name', ''));
+        $mid = (int) $request->input('mid', 0);
+
+        $existingRows = $this->resolveSellerBrandRows(
+            $userId,
+            (string) $request->input('brand_ids', ''),
+            $brandNameInput,
+            $mid
+        );
+
+        if ($existingRows->isEmpty()) {
+            return redirect()->back()->with('error', 'No matching brand record was found for your account.');
+        }
+
+        $rowIds = $existingRows->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $targetStatus = (string) $request->input('target_status');
+        $brandName = trim((string) ($existingRows->first()->name ?? $brandNameInput));
+
+        Brand::where('user_id', $userId)
+            ->whereIn('id', $rowIds)
+            ->update(['status' => $targetStatus]);
+
+        Cache::forget('admin_processing_brands_badge');
+        Cache::forget('admin_active_products_badge');
+
+        $actionLabel = $targetStatus === '1' ? 'activated' : 'deactivated';
+
+        return redirect()->back()->with('success', "Brand \"{$brandName}\" {$actionLabel} successfully.");
+    }
+
+    /**
+     * Delete a seller brand group when no products are linked to its brand IDs.
+     */
+    public function deleteGroup(Request $request)
+    {
+        $userId = Auth::user()->resolveSellerUserId();
+        $brandNameInput = trim((string) $request->input('brand_name', ''));
+        $mid = (int) $request->input('mid', 0);
+
+        $existingRows = $this->resolveSellerBrandRows(
+            $userId,
+            (string) $request->input('brand_ids', ''),
+            $brandNameInput,
+            $mid
+        );
+
+        if ($existingRows->isEmpty()) {
+            return redirect()->back()->with('error', 'No matching brand record was found to delete for your account.');
+        }
+
+        $rowIds = $existingRows->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $brandName = trim((string) ($existingRows->first()->name ?? $brandNameInput));
+
+        $linkedProductsCount = Product::whereIn('brand_id', $rowIds)->count();
+        if ($linkedProductsCount > 0) {
+            return redirect()->back()->with(
+                'error',
+                "Cannot delete \"{$brandName}\" because {$linkedProductsCount} product(s) are linked to it. Please deactivate the brand or delete its linked products first."
+            );
+        }
+
+        DB::transaction(function () use ($userId, $rowIds) {
+            Brand::where('user_id', $userId)
+                ->whereIn('id', $rowIds)
+                ->delete();
+        });
+
+        Cache::forget('admin_processing_brands_badge');
+        Cache::forget('admin_active_products_badge');
+
+        return redirect()->back()->with('success', "Brand \"{$brandName}\" deleted successfully.");
+    }
+
+    /**
      * Update the specified resource in storage.
      *
      * @param  \Illuminate\Http\Request  $request
@@ -439,9 +541,14 @@ class BrandController extends Controller
      */
     public function update(Request $request, Brand $brand)
     {
-        $id = $request->upid;
-        $status = $request->changestatus;
-        Brand::where("id", $id)->update(["status" => $status]);
+        $id = (int) $request->upid;
+        $status = in_array((string) $request->changestatus, ['0', '1'], true) ? (string) $request->changestatus : '0';
+        $userId = Auth::user()->resolveSellerUserId();
+
+        Brand::where('user_id', $userId)->where('id', $id)->update(['status' => $status]);
+        Cache::forget('admin_processing_brands_badge');
+        Cache::forget('admin_active_products_badge');
+
         return redirect()->back()->with('success', 'Brand status updated successfully.');
     }
 
@@ -453,7 +560,19 @@ class BrandController extends Controller
      */
     public function destroy(Brand $brand)
     {
+        $userId = Auth::user()->resolveSellerUserId();
+        if ((int) $brand->user_id !== (int) $userId) {
+            return redirect()->back()->with('error', 'Unauthorized brand action.');
+        }
+
+        if (Product::where('brand_id', $brand->id)->exists()) {
+            return redirect()->back()->with('error', 'Cannot delete this brand because products are linked to it. Please deactivate it instead.');
+        }
+
         $brand->delete();
+        Cache::forget('admin_processing_brands_badge');
+        Cache::forget('admin_active_products_badge');
+
         return redirect()->back()->with('success', 'Brand deleted successfully.');
     }
 }
