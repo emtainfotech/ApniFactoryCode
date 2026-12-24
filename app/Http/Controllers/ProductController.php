@@ -530,7 +530,7 @@ class ProductController extends Controller
         $data['title'] = 'Edit Product';
         $pro = Product::where('id',$id)->firstOrFail();
         $data['detail'] = $pro;
-        $data['shadecard'] = ShadeCard::where('category_id',$pro->category_id)->get();
+        $data['shadecard'] = ShadeCard::where('category_id',$pro->category_id)->orderBy('name', 'asc')->get();
 
         // Get distinct pack IDs across ALL product attributes (independent of pagination)
         $allAttributes = ProductAttributes::where("product_id", $id)->get();
@@ -571,14 +571,23 @@ class ProductController extends Controller
             ->orderBy('id', 'desc')
             ->get();
 
-        // Pass all active box packings (plus any pack IDs already used on this product)
+        // Pass all active box packings sorted small-to-high (plus any pack IDs already used on this product)
         $usedPackIds = $allAttributes->pluck('quantity')->unique()->filter()->values()->all();
-        $data['boxPackings'] = BoxPacking::where(function ($q) use ($usedPackIds) {
+        $rawBoxPackings = BoxPacking::where(function ($q) use ($usedPackIds) {
             $q->whereIn('status', ['1', 'Active', 1]);
             if (!empty($usedPackIds)) {
                 $q->orWhereIn('id', $usedPackIds);
             }
-        })->orderBy('name', 'asc')->get();
+        })->get();
+        $data['boxPackings'] = Helper::sortBoxPackings($rawBoxPackings);
+
+        if (!empty($data['distinctPackIds'])) {
+            $bpKeyed = $data['boxPackings']->pluck('id')->flip();
+            $data['distinctPackIds'] = collect($data['distinctPackIds'])
+                ->sortBy(fn ($pid) => $bpKeyed->get((int) $pid, PHP_INT_MAX))
+                ->values()
+                ->all();
+        }
 
         return view('product.edit',$data);
   }
@@ -662,24 +671,12 @@ class ProductController extends Controller
             }
         }
 
-        // Update groups JSON on product
-        $updatedStoredGroups = [];
-        foreach ($groups as $idx => $g) {
-            if ($idx === $targetIndex) {
-                $g['name'] = $groupName;
-                $g['is_gst_included'] = $isGstIncluded;
-                $g['gst_rate'] = $gstRate;
-                $g['packs'] = $packsData;
-            }
-            $updatedStoredGroups[] = [
-                'group_id'        => $g['group_id'] ?? ('group_' . ($idx + 1)),
-                'name'            => $g['name'],
-                'shades'          => (array)$g['shades'],
-                'is_gst_included' => $g['is_gst_included'],
-                'gst_rate'        => $g['gst_rate'],
-                'packs'           => $g['packs'],
-            ];
-        }
+        // Update groups JSON on product (moving recently updated group to the end)
+        $groups[$targetIndex]['name'] = $groupName;
+        $groups[$targetIndex]['is_gst_included'] = $isGstIncluded;
+        $groups[$targetIndex]['gst_rate'] = $gstRate;
+        $groups[$targetIndex]['packs'] = Helper::sortPackArraySmallToHigh($packsData);
+        $updatedStoredGroups = $this->serializeGroupsWithRecency($groups, $targetIndex);
 
         $pUpdate = [];
         if (\Illuminate\Support\Facades\Schema::hasColumn('products', 'shade_groups')) {
@@ -801,22 +798,13 @@ class ProductController extends Controller
             );
         }
 
-        // Update JSON
+        // Update JSON (moving recently updated group to the end)
         if (!in_array($colorId, $groups[$targetIndex]['shades'])) {
             $groups[$targetIndex]['shades'][] = $colorId;
         }
 
         $product->update([
-            'shade_groups' => array_map(function ($g) {
-                return [
-                    'group_id'        => $g['group_id'] ?? '',
-                    'name'            => $g['name'],
-                    'shades'          => (array)$g['shades'],
-                    'is_gst_included' => $g['is_gst_included'],
-                    'gst_rate'        => $g['gst_rate'],
-                    'packs'           => $g['packs'],
-                ];
-            }, $groups)
+            'shade_groups' => $this->serializeGroupsWithRecency($groups, $targetIndex),
         ]);
 
         $shadeName = Helper::getcolorsnamebyid($colorId);
@@ -858,23 +846,17 @@ class ProductController extends Controller
         $pricingService = app(\App\Services\PaintPricingService::class);
         $groups = $pricingService->formatShadeGroupsForProduct($product);
 
-        foreach ($groups as &$g) {
+        $rmTargetIndex = null;
+        foreach ($groups as $rIdx => &$g) {
             if (strcasecmp($g['name'], $groupName) === 0) {
                 $g['shades'] = array_values(array_filter($g['shades'], fn($sid) => (int)$sid !== $colorId));
+                $rmTargetIndex = $rIdx;
             }
         }
+        unset($g);
 
         $product->update([
-            'shade_groups' => array_map(function ($g) {
-                return [
-                    'group_id'        => $g['group_id'] ?? '',
-                    'name'            => $g['name'],
-                    'shades'          => (array)$g['shades'],
-                    'is_gst_included' => $g['is_gst_included'],
-                    'gst_rate'        => $g['gst_rate'],
-                    'packs'           => $g['packs'],
-                ];
-            }, $groups)
+            'shade_groups' => $this->serializeGroupsWithRecency($groups, $rmTargetIndex),
         ]);
 
         $shadeName = Helper::getcolorsnamebyid($colorId);
@@ -979,17 +961,14 @@ class ProductController extends Controller
 
         $product->unsetRelation('product_attributes');
         $newGroups = $pricingService->formatShadeGroupsForProduct($product);
+        $createdIdx = null;
+        foreach ($newGroups as $nIdx => $ng) {
+            if (strcasecmp($ng['name'], $groupName) === 0) {
+                $createdIdx = $nIdx;
+            }
+        }
         $product->update([
-            'shade_groups' => array_map(function ($g) {
-                return [
-                    'group_id'        => $g['group_id'] ?? '',
-                    'name'            => $g['name'],
-                    'shades'          => (array)$g['shades'],
-                    'is_gst_included' => $g['is_gst_included'],
-                    'gst_rate'        => $g['gst_rate'],
-                    'packs'           => $g['packs'],
-                ];
-            }, $newGroups)
+            'shade_groups' => $this->serializeGroupsWithRecency($newGroups, $createdIdx),
         ]);
 
         if ($isGst) {
@@ -1166,17 +1145,9 @@ class ProductController extends Controller
         }
 
         if (\Illuminate\Support\Facades\Schema::hasColumn('products', 'shade_groups')) {
+            $groups[$targetIndex]['packs'] = Helper::sortPackArraySmallToHigh($groups[$targetIndex]['packs'] ?? []);
             $product->update([
-                'shade_groups' => array_map(function ($g) {
-                    return [
-                        'group_id'        => $g['group_id'] ?? '',
-                        'name'            => $g['name'],
-                        'shades'          => (array) $g['shades'],
-                        'is_gst_included' => $g['is_gst_included'],
-                        'gst_rate'        => $g['gst_rate'],
-                        'packs'           => $g['packs'],
-                    ];
-                }, $groups),
+                'shade_groups' => $this->serializeGroupsWithRecency($groups, $targetIndex),
             ]);
         }
 
@@ -1193,6 +1164,43 @@ class ProductController extends Controller
         ]);
 
         return back()->with('success', $msg);
+    }
+
+    /**
+     * Serialize shade groups preserving metadata, sorting packs small-to-high,
+     * stamping the modified group's microsecond timestamp, and placing it last.
+     */
+    private function serializeGroupsWithRecency(array $groups, ?int $touchedIndex = null): array
+    {
+        $nowIso = now()->format('Y-m-d\TH:i:s.uP');
+        $serialized = [];
+        $touchedEntry = null;
+
+        foreach (array_values($groups) as $idx => $g) {
+            $entry = [
+                'group_id'        => $g['group_id'] ?? ('group_' . ($idx + 1)),
+                'name'            => $g['name'],
+                'shades'          => array_values((array) ($g['shades'] ?? [])),
+                'is_gst_included' => !empty($g['is_gst_included']) ? 1 : 0,
+                'gst_rate'        => $g['gst_rate'] ?? 18,
+                'packs'           => Helper::sortPackArraySmallToHigh((array) ($g['packs'] ?? [])),
+                'updated_at'      => ($touchedIndex !== null && $idx === $touchedIndex)
+                    ? $nowIso
+                    : ($g['updated_at'] ?? null),
+            ];
+
+            if ($touchedIndex !== null && $idx === $touchedIndex) {
+                $touchedEntry = $entry;
+            } else {
+                $serialized[] = $entry;
+            }
+        }
+
+        if ($touchedEntry !== null) {
+            $serialized[] = $touchedEntry;
+        }
+
+        return \App\Services\PaintPricingService::sortGroupsRecentlyUpdatedLast($serialized);
     }
      public function productdetail(Request $request){ 
          $rt=array();$rmn["sellerdetail"]=array();

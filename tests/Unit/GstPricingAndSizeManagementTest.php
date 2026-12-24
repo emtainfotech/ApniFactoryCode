@@ -103,4 +103,92 @@ class GstPricingAndSizeManagementTest extends TestCase
             $this->assertSame(0, $exitCode, "Syntax error in compiled {$relPath}: " . implode("\n", $output));
         }
     }
+
+    public function test_pack_size_and_pcs_sort_small_to_high(): void
+    {
+        $sample = collect([
+            (object) ['id' => 1, 'name' => '20 Ltr', 'pcs' => 1],
+            (object) ['id' => 2, 'name' => '500 ML', 'pcs' => 24],
+            (object) ['id' => 3, 'name' => '1 Ltr', 'pcs' => 20],
+            (object) ['id' => 4, 'name' => '1 Ltr', 'pcs' => 1],
+            (object) ['id' => 5, 'name' => '10 Ltr', 'pcs' => 1],
+            (object) ['id' => 6, 'name' => '4 Ltr', 'pcs' => 4],
+            (object) ['id' => 7, 'name' => '1 Ltr', 'pcs' => 6],
+            (object) ['id' => 8, 'name' => '50 ML', 'pcs' => 10],
+            (object) ['id' => 9, 'name' => '500 ML', 'pcs' => 8],
+        ]);
+
+        $sorted = \App\Helper\Helper::sortBoxPackings($sample)
+            ->map(fn ($p) => \App\Helper\Helper::formatBoxPackingWithPcs($p->name, $p->pcs))
+            ->values()
+            ->all();
+
+        $this->assertSame([
+            '50 ML (10 pcs/ box)',
+            '500 ML (8 pcs/ box)',
+            '500 ML (24 pcs/ box)',
+            '1 Ltr (1 pc/ box)',
+            '1 Ltr (6 pcs/ box)',
+            '1 Ltr (20 pcs/ box)',
+            '4 Ltr (4 pcs/ box)',
+            '10 Ltr (1 pc/ box)',
+            '20 Ltr (1 pc/ box)',
+        ], $sorted);
+
+        // Pipe / fractional inches also sort numerically small-to-high
+        $pipeSample = collect([
+            (object) ['id' => 10, 'name' => '2 Inch (50 mm)', 'pcs' => 5],
+            (object) ['id' => 11, 'name' => '1/2 Inch (15MM)', 'pcs' => 50],
+            (object) ['id' => 12, 'name' => '1 1/4 Inch (32 MM)', 'pcs' => 15],
+            (object) ['id' => 13, 'name' => '3/4 Inch (20MM)', 'pcs' => 40],
+        ]);
+        $sortedPipe = \App\Helper\Helper::sortBoxPackings($pipeSample)->pluck('name')->all();
+        $this->assertSame([
+            '1/2 Inch (15MM)',
+            '3/4 Inch (20MM)',
+            '1 1/4 Inch (32 MM)',
+            '2 Inch (50 mm)',
+        ], $sortedPipe);
+    }
+
+    public function test_recently_updated_shade_group_sorts_last(): void
+    {
+        $groups = [
+            ['group_id' => 'group_1', 'name' => 'Group 1', 'updated_at' => '2026-12-24T16:10:00.000000+05:30'],
+            ['group_id' => 'group_2', 'name' => 'Group 2', 'updated_at' => null],
+            ['group_id' => 'group_3', 'name' => 'Group 3', 'updated_at' => '2026-12-24T16:05:00.000000+05:30'],
+        ];
+
+        $sorted = PaintPricingService::sortGroupsRecentlyUpdatedLast($groups);
+        $this->assertSame(['Group 2', 'Group 3', 'Group 1'], array_column($sorted, 'name'));
+    }
+
+    public function test_product_edit_has_save_button_gst_near_price_shade_search_and_alphabetical_ordering(): void
+    {
+        $editView = file_get_contents(resource_path('views/product/edit.blade.php'));
+        $this->assertStringContainsString('id="newGroupShadeSearch"', $editView);
+        $this->assertStringContainsString('filterEditNewGroupShades', $editView);
+        $this->assertStringContainsString('filterGroupAssignedShades', $editView);
+        $this->assertStringContainsString('filterDropdownShades', $editView);
+        $this->assertStringContainsString('filterSelectByText', $editView);
+        $this->assertStringContainsString('<i class="fa-solid fa-floppy-disk me-1"></i> Save', $editView);
+        $this->assertStringNotContainsString('> Create Group', $editView);
+
+        // Verify GST button lives inside the Base Factory Prices header & Factory Price tier row
+        $this->assertMatchesRegularExpression('/Base Factory Prices for Pack Sizes:.*new_grp_gst/s', $editView);
+        $this->assertMatchesRegularExpression('/1\. Factory Price.*edit_gst_/s', $editView);
+
+        $ctrlCode = file_get_contents(app_path('Http/Controllers/ProductController.php'));
+        $this->assertStringContainsString("orderBy('name', 'asc')", $ctrlCode);
+        $this->assertStringContainsString('serializeGroupsWithRecency', $ctrlCode);
+        $this->assertStringContainsString('sortBoxPackings', $ctrlCode);
+
+        $helperCode = file_get_contents(app_path('Helper/helper.php'));
+        $this->assertStringContainsString("orderBy(\"name\", \"asc\")", $helperCode);
+        $this->assertStringContainsString('sortBoxPackings', $helperCode);
+
+        $addView = file_get_contents(resource_path('views/product/add.blade.php'));
+        $this->assertStringContainsString('sortPackingsSmallToHighJs', $addView);
+        $this->assertStringContainsString('sortShadesAlphaJs', $addView);
+    }
 }

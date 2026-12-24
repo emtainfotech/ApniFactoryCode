@@ -262,23 +262,9 @@
                         <form method="POST" action="{{ route('seller.product.create-shade-group', $detail->id) }}">
                             @csrf
                             <div class="row g-3">
-                                <div class="col-md-4">
+                                <div class="col-md-6">
                                     <label class="form-label small fw-bold">Group Name</label>
                                     <input type="text" name="group_name" class="form-control form-control-sm" placeholder="e.g. Gr-2 Accent, Metallic..." required>
-                                </div>
-                                <div class="col-md-4">
-                                    <label class="form-label small fw-bold">GST Included?</label>
-                                    <div class="form-check mt-1">
-                                        <input class="form-check-input" type="checkbox" name="is_gst_included" value="1" id="new_grp_gst" onchange="toggleNewGroupGst(this.checked)">
-                                        <label class="form-check-label small" for="new_grp_gst">Yes, Factory Price includes GST</label>
-                                    </div>
-                                </div>
-                                <div class="col-md-4" id="new_grp_gst_rate_wrap" style="display: none;">
-                                    <label class="form-label small fw-bold">How much GST (%)?</label>
-                                    <div class="input-group input-group-sm">
-                                        <input type="number" step="0.01" min="0" max="100" name="gst_rate" id="new_grp_gst_rate" class="form-control form-control-sm" value="{{ $detail->tax ?: 18 }}" placeholder="18" oninput="recalcNewGroupAll()">
-                                        <span class="input-group-text">%</span>
-                                    </div>
                                 </div>
                                 <div class="col-12">
                                     <div class="d-flex justify-content-between align-items-center mb-1">
@@ -298,10 +284,18 @@
                                     </div>
                                 </div>
                                 <div class="col-12">
-                                    <label class="form-label small fw-bold">Assign Shades (Only unassigned shades shown):</label>
-                                    <div class="d-flex flex-wrap gap-2 p-2 bg-white rounded border" style="max-height: 140px; overflow-y: auto;">
+                                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                                        <label class="form-label small fw-bold mb-0">Assign Shades (Only unassigned shades shown):</label>
+                                        @if($unassignedCategoryShades->count() > 0)
+                                            <div class="input-group input-group-sm" style="max-width: 240px;">
+                                                <span class="input-group-text bg-white"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
+                                                <input type="text" class="form-control form-control-sm" id="newGroupShadeSearch" placeholder="Search shades..." oninput="filterEditNewGroupShades(this.value)">
+                                            </div>
+                                        @endif
+                                    </div>
+                                    <div id="newGroupShadesContainer" class="d-flex flex-wrap gap-2 p-2 bg-white rounded border" style="max-height: 160px; overflow-y: auto;">
                                         @forelse($unassignedCategoryShades as $ushade)
-                                            <div class="form-check form-check-inline mb-0">
+                                            <div class="form-check form-check-inline mb-0 new-grp-shade-item" data-shade-name="{{ strtolower($ushade->name) }}">
                                                 <input class="form-check-input" type="checkbox" name="shades[]" value="{{ $ushade->id }}" id="ushade_{{ $ushade->id }}">
                                                 <label class="form-check-label small" for="ushade_{{ $ushade->id }}">
                                                     <span class="shade-dot" style="background-color: {{ $ushade->hexcode ?: '#6c757d' }};"></span>
@@ -311,12 +305,28 @@
                                         @empty
                                             <span class="text-muted small fst-italic">All category shades are already assigned to existing groups.</span>
                                         @endforelse
+                                        <span id="newGroupShadeNoMatch" class="text-muted small fst-italic d-none">No shades match your search.</span>
                                     </div>
                                 </div>
 
                                 <!-- Pack Sizes Pricing Matrix for New Group -->
                                 <div class="col-12">
-                                    <label class="form-label small fw-bold">Base Factory Prices for Pack Sizes:</label>
+                                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                        <label class="form-label small fw-bold mb-0">Base Factory Prices for Pack Sizes:</label>
+                                        <div class="d-flex flex-wrap align-items-center gap-2 bg-white px-2 py-1 rounded border">
+                                            <input type="checkbox" class="btn-check" name="is_gst_included" value="1" id="new_grp_gst" autocomplete="off" onchange="toggleNewGroupGst(this.checked)">
+                                            <label class="btn btn-sm btn-outline-warning text-dark fw-semibold py-0 px-2" for="new_grp_gst">
+                                                <i class="fa-solid fa-percent me-1"></i>GST Included
+                                            </label>
+                                            <div id="new_grp_gst_rate_wrap" style="display: none; align-items: center; gap: 4px;">
+                                                <label class="small text-muted mb-0 text-nowrap">GST %:</label>
+                                                <div class="input-group input-group-sm" style="width: 86px;">
+                                                    <input type="number" step="0.01" min="0" max="100" name="gst_rate" id="new_grp_gst_rate" class="form-control form-control-sm text-center fw-bold" value="{{ $detail->tax ?: 18 }}" placeholder="18" oninput="recalcNewGroupAll()">
+                                                    <span class="input-group-text p-1">%</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
                                     <div class="table-responsive">
                                         <table class="table table-sm table-bordered bg-white text-center mb-0" id="newGroupMatrixTable">
                                             <thead class="table-light">
@@ -372,7 +382,7 @@
 
                                 <div class="col-12 text-end">
                                     <button type="submit" class="btn btn-primary btn-sm px-4 fw-bold">
-                                        <i class="fa-solid fa-plus me-1"></i> Create Group
+                                        <i class="fa-solid fa-floppy-disk me-1"></i> Save
                                     </button>
                                 </div>
                             </div>
@@ -420,23 +430,6 @@
                                             <i class="fa-solid fa-plus me-1"></i> Add Size
                                         </button>
 
-                                        <!-- GST Included & Rate -->
-                                        <div class="d-flex align-items-center gap-2 bg-light px-3 py-1.5 rounded border">
-                                            <div class="form-check mb-0">
-                                                <input class="form-check-input" type="checkbox" name="is_gst_included" value="1" id="edit_gst_{{ $groupId }}" {{ $isGst ? 'checked' : '' }} onchange="toggleEditGroupGst('{{ $groupId }}', this.checked)">
-                                                <label class="form-check-label small fw-bold text-dark" for="edit_gst_{{ $groupId }}">
-                                                    GST Included?
-                                                </label>
-                                            </div>
-                                            <div id="edit_gst_rate_{{ $groupId }}" class="d-flex align-items-center gap-1 ms-2" style="{{ $isGst ? '' : 'display: none !important;' }}">
-                                                <label class="small text-muted mb-0">GST %:</label>
-                                                <div class="input-group input-group-sm" style="width: 88px;">
-                                                    <input type="number" step="0.01" min="0" max="100" name="gst_rate" id="edit_gst_rate_input_{{ $groupId }}" class="form-control form-control-sm text-center fw-bold" value="{{ $gstRate }}" oninput="recalcEditGroupAll('{{ $groupId }}')">
-                                                    <span class="input-group-text p-1">%</span>
-                                                </div>
-                                            </div>
-                                        </div>
-
                                         <button type="submit" class="btn btn-success btn-sm px-3 fw-bold shadow-sm">
                                             <i class="fa-solid fa-check me-1"></i> Update Group Pricing
                                         </button>
@@ -449,33 +442,45 @@
                                         <div class="small fw-bold text-secondary">
                                             <i class="fa-solid fa-palette me-1 text-primary"></i> Assigned Shades ({{ count($shadesInfo) }}):
                                         </div>
-                                        
-                                        <!-- Add Shade to this Group Dropdown -->
-                                        @if($unassignedCategoryShades->count() > 0)
-                                            <div class="dropdown">
-                                                <button class="btn btn-outline-primary btn-sm dropdown-toggle py-0 px-2" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="font-size: 0.78rem;">
-                                                    <i class="fa-solid fa-plus me-1"></i> Add Shade ({{ $unassignedCategoryShades->count() }} Available)
-                                                </button>
-                                                <ul class="dropdown-menu dropdown-menu-end shadow" style="max-height: 240px; overflow-y: auto;">
-                                                    <li><h6 class="dropdown-header">Select shade to assign to {{ $groupName }}</h6></li>
-                                                    @foreach($unassignedCategoryShades as $availShade)
-                                                        <li>
-                                                            <a class="dropdown-item d-flex align-items-center small py-1" href="javascript:;" onclick="submitAddShade('{{ $detail->id }}', '{{ $groupName }}', '{{ $availShade->id }}')">
-                                                                <span class="shade-dot" style="background-color: {{ $availShade->hexcode ?: '#6c757d' }};"></span>
-                                                                {{ $availShade->name }}
-                                                            </a>
+
+                                        <div class="d-flex flex-wrap align-items-center gap-2">
+                                            @if(count($shadesInfo) > 0)
+                                                <div class="input-group input-group-sm" style="width: 190px;">
+                                                    <span class="input-group-text bg-white px-2"><i class="fa-solid fa-magnifying-glass text-muted" style="font-size: 11px;"></i></span>
+                                                    <input type="text" class="form-control form-control-sm" placeholder="Search shades..." oninput="filterGroupAssignedShades('{{ $groupId }}', this.value)">
+                                                </div>
+                                            @endif
+
+                                            <!-- Add Shade to this Group Dropdown -->
+                                            @if($unassignedCategoryShades->count() > 0)
+                                                <div class="dropdown">
+                                                    <button class="btn btn-outline-primary btn-sm dropdown-toggle py-0 px-2" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="font-size: 0.78rem;">
+                                                        <i class="fa-solid fa-plus me-1"></i> Add Shade ({{ $unassignedCategoryShades->count() }} Available)
+                                                    </button>
+                                                    <ul class="dropdown-menu dropdown-menu-end shadow p-0" style="max-height: 270px; overflow-y: auto; min-width: 240px;">
+                                                        <li class="sticky-top bg-white p-2 border-bottom">
+                                                            <input type="text" class="form-control form-control-sm" placeholder="Search available shade..." onclick="event.stopPropagation()" oninput="filterDropdownShades(this)">
                                                         </li>
-                                                    @endforeach
-                                                </ul>
-                                            </div>
-                                        @else
-                                            <span class="badge bg-light text-muted border" style="font-size: 0.72rem;">All category shades assigned</span>
-                                        @endif
+                                                        <li><h6 class="dropdown-header py-1">Select shade to assign to {{ $groupName }}</h6></li>
+                                                        @foreach($unassignedCategoryShades as $availShade)
+                                                            <li data-shade-name="{{ strtolower($availShade->name) }}">
+                                                                <a class="dropdown-item d-flex align-items-center small py-1" href="javascript:;" onclick="submitAddShade('{{ $detail->id }}', '{{ $groupName }}', '{{ $availShade->id }}')">
+                                                                    <span class="shade-dot" style="background-color: {{ $availShade->hexcode ?: '#6c757d' }};"></span>
+                                                                    {{ $availShade->name }}
+                                                                </a>
+                                                            </li>
+                                                        @endforeach
+                                                    </ul>
+                                                </div>
+                                            @else
+                                                <span class="badge bg-light text-muted border" style="font-size: 0.72rem;">All category shades assigned</span>
+                                            @endif
+                                        </div>
                                     </div>
 
-                                    <div class="d-flex flex-wrap align-items-center">
+                                    <div class="d-flex flex-wrap align-items-center" id="assigned_shades_wrap_{{ $groupId }}">
                                         @forelse($shadesInfo as $sInfo)
-                                            <span class="shade-pill">
+                                            <span class="shade-pill" data-shade-name="{{ strtolower($sInfo['name'] ?? '') }}">
                                                 <span class="shade-dot" style="background-color: {{ $sInfo['hexcode'] ?? '#6c757d' }};"></span>
                                                 {{ $sInfo['name'] ?? 'Shade #' . $sInfo['id'] }}
                                                 <button type="button" class="remove-shade-btn" onclick="submitRemoveShade('{{ $detail->id }}', '{{ $groupName }}', '{{ $sInfo['id'] }}')" title="Remove shade from group">&times;</button>
@@ -523,6 +528,18 @@
                                                 <td class="text-start ps-3 fw-bold text-dark">
                                                     <span class="badge bg-secondary me-1 tier-badge">1. Factory Price</span>
                                                     <div class="small text-muted fw-normal">Amount seller receives</div>
+                                                    <div class="d-flex flex-wrap align-items-center gap-1 mt-2">
+                                                        <input type="checkbox" class="btn-check" name="is_gst_included" value="1" id="edit_gst_{{ $groupId }}" autocomplete="off" {{ $isGst ? 'checked' : '' }} onchange="toggleEditGroupGst('{{ $groupId }}', this.checked)">
+                                                        <label class="btn btn-sm btn-outline-warning text-dark fw-semibold py-0 px-2" for="edit_gst_{{ $groupId }}" style="font-size: 11px;">
+                                                            <i class="fa-solid fa-percent me-1"></i>GST Included
+                                                        </label>
+                                                        <div id="edit_gst_rate_{{ $groupId }}" style="{{ $isGst ? 'display: inline-flex;' : 'display: none;' }} align-items: center; gap: 3px;">
+                                                            <div class="input-group input-group-sm" style="width: 78px;">
+                                                                <input type="number" step="0.01" min="0" max="100" name="gst_rate" id="edit_gst_rate_input_{{ $groupId }}" class="form-control form-control-sm text-center fw-bold px-1" style="font-size: 11px;" value="{{ $gstRate }}" oninput="recalcEditGroupAll('{{ $groupId }}')">
+                                                                <span class="input-group-text p-1" style="font-size: 10px;">%</span>
+                                                            </div>
+                                                        </div>
+                                                    </div>
                                                 </td>
                                                 @foreach($groupPackIds as $pid)
                                                     @php
@@ -744,6 +761,7 @@
                                 </div>
                                 <div class="col-md-2 col-6">
                                     <label class="form-label small fw-semibold mb-1">Color / Shade <span class="text-danger">*</span></label>
+                                    <input type="text" class="form-control form-control-sm mb-1" placeholder="Search shade..." oninput="filterSelectByText(this.value, 'new_colorid')">
                                     <select class="form-select form-select-sm" name="colorid" id="new_colorid" required>
                                         <option value="">Choose Shade</option>
                                         @foreach($shadecard as $colr)
@@ -751,11 +769,21 @@
                                         @endforeach
                                     </select>
                                 </div>
-                                <div class="col-md-2 col-6">
+                                <div class="col-md-3 col-6">
                                     <label class="form-label small fw-semibold mb-1">Factory Price (₹) <span class="text-danger">*</span></label>
-                                    <div class="input-group input-group-sm">
-                                        <span class="input-group-text">₹</span>
-                                        <input type="number" step="0.01" min="0" name="seller_price" id="new_factory_price" class="form-control" placeholder="0.00" required oninput="calculateNewDisplayPrice()">
+                                    <div class="d-flex flex-wrap align-items-center gap-1">
+                                        <div class="input-group input-group-sm" style="flex: 1 1 100px;">
+                                            <span class="input-group-text">₹</span>
+                                            <input type="number" step="0.01" min="0" name="seller_price" id="new_factory_price" class="form-control" placeholder="0.00" required oninput="calculateNewDisplayPrice()">
+                                        </div>
+                                        <input type="checkbox" name="is_gst_included" id="new_gst_included" value="1" class="btn-check" autocomplete="off" onchange="toggleNewSkuGstRate(this.checked)">
+                                        <label class="btn btn-sm btn-outline-warning text-dark fw-semibold py-1 px-2 text-nowrap" for="new_gst_included" style="font-size: 11px;">
+                                            <i class="fa-solid fa-percent me-1"></i>Incl. GST
+                                        </label>
+                                        <div id="new_gst_rate_wrap" class="input-group input-group-sm" style="width: 72px; display: none;">
+                                            <input type="number" step="0.01" min="0" max="100" name="gst_rate" id="new_gst_rate" class="form-control form-control-sm text-center px-1" value="{{ $detail->tax ?: 18 }}" oninput="calculateNewDisplayPrice()">
+                                            <span class="input-group-text p-1">%</span>
+                                        </div>
                                     </div>
                                     <div class="small text-success fw-semibold" id="new_exgst_hint" style="font-size: 10px;"></div>
                                 </div>
@@ -770,20 +798,10 @@
                                     <label class="form-label small fw-semibold mb-1">MRP (₹)</label>
                                     <input type="number" step="0.01" min="0" name="mrp" id="new_mrp" class="form-control form-control-sm" placeholder="Optional">
                                 </div>
-                                <div class="col-md-3 col-6">
-                                    <div class="d-flex flex-wrap align-items-center gap-2">
-                                        <div class="form-check mb-0">
-                                            <input type="checkbox" name="is_gst_included" id="new_gst_included" value="1" class="form-check-input" onchange="toggleNewSkuGstRate(this.checked)">
-                                            <label class="form-check-label small" for="new_gst_included">Incl. GST</label>
-                                        </div>
-                                        <div id="new_gst_rate_wrap" class="input-group input-group-sm" style="width: 82px; display: none;">
-                                            <input type="number" step="0.01" min="0" max="100" name="gst_rate" id="new_gst_rate" class="form-control form-control-sm text-center" value="{{ $detail->tax ?: 18 }}" oninput="calculateNewDisplayPrice()">
-                                            <span class="input-group-text p-1">%</span>
-                                        </div>
-                                        <button type="submit" class="btn btn-primary btn-sm px-3 fw-bold flex-grow-1">
-                                            <i class="fa fa-plus me-1"></i> Add SKU
-                                        </button>
-                                    </div>
+                                <div class="col-md-2 col-6">
+                                    <button type="submit" class="btn btn-primary btn-sm px-3 fw-bold w-100">
+                                        <i class="fa fa-plus me-1"></i> Add SKU
+                                    </button>
                                 </div>
                             </div>
                         </form>
@@ -795,6 +813,7 @@
                     <form method="GET" class="d-flex flex-wrap align-items-center gap-2 mb-0">
                         <div class="d-flex align-items-center gap-1">
                             <label for="srchshade" class="form-label small fw-semibold mb-0 text-nowrap">Shade:</label>
+                            <input type="text" class="form-control form-control-sm" placeholder="Search shade..." style="width: 120px;" oninput="filterSelectByText(this.value, 'srchshade')">
                             <select class="form-select form-select-sm" id="srchshade" name="srchshade" style="min-width: 140px;">
                                 <option value="">All Shades</option>
                                 @foreach($shadecard as $colr)
@@ -1166,11 +1185,62 @@
         }
     }
 
+    // Shade search helpers for Edit Product page
+    function filterEditNewGroupShades(query) {
+        const q = (query || '').toLowerCase().trim();
+        const items = document.querySelectorAll('#newGroupShadesContainer .new-grp-shade-item');
+        let visibleCount = 0;
+        items.forEach(item => {
+            const name = item.getAttribute('data-shade-name') || '';
+            const show = !q || name.includes(q);
+            item.style.display = show ? '' : 'none';
+            if (show) visibleCount++;
+        });
+        const noMatch = document.getElementById('newGroupShadeNoMatch');
+        if (noMatch) {
+            noMatch.classList.toggle('d-none', visibleCount > 0 || items.length === 0);
+        }
+    }
+
+    function filterGroupAssignedShades(groupId, query) {
+        const q = (query || '').toLowerCase().trim();
+        const wrap = document.getElementById('assigned_shades_wrap_' + groupId);
+        if (!wrap) return;
+        wrap.querySelectorAll('.shade-pill').forEach(pill => {
+            const name = pill.getAttribute('data-shade-name') || '';
+            pill.style.display = (!q || name.includes(q)) ? 'inline-flex' : 'none';
+        });
+    }
+
+    function filterDropdownShades(inputEl) {
+        const q = (inputEl.value || '').toLowerCase().trim();
+        const menu = inputEl.closest('.dropdown-menu');
+        if (!menu) return;
+        menu.querySelectorAll('li[data-shade-name]').forEach(li => {
+            const name = li.getAttribute('data-shade-name') || '';
+            li.style.display = (!q || name.includes(q)) ? '' : 'none';
+        });
+    }
+
+    function filterSelectByText(query, selectId) {
+        const q = (query || '').toLowerCase().trim();
+        const selectEl = document.getElementById(selectId);
+        if (!selectEl) return;
+        Array.from(selectEl.options).forEach(opt => {
+            if (!opt.value) {
+                opt.hidden = false;
+                return;
+            }
+            const match = !q || (opt.text || '').toLowerCase().includes(q);
+            opt.hidden = !match;
+        });
+    }
+
     // Group Matrix: GST toggle & Display Price calculation
     function toggleEditGroupGst(groupId, isChecked) {
         const wrap = document.getElementById('edit_gst_rate_' + groupId);
         if (wrap) {
-            wrap.style.setProperty('display', isChecked ? 'flex' : 'none', isChecked ? '' : 'important');
+            wrap.style.display = isChecked ? 'inline-flex' : 'none';
         }
         recalcEditGroupAll(groupId);
     }
@@ -1212,7 +1282,7 @@
 
     function toggleNewGroupGst(isChecked) {
         const wrap = document.getElementById('new_grp_gst_rate_wrap');
-        if (wrap) wrap.style.display = isChecked ? '' : 'none';
+        if (wrap) wrap.style.display = isChecked ? 'inline-flex' : 'none';
         recalcNewGroupAll();
     }
 

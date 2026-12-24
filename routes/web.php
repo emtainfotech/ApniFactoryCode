@@ -184,9 +184,10 @@ Route::group(['middleware' => ['auth']], function () {
             $data['step1Groups'] = !empty($request->input('selected_groups_json')) 
                 ? (is_string($request->input('selected_groups_json')) ? json_decode($request->input('selected_groups_json'), true) : $request->input('selected_groups_json')) 
                 : [];
-            $data['allBoxPackings'] = \App\Models\BoxPacking::whereIn('status', ['1', 'Active', 1])
-                ->orderBy('name', 'asc')
-                ->get(['id', 'name', 'pcs']);
+            $data['allBoxPackings'] = \App\Helper\Helper::sortBoxPackings(
+                \App\Models\BoxPacking::whereIn('status', ['1', 'Active', 1])
+                    ->get(['id', 'name', 'pcs'])
+            );
 
             return view('product.addnext', $data);
         });

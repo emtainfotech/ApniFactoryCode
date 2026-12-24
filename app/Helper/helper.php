@@ -38,19 +38,22 @@ class Helper {
           $data["cid_name"] = Helper::getcatname($list->category_id);
           $data["listdata"] = Helper::getshadecardlistbycatforajax($list->category_id);
           $ids = [$list->mid, 0];
-          $data["shades"] = ShadeCard::whereIn("status",["1", "Active", 1])->where("category_id",$list->category_id)->get(['id', 'name', 'hexcode']);
-          $data["packings"] = BoxPacking::whereIn("status",["1", "Active", 1])
-              ->whereIN("maincategory_id",$ids)
-              ->orderby("maincategory_id", "desc")
-              ->get(['id', 'name', 'pcs'])
-              ->map(function ($p) {
+          $data["shades"] = ShadeCard::whereIn("status",["1", "Active", 1])
+              ->where("category_id",$list->category_id)
+              ->orderBy("name", "asc")
+              ->get(['id', 'name', 'hexcode']);
+          $data["packings"] = self::sortBoxPackings(
+              BoxPacking::whereIn("status",["1", "Active", 1])
+                  ->whereIN("maincategory_id",$ids)
+                  ->get(['id', 'name', 'pcs'])
+          )->map(function ($p) {
                   return [
                       'id'    => $p->id,
                       'name'  => $p->name,
                       'pcs'   => (int) ($p->pcs ?? 0),
                       'label' => self::formatBoxPackingWithPcs($p->name, $p->pcs),
                   ];
-              });
+              })->values();
           return $data;
      }
  public static function getmaincat(){
@@ -93,20 +96,23 @@ class Helper {
      $midd = Category::select("maincategory_id")->where("id",$catid)->first();
      $mid = $midd ? $midd->maincategory_id : 0;
      $ids = [$mid, 0];
-     $list=ShadeCard::whereIn("status",["1", "Active", 1])->where("category_id",$catid)->get();
+     $list=ShadeCard::whereIn("status",["1", "Active", 1])->where("category_id",$catid)->orderBy("name", "asc")->get();
+     $sortedPackings = self::sortBoxPackings(
+         BoxPacking::whereIn("status",["1", "Active", 1])->whereIN("maincategory_id",$ids)->get()
+     );
       $listop = '';
        $listop .= '<table id="" class="table table-striped table-bordered" style="width:100%">
                                         <tbody>
                                         <tr  class="table-sticky">
                                             <th></th>';
-                                            foreach(BoxPacking::whereIn("status",["1", "Active", 1])->whereIN("maincategory_id",$ids)->orderby("maincategory_id", "desc")->get() as $bxp){
+                                            foreach($sortedPackings as $bxp){
                                             $listop .= '<th> <input class="form-check-input checkAll'.$bxp->id.'" onClick="checkallitsrow('.$bxp->id.')" type="checkbox" id="checkAll" name="attribu">  '.self::formatBoxPackingWithPcs($bxp->name, $bxp->pcs).' </th>';
                                             }
                                 $listop .= '</tr>';
       foreach($list as $gcr){
                               $listop .= '<tr  class="table-col-sticky">
                                             <th><span class="dot" style="background-color:'.$gcr->hexcode.'"></span>'.$gcr->name.'</th>';
-                                            foreach(BoxPacking::whereIn("status",["1", "Active", 1])->whereIN("maincategory_id",$ids)->orderby("maincategory_id", "desc")->get() as $bxpg)
+                                            foreach($sortedPackings as $bxpg)
                                             {
                              $listop .= '<td>
                                                 <div class="form-check">
@@ -122,12 +128,12 @@ class Helper {
      return $listop;
  }
  public static function getcolors(){
-     $list = ShadeCard::whereIn("status",["1", "Active", 1])->get();
+     $list = ShadeCard::whereIn("status",["1", "Active", 1])->orderBy("name", "asc")->get();
      return $list;
  }
  public static function getboxpacking(){
-     $list=BoxPacking::whereIn("status",["1", "Active", 1])->get();
-     return $list;
+     $list = BoxPacking::whereIn("status",["1", "Active", 1])->get();
+     return self::sortBoxPackings($list);
  }
  public static function getcolorsnamebyid($id){
      if(empty($id)) return '';
@@ -417,6 +423,148 @@ class Helper {
      }
      $unit = $pcsInt === 1 ? 'pc' : 'pcs';
      return "{$cleanName} ({$pcsInt} {$unit}/ box)";
+ }
+
+ public static function buildPackSortKey(?string $name, $pcs = null): array
+ {
+     $cleanName = trim((string) $name);
+     $pcsInt = is_numeric($pcs) && (int) $pcs > 0 ? (int) $pcs : 0;
+     if ($pcsInt === 0 && preg_match('/(?:x|\()\s*(\d+)\s*(?:pc|pcs)\b/i', $cleanName, $pcsMatch)) {
+         $pcsInt = (int) $pcsMatch[1];
+     }
+
+     $parseNumeric = static function (string $expr): float {
+         $expr = trim($expr);
+         if (preg_match('/^(\d+)\s+(\d+)\s*\/\s*(\d+)$/', $expr, $m) && (int) $m[3] > 0) {
+             return (float) $m[1] + ((float) $m[2] / (float) $m[3]);
+         }
+         if (preg_match('/^(\d+)\s*\/\s*(\d+)$/', $expr, $m) && (int) $m[2] > 0) {
+             return (float) $m[1] / (float) $m[2];
+         }
+         return (float) $expr;
+     };
+
+     $family = 5;
+     $prefix = '';
+     $magnitude = INF;
+
+     $numExprPattern = '(?:\d+\s+\d+\s*\/\s*\d+|\d+\s*\/\s*\d+|\d+(?:\.\d+)?)';
+     if (preg_match('/^([^\d\(]+?)\s*\(\s*(' . $numExprPattern . ')\s*(mm|cm|inch|inches|in|ft|ml|l|ltr|ltrs|litre|litres|liter|liters|gm|g|gram|grams|kg|kilo|kilogram)?/i', $cleanName, $m)) {
+         $family = 4;
+         $prefix = strtolower(trim(preg_replace('/\s+/', ' ', $m[1])));
+         $magnitude = $parseNumeric($m[2]);
+         $u = strtolower($m[3] ?? '');
+         if ($u === 'l' || str_starts_with($u, 'lt') || str_starts_with($u, 'lit') || $u === 'kg' || str_starts_with($u, 'kilo')) {
+             $magnitude *= 1000.0;
+         } elseif ($u === 'inch' || $u === 'inches' || $u === 'in') {
+             $magnitude *= 25.4;
+         } elseif ($u === 'cm') {
+             $magnitude *= 10.0;
+         } elseif ($u === 'ft') {
+             $magnitude *= 304.8;
+         }
+     } elseif (preg_match('/^(' . $numExprPattern . ')\s*(ml|millilitre|milliliter|l|ltr|ltrs|litre|litres|liter|liters)\b/i', $cleanName, $m)) {
+         $family = 1;
+         $val = $parseNumeric($m[1]);
+         $u = strtolower($m[2]);
+         $magnitude = ($u === 'ml' || str_starts_with($u, 'milli')) ? $val : ($val * 1000.0);
+     } elseif (preg_match('/^(' . $numExprPattern . ')\s*(gm|g|gram|grams|kg|kilo|kilogram|kilograms)\b/i', $cleanName, $m)) {
+         $family = 2;
+         $val = $parseNumeric($m[1]);
+         $u = strtolower($m[2]);
+         $magnitude = ($u === 'kg' || str_starts_with($u, 'kilo')) ? ($val * 1000.0) : $val;
+     } elseif (preg_match('/^(' . $numExprPattern . ')\s*(mm|cm|inch|inches|in|ft)\b/i', $cleanName, $m)) {
+         $family = 3;
+         $val = $parseNumeric($m[1]);
+         $u = strtolower($m[2]);
+         if ($u === 'inch' || $u === 'inches' || $u === 'in') {
+             $magnitude = $val * 25.4;
+         } elseif ($u === 'cm') {
+             $magnitude = $val * 10.0;
+         } elseif ($u === 'ft') {
+             $magnitude = $val * 304.8;
+         } else {
+             $magnitude = $val;
+         }
+     } elseif (preg_match('/^(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)/i', $cleanName, $m)) {
+         $family = 4;
+         $prefix = 'dim';
+         $magnitude = ((float) $m[1]) * ((float) $m[2]);
+     } elseif (preg_match('/(' . $numExprPattern . ')/', $cleanName, $m)) {
+         $family = 5;
+         $magnitude = $parseNumeric($m[1]);
+     }
+
+     return [
+         $family,
+         $prefix,
+         $magnitude,
+         $pcsInt > 0 ? $pcsInt : PHP_INT_MAX,
+         strtolower($cleanName),
+     ];
+ }
+
+ public static function comparePackSize($aName, $aPcs, $bName, $bPcs): int
+ {
+     $ka = self::buildPackSortKey($aName, $aPcs);
+     $kb = self::buildPackSortKey($bName, $bPcs);
+
+     for ($i = 0; $i < 4; $i++) {
+         if ($ka[$i] !== $kb[$i]) {
+             return $ka[$i] <=> $kb[$i];
+         }
+     }
+
+     return strnatcasecmp((string) $aName, (string) $bName);
+ }
+
+ public static function sortBoxPackings($packings)
+ {
+     $collection = $packings instanceof \Illuminate\Support\Collection
+         ? $packings
+         : collect($packings);
+
+     return $collection->sort(function ($a, $b) {
+         $aName = is_array($a) ? ($a['name'] ?? '') : ($a->name ?? '');
+         $aPcs  = is_array($a) ? ($a['pcs'] ?? null) : ($a->pcs ?? null);
+         $bName = is_array($b) ? ($b['name'] ?? '') : ($b->name ?? '');
+         $bPcs  = is_array($b) ? ($b['pcs'] ?? null) : ($b->pcs ?? null);
+         return self::comparePackSize($aName, $aPcs, $bName, $bPcs);
+     })->values();
+ }
+
+ public static function sortPackArraySmallToHigh(array $packs): array
+ {
+     if (count($packs) <= 1) {
+         return $packs;
+     }
+
+     $missingIds = [];
+     foreach ($packs as $pid => $info) {
+         $pName = is_array($info) ? ($info['pack_name'] ?? '') : '';
+         if ($pName === '' || !isset($info['pack_pcs'])) {
+             $missingIds[] = (int) $pid;
+         }
+     }
+     $bpMap = !empty($missingIds)
+         ? BoxPacking::whereIn('id', array_unique($missingIds))->get()->keyBy('id')
+         : collect();
+
+     uksort($packs, function ($idA, $idB) use ($packs, $bpMap) {
+         $a = $packs[$idA] ?? [];
+         $b = $packs[$idB] ?? [];
+         $bpA = $bpMap->get((int) $idA);
+         $bpB = $bpMap->get((int) $idB);
+
+         $aName = (is_array($a) && !empty($a['pack_name'])) ? $a['pack_name'] : ($bpA?->name ?? (string) $idA);
+         $aPcs  = (is_array($a) && isset($a['pack_pcs'])) ? $a['pack_pcs'] : ($bpA?->pcs ?? null);
+         $bName = (is_array($b) && !empty($b['pack_name'])) ? $b['pack_name'] : ($bpB?->name ?? (string) $idB);
+         $bPcs  = (is_array($b) && isset($b['pack_pcs'])) ? $b['pack_pcs'] : ($bpB?->pcs ?? null);
+
+         return self::comparePackSize($aName, $aPcs, $bName, $bPcs);
+     });
+
+     return $packs;
  }
  public static function getboxpackingnamebyid($id){
      if(empty($id)) return '';

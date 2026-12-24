@@ -249,6 +249,83 @@ let categoryPackings = [];
 let step1Groups = [];
 let activePickerGroupId = null;
 
+function parsePackNumExprJs(expr) {
+    const clean = String(expr || '').trim();
+    let m = clean.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)$/);
+    if (m && parseInt(m[3], 10) > 0) return parseFloat(m[1]) + (parseFloat(m[2]) / parseFloat(m[3]));
+    m = clean.match(/^(\d+)\s*\/\s*(\d+)$/);
+    if (m && parseInt(m[2], 10) > 0) return parseFloat(m[1]) / parseFloat(m[2]);
+    return parseFloat(clean) || 0;
+}
+
+function buildPackSortKeyJs(packObj) {
+    const name = String((packObj && packObj.name) || '').trim();
+    let pcs = parseInt((packObj && packObj.pcs) || '0', 10) || 0;
+    if (pcs === 0) {
+        const pm = name.match(/(?:x|\()\s*(\d+)\s*(?:pc|pcs)\b/i);
+        if (pm) pcs = parseInt(pm[1], 10) || 0;
+    }
+
+    let family = 5;
+    let prefix = '';
+    let magnitude = Number.POSITIVE_INFINITY;
+    const numRe = '(?:\\d+\\s+\\d+\\s*\\/\\s*\\d+|\\d+\\s*\\/\\s*\\d+|\\d+(?:\\.\\d+)?)';
+
+    let m = name.match(new RegExp('^([^\\d\\(]+?)\\s*\\(\\s*(' + numRe + ')\\s*(mm|cm|inch|inches|in|ft|ml|l|ltr|ltrs|litre|litres|liter|liters|gm|g|gram|grams|kg|kilo|kilogram)?', 'i'));
+    if (m) {
+        family = 4;
+        prefix = m[1].trim().replace(/\s+/g, ' ').toLowerCase();
+        magnitude = parsePackNumExprJs(m[2]);
+        const u = (m[3] || '').toLowerCase();
+        if (u === 'l' || u.startsWith('lt') || u.startsWith('lit') || u === 'kg' || u.startsWith('kilo')) magnitude *= 1000;
+        else if (u === 'inch' || u === 'inches' || u === 'in') magnitude *= 25.4;
+        else if (u === 'cm') magnitude *= 10;
+        else if (u === 'ft') magnitude *= 304.8;
+    } else if ((m = name.match(new RegExp('^(' + numRe + ')\\s*(ml|millilitre|milliliter|l|ltr|ltrs|litre|litres|liter|liters)\\b', 'i')))) {
+        family = 1;
+        const val = parsePackNumExprJs(m[1]);
+        const u = m[2].toLowerCase();
+        magnitude = (u === 'ml' || u.startsWith('milli')) ? val : val * 1000;
+    } else if ((m = name.match(new RegExp('^(' + numRe + ')\\s*(gm|g|gram|grams|kg|kilo|kilogram|kilograms)\\b', 'i')))) {
+        family = 2;
+        const val = parsePackNumExprJs(m[1]);
+        const u = m[2].toLowerCase();
+        magnitude = (u === 'kg' || u.startsWith('kilo')) ? val * 1000 : val;
+    } else if ((m = name.match(new RegExp('^(' + numRe + ')\\s*(mm|cm|inch|inches|in|ft)\\b', 'i')))) {
+        family = 3;
+        const val = parsePackNumExprJs(m[1]);
+        const u = m[2].toLowerCase();
+        magnitude = (u === 'inch' || u === 'inches' || u === 'in') ? val * 25.4 : (u === 'cm' ? val * 10 : (u === 'ft' ? val * 304.8 : val));
+    } else if ((m = name.match(/^(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)/i))) {
+        family = 4;
+        prefix = 'dim';
+        magnitude = parseFloat(m[1]) * parseFloat(m[2]);
+    } else if ((m = name.match(new RegExp('(' + numRe + ')')))) {
+        family = 5;
+        magnitude = parsePackNumExprJs(m[1]);
+    }
+
+    return [family, prefix, magnitude, pcs > 0 ? pcs : 999999999, name.toLowerCase()];
+}
+
+function sortPackingsSmallToHighJs(list) {
+    return (list || []).slice().sort((a, b) => {
+        const ka = buildPackSortKeyJs(a);
+        const kb = buildPackSortKeyJs(b);
+        for (let i = 0; i < 4; i++) {
+            if (ka[i] < kb[i]) return -1;
+            if (ka[i] > kb[i]) return 1;
+        }
+        return String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' });
+    });
+}
+
+function sortShadesAlphaJs(list) {
+    return (list || []).slice().sort((a, b) =>
+        String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' })
+    );
+}
+
 $("document").ready(function(){
     $("#brand").change(function(){ 
         var bid = $(this).val();
@@ -271,9 +348,9 @@ $("document").ready(function(){
                 $("#maincategory_display").val(response.mid_name || 'Main Category #' + response.mid);
                 $("#category_display").val(response.cid_name || 'Category #' + response.cid);
 
-                // Store shades & packings arrays
-                categoryShades = response.shades || [];
-                categoryPackings = response.packings || [];
+                // Store shades alphabetically & packings small-to-high
+                categoryShades = sortShadesAlphaJs(response.shades || []);
+                categoryPackings = sortPackingsSmallToHighJs(response.packings || []);
 
                 // Initialize Group 1: By default, pack sizes and color shades are UNCHECKED
                 step1Groups = [
@@ -438,6 +515,7 @@ function saveQuickSizeStep1() {
             const exists = categoryPackings.some(p => parseInt(p.id, 10) === parseInt(res.packing.id, 10));
             if (!exists) {
                 categoryPackings.push({ id: parseInt(res.packing.id, 10), name: res.packing.name, pcs: res.packing.pcs, label: res.packing.label || res.packing.name });
+                categoryPackings = sortPackingsSmallToHighJs(categoryPackings);
             }
             const grp = step1Groups.find(g => g.id === targetGroupId);
             if (grp && !grp.pack_ids.includes(parseInt(res.packing.id, 10))) {

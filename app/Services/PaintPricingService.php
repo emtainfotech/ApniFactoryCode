@@ -608,8 +608,11 @@ class PaintPricingService
                 }
 
                 $shadesInfo = !empty($shadeIds)
-                    ? ShadeCard::whereIn('id', $shadeIds)->get(['id', 'name', 'hexcode'])
+                    ? ShadeCard::whereIn('id', $shadeIds)->orderBy('name', 'asc')->get(['id', 'name', 'hexcode'])
                     : collect();
+                if ($shadesInfo->isNotEmpty()) {
+                    $shadeIds = $shadesInfo->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
+                }
 
                 $packs = [];
                 foreach ($groupAttrs as $attr) {
@@ -625,6 +628,7 @@ class PaintPricingService
                         ];
                     }
                 }
+                $packs = \App\Helper\Helper::sortPackArraySmallToHigh($packs);
 
                 $gid = (string) (!empty($grp['group_id']) ? $grp['group_id'] : ('group_' . ($idx + 1)));
                 while (isset($usedGroupIds[$gid])) {
@@ -644,6 +648,7 @@ class PaintPricingService
                     'is_gst_included' => $isGst,
                     'gst_rate'        => $gstRate,
                     'packs'           => $packs,
+                    'updated_at'      => $grp['updated_at'] ?? null,
                 ];
             }
 
@@ -663,7 +668,10 @@ class PaintPricingService
                 $nextNum = count($formatted) + 1;
                 foreach ($extraGrouped as $extraName => $eAttrs) {
                     $extraShadeIds = $eAttrs->pluck('color')->map(fn ($c) => (int) $c)->unique()->values()->all();
-                    $extraShadesInfo = ShadeCard::whereIn('id', $extraShadeIds)->get(['id', 'name', 'hexcode']);
+                    $extraShadesInfo = ShadeCard::whereIn('id', $extraShadeIds)->orderBy('name', 'asc')->get(['id', 'name', 'hexcode']);
+                    if ($extraShadesInfo->isNotEmpty()) {
+                        $extraShadeIds = $extraShadesInfo->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
+                    }
                     $extraIsGst = $eAttrs->contains(fn ($a) => (int) $a->is_gst_included === 1 || $a->is_gst_included === '1');
                     $extraGstRate = $eAttrs->whereNotNull('gst_rate')->pluck('gst_rate')->first() ?: ($product->tax ?: 18.00);
 
@@ -681,6 +689,7 @@ class PaintPricingService
                             ];
                         }
                     }
+                    $extraPacks = \App\Helper\Helper::sortPackArraySmallToHigh($extraPacks);
 
                     $gid = 'group_' . $nextNum;
                     while (isset($usedGroupIds[$gid])) {
@@ -698,12 +707,13 @@ class PaintPricingService
                         'is_gst_included' => $extraIsGst,
                         'gst_rate'        => (float) $extraGstRate,
                         'packs'           => $extraPacks,
+                        'updated_at'      => null,
                     ];
                 }
             }
 
             if (!empty($formatted)) {
-                return $formatted;
+                return self::sortGroupsRecentlyUpdatedLast($formatted);
             }
         }
 
@@ -716,7 +726,10 @@ class PaintPricingService
         $gIdx = 1;
         foreach ($grouped as $groupName => $attrs) {
             $shadeIds = $attrs->pluck('color')->unique()->values()->all();
-            $shadesInfo = ShadeCard::whereIn('id', $shadeIds)->get(['id', 'name', 'hexcode']);
+            $shadesInfo = ShadeCard::whereIn('id', $shadeIds)->orderBy('name', 'asc')->get(['id', 'name', 'hexcode']);
+            if ($shadesInfo->isNotEmpty()) {
+                $shadeIds = $shadesInfo->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
+            }
             $isGst = $attrs->contains(fn($a) => (int)$a->is_gst_included === 1 || $a->is_gst_included === '1');
             $gstRate = $attrs->whereNotNull('gst_rate')->pluck('gst_rate')->first() ?: ($product->tax ?: 18.00);
 
@@ -734,6 +747,7 @@ class PaintPricingService
                     ];
                 }
             }
+            $packs = \App\Helper\Helper::sortPackArraySmallToHigh($packs);
 
             $result[] = [
                 'group_id'        => 'group_' . $gIdx,
@@ -743,10 +757,42 @@ class PaintPricingService
                 'is_gst_included' => $isGst,
                 'gst_rate'        => (float)$gstRate,
                 'packs'           => $packs,
+                'updated_at'      => null,
             ];
             $gIdx++;
         }
 
-        return $result;
+        return self::sortGroupsRecentlyUpdatedLast($result);
+    }
+
+    /**
+     * Order shade groups so untouched/older groups come first and the most recently updated group appears last.
+     */
+    public static function sortGroupsRecentlyUpdatedLast(array $groups): array
+    {
+        if (count($groups) <= 1) {
+            return array_values($groups);
+        }
+
+        $indexed = [];
+        foreach (array_values($groups) as $idx => $group) {
+            $indexed[] = ['idx' => $idx, 'group' => $group];
+        }
+
+        usort($indexed, function (array $a, array $b) {
+            $tsA = trim((string) ($a['group']['updated_at'] ?? ''));
+            $tsB = trim((string) ($b['group']['updated_at'] ?? ''));
+
+            $valA = $tsA !== '' ? $tsA : '0000-00-00T00:00:00.000000+00:00';
+            $valB = $tsB !== '' ? $tsB : '0000-00-00T00:00:00.000000+00:00';
+
+            if ($valA !== $valB) {
+                return strcmp($valA, $valB);
+            }
+
+            return $a['idx'] <=> $b['idx'];
+        });
+
+        return array_map(fn (array $item) => $item['group'], $indexed);
     }
 }

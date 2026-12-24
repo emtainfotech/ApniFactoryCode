@@ -30,6 +30,24 @@
             }
         }
     }
+    if (!empty($selectedPackMap)) {
+        $sortedSelectedPacks = Helper::sortBoxPackings(
+            \App\Models\BoxPacking::whereIn('id', array_keys($selectedPackMap))->get(['id', 'name', 'pcs'])
+        );
+        $reorderedPackMap = [];
+        foreach ($sortedSelectedPacks as $bpRow) {
+            $reorderedPackMap[(int) $bpRow->id] = Helper::formatBoxPackingWithPcs($bpRow->name, $bpRow->pcs);
+        }
+        foreach ($selectedPackMap as $k => $v) {
+            if (!isset($reorderedPackMap[$k])) {
+                $reorderedPackMap[$k] = $v;
+            }
+        }
+        $selectedPackMap = $reorderedPackMap;
+    }
+    if (!empty($selectedShadeMap)) {
+        uasort($selectedShadeMap, fn ($a, $b) => strnatcasecmp((string) ($a['name'] ?? ''), (string) ($b['name'] ?? '')));
+    }
 @endphp
 
 <style>
@@ -300,12 +318,20 @@
 const allShades = @json(array_values($selectedShadeMap));
 const allPacks = @json($selectedPackMap); // { pack_id: "Pack Name (X pcs/ box)" }
 const allAvailablePacks = @json($allAvailablePacksData);
+const orderedPackIndex = new Map(allAvailablePacks.map((p, idx) => [String(p.id), idx]));
+function sortPackIdsSmallToHighJs(ids) {
+    return (ids || []).slice().sort((a, b) => {
+        const ia = orderedPackIndex.get(String(a));
+        const ib = orderedPackIndex.get(String(b));
+        return (ia !== undefined ? ia : 999999) - (ib !== undefined ? ib : 999999);
+    });
+}
 allAvailablePacks.forEach(p => {
     if (!allPacks[String(p.id)]) {
         allPacks[String(p.id)] = p.label || p.name;
     }
 });
-const packIds = Object.keys(allPacks);
+const packIds = sortPackIdsSmallToHighJs(Object.keys(allPacks));
 const commissionRate = parseFloat("{{ $effectiveCommission }}") || 33.33;
 const defaultTaxRate = parseFloat("{{ $defaultTax }}") || 18.00;
 
@@ -317,7 +343,9 @@ let groups = [];
 if (step1Incoming && step1Incoming.length > 0) {
     groups = step1Incoming.map((g, idx) => {
         const packsMap = {};
-        const gPackIds = (g.pack_ids && g.pack_ids.length > 0) ? g.pack_ids.map(String) : packIds;
+        const gPackIds = sortPackIdsSmallToHighJs(
+            (g.pack_ids && g.pack_ids.length > 0) ? g.pack_ids.map(String) : packIds
+        );
         gPackIds.forEach(pid => {
             packsMap[pid] = { seller_price: '', price: '', mrp: '' };
         });
@@ -502,10 +530,13 @@ function renderGroups() {
                                     <button class="btn btn-outline-primary btn-sm dropdown-toggle py-0 px-2" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="font-size: 0.78rem;">
                                         <i class="fa-solid fa-plus me-1"></i> Add Shade (${availableToAdd.length} Available)
                                     </button>
-                                    <ul class="dropdown-menu dropdown-menu-end shadow" style="max-height: 240px; overflow-y: auto;">
-                                        <li><h6 class="dropdown-header">Select shade to assign</h6></li>
+                                    <ul class="dropdown-menu dropdown-menu-end shadow p-0" style="max-height: 270px; overflow-y: auto; min-width: 220px;">
+                                        <li class="sticky-top bg-white p-2 border-bottom">
+                                            <input type="text" class="form-control form-control-sm" placeholder="Search available shade..." onclick="event.stopPropagation()" oninput="filterStep2DropdownShades(this)">
+                                        </li>
+                                        <li><h6 class="dropdown-header py-1">Select shade to assign</h6></li>
                                         ${availableToAdd.map(s => `
-                                            <li>
+                                            <li data-shade-name="${escapeHtml(s.name).toLowerCase()}">
                                                 <a class="dropdown-item d-flex align-items-center small py-1" href="javascript:;" onclick="addShadeToGroup('${group.id}', ${s.id})">
                                                     <span class="shade-dot" style="background-color: ${s.hexcode};"></span>
                                                     ${s.name}
@@ -752,6 +783,8 @@ function addPackSizeToGroupStep2(groupId, newPackId) {
     if (!grp || !newPackId) return;
     if (!grp.pack_ids.includes(newPackId)) {
         grp.pack_ids.push(newPackId);
+        const orderIndex = new Map(allAvailablePacks.map((p, idx) => [parseInt(p.id, 10), idx]));
+        grp.pack_ids.sort((a, b) => (orderIndex.get(a) ?? 999999) - (orderIndex.get(b) ?? 999999));
     }
     if (!grp.packs[String(newPackId)]) {
         grp.packs[String(newPackId)] = { seller_price: '', price: '', mrp: '' };
@@ -769,7 +802,9 @@ function editPackSizeInGroupStep2(groupId, oldPackId, newPackId) {
         renderGroups();
         return;
     }
-    grp.pack_ids = grp.pack_ids.map(pid => pid === oldPackId ? newPackId : pid);
+    grp.pack_ids = sortPackIdsSmallToHighJs(
+        grp.pack_ids.map(pid => pid === oldPackId ? String(newPackId) : String(pid))
+    ).map(Number);
     const prevPackData = grp.packs[String(oldPackId)] || { seller_price: '', price: '', mrp: '' };
     delete grp.packs[String(oldPackId)];
     grp.packs[String(newPackId)] = prevPackData;
@@ -859,6 +894,16 @@ function saveNewSizeStep2() {
         btn.textContent = origText;
         errEl.textContent = 'Network error while saving size.';
         errEl.classList.remove('d-none');
+    });
+}
+
+function filterStep2DropdownShades(inputEl) {
+    const q = (inputEl.value || '').toLowerCase().trim();
+    const menu = inputEl.closest('.dropdown-menu');
+    if (!menu) return;
+    menu.querySelectorAll('li[data-shade-name]').forEach(li => {
+        const name = li.getAttribute('data-shade-name') || '';
+        li.style.display = (!q || name.includes(q)) ? '' : 'none';
     });
 }
 
