@@ -177,22 +177,10 @@
                                     <!-- ======================================================== -->
                                     <div id="categoryDynamicSection" style="display: none;">
                                         <div class="card border mb-4 shadow-sm">
-                                            <div class="card-header bg-light py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
-                                                <h6 class="mb-0 fw-bold text-dark">
-                                                    <i class="fa-solid fa-sliders text-primary me-2"></i>1. Category Technical Specifications
-                                                </h6>
-                                                <span class="badge bg-light text-primary border small">Shown to Buyers on App &amp; Web</span>
-                                            </div>
-                                            <div class="card-body p-3">
-                                                <div class="row g-3" id="dynamicSpecFieldsGrid"></div>
-                                            </div>
-                                        </div>
-
-                                        <div class="card border mb-4 shadow-sm">
                                             <div class="card-header bg-light py-2 px-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
                                                 <div>
                                                     <h6 class="mb-0 fw-bold text-dark">
-                                                        <i class="fa-solid fa-ruler-combined text-primary me-2"></i><span id="dynamicVariantSectionTitle">2. Size &amp; Std. Pkg. Matrix</span>
+                                                        <i class="fa-solid fa-ruler-combined text-primary me-2"></i><span id="dynamicVariantSectionTitle">Size &amp; Std. Pkg. Matrix</span>
                                                     </h6>
                                                     <small class="text-muted">Quick-add catalogue sizes (Inch / mm / Std. Pkg.) or enter custom rows below.</small>
                                                 </div>
@@ -481,39 +469,13 @@ function renderDynamicCategoryBuilder() {
     const ui = cfg.ui_labels || {};
 
     const titleEl = document.getElementById('dynamicVariantSectionTitle');
-    if (titleEl) titleEl.textContent = '2. ' + (ui.variant_section_title || 'Size & Std. Pkg. Matrix');
+    if (titleEl) titleEl.textContent = ui.variant_section_title || 'Size & Std. Pkg. Matrix';
     if (document.getElementById('thSizeLabel')) document.getElementById('thSizeLabel').textContent = ui.size_label || 'Size (Inch)';
     if (document.getElementById('thSizeMmLabel')) document.getElementById('thSizeMmLabel').textContent = ui.size_mm_label || 'Size (mm)';
     if (document.getElementById('thSpecLabel')) document.getElementById('thSpecLabel').textContent = ui.spec_label || 'Series / Class';
     if (document.getElementById('thFinishLabel')) document.getElementById('thFinishLabel').textContent = ui.color_finish_label || 'Finish / Color';
     if (document.getElementById('thPcsLabel')) document.getElementById('thPcsLabel').textContent = ui.pcs_label || 'Std. Pkg. (Pcs)';
     if (document.getElementById('thCodeLabel')) document.getElementById('thCodeLabel').textContent = ui.code_label || 'Catalog Code';
-
-    // Render Category Specification fields
-    const specGrid = document.getElementById('dynamicSpecFieldsGrid');
-    if (specGrid) {
-        const fields = cfg.spec_fields || [];
-        specGrid.innerHTML = fields.map(f => {
-            const fid = 'spec_field_' + f.key;
-            if (f.type === 'select' && Array.isArray(f.options) && f.options.length > 0) {
-                return `
-                    <div class="col-md-4 col-sm-6">
-                        <label class="form-label small fw-semibold mb-1" for="${fid}">${escapeHtml(f.label)}</label>
-                        <select class="form-select form-select-sm dynamic-spec-input" data-spec-key="${escapeHtml(f.key)}" id="${fid}">
-                            <option value="">-- Select ${escapeHtml(f.label)} --</option>
-                            ${f.options.map(opt => `<option value="${escapeHtml(opt)}">${escapeHtml(opt)}</option>`).join('')}
-                        </select>
-                    </div>
-                `;
-            }
-            return `
-                <div class="col-md-4 col-sm-6">
-                    <label class="form-label small fw-semibold mb-1" for="${fid}">${escapeHtml(f.label)}</label>
-                    <input type="text" class="form-control form-control-sm dynamic-spec-input" data-spec-key="${escapeHtml(f.key)}" id="${fid}" placeholder="Enter ${escapeHtml(f.label)}">
-                </div>
-            `;
-        }).join('');
-    }
 
     // Render preset bulk group buttons
     const presetBar = document.getElementById('dynamicPresetButtonsBar');

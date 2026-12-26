@@ -183,45 +183,7 @@
                             </div>
                         </div>
 
-                        <div class="col-12">
-                            <input type="hidden" name="catalogue_type" value="{{ $resolvedCatType }}">
-                            @if($isNonPaintProduct && !empty($resolvedTemplateCfg['spec_fields']))
-                                <div class="card bg-light border mb-2">
-                                    <div class="card-body p-3">
-                                        <div class="d-flex justify-content-between align-items-center mb-2">
-                                            <span class="fw-bold small text-dark">
-                                                <i class="fa-solid fa-sliders text-primary me-1"></i> {{ $resolvedTemplateCfg['label'] }} Specifications
-                                            </span>
-                                            <span class="badge bg-primary">{{ $resolvedTemplateCfg['badge_text'] ?? $resolvedCatType }}</span>
-                                        </div>
-                                        <div class="row g-2">
-                                            @foreach($resolvedTemplateCfg['spec_fields'] as $spField)
-                                                @php
-                                                    $spKey = $spField['key'];
-                                                    $spVal = $resolvedSpecs[$spKey] ?? '';
-                                                @endphp
-                                                <div class="col-md-4 col-sm-6">
-                                                    <label class="form-label small fw-semibold mb-1">{{ $spField['label'] }}</label>
-                                                    @if(($spField['type'] ?? 'text') === 'select' && !empty($spField['options']))
-                                                        <select class="form-select form-select-sm" name="category_specs[{{ $spKey }}]">
-                                                            <option value="">-- Select --</option>
-                                                            @foreach($spField['options'] as $opt)
-                                                                <option value="{{ $opt }}" {{ $spVal === $opt ? 'selected' : '' }}>{{ $opt }}</option>
-                                                            @endforeach
-                                                            @if($spVal !== '' && !in_array($spVal, $spField['options'], true))
-                                                                <option value="{{ $spVal }}" selected>{{ $spVal }}</option>
-                                                            @endif
-                                                        </select>
-                                                    @else
-                                                        <input type="text" class="form-control form-control-sm" name="category_specs[{{ $spKey }}]" value="{{ $spVal }}">
-                                                    @endif
-                                                </div>
-                                            @endforeach
-                                        </div>
-                                    </div>
-                                </div>
-                            @endif
-                        </div>
+                        <input type="hidden" name="catalogue_type" value="{{ $resolvedCatType }}">
 
                         <!-- Product Images -->
                         <div class="col-12">
