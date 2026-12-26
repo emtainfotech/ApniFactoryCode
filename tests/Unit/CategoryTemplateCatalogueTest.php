@@ -176,5 +176,9 @@ class CategoryTemplateCatalogueTest extends TestCase
         $this->assertStringContainsString('PVC Coated Nylon Tirpal', $tirpalSeederCode);
         $this->assertStringContainsString('Cotton Canvas Waterproof Tirpal', $tirpalSeederCode);
         $this->assertStringContainsString('Agri Pond Liner, Shade Net & UV Film', $tirpalSeederCode);
+
+        $brandCtrl = file_get_contents(app_path('Http/Controllers/BrandController.php'));
+        $this->assertStringNotContainsString("Category::where('status', 1)", $brandCtrl);
+        $this->assertStringContainsString("Category::whereIn('status', [1, '1', 'Active', 'active'])", $brandCtrl);
     }
 }

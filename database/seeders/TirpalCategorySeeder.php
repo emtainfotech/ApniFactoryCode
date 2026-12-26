@@ -245,6 +245,9 @@ class TirpalCategorySeeder extends Seeder
         try {
             Cache::forget('api_maincategory_list');
             Cache::forget('api_categories_list');
+            Cache::forget('filament_categories_pluck');
+            Cache::forget('filament_boxpackings_pluck');
+            Cache::forget('filament_boxpackings_label_pluck');
         } catch (\Throwable $e) {
         }
     }

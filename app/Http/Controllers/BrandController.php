@@ -126,8 +126,8 @@ class BrandController extends Controller
         $maincatid = $maincategory?->maincategory_id;
         $data['maincatid'] = $maincatid;
         $data['categorylist'] = $maincatid
-            ? Category::where('status', 1)->where('maincategory_id', $maincatid)->orderby('name', 'asc')->get()
-            : Category::where('status', 1)->orderby('name', 'asc')->get();
+            ? Category::whereIn('status', [1, '1', 'Active', 'active'])->where('maincategory_id', $maincatid)->orderby('name', 'asc')->get()
+            : Category::whereIn('status', [1, '1', 'Active', 'active'])->orderby('name', 'asc')->get();
 
         $data['allCategoriesByMainCat'] = Category::whereIn('status', [1, '1', 'Active'])
             ->orderby('name', 'asc')
