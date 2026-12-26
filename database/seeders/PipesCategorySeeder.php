@@ -33,15 +33,19 @@ class PipesCategorySeeder extends Seeder
 
         if ($existingMain) {
             $pipesMainId = (int) $existingMain->id;
-            $mainUpdate = ['status' => 'Active', 'updated_at' => $now];
-            if ($hasMainCatTemplate && empty($existingMain->catalogue_type)) {
+            $mainUpdate = [
+                'title'      => 'PARAS CPVC, SWR & Eco-Drain Plumbing & Drainage Systems',
+                'status'     => 'Active',
+                'updated_at' => $now,
+            ];
+            if ($hasMainCatTemplate) {
                 $mainUpdate['catalogue_type'] = 'pipes_fittings';
             }
             DB::table('main_categories')->where('id', $pipesMainId)->update($mainUpdate);
         } else {
             $mainPayload = [
                 'name'       => 'Pipes & Plumbing Fittings',
-                'title'      => 'Pipes, Fittings & Drainage Systems',
+                'title'      => 'PARAS CPVC, SWR & Eco-Drain Plumbing & Drainage Systems',
                 'image'      => 'default.png',
                 'status'     => 'Active',
                 'created_at' => $now,
@@ -57,23 +61,28 @@ class PipesCategorySeeder extends Seeder
             $pipesMainId = (int) DB::table('main_categories')->insertGetId($mainPayload);
         }
 
-        // 2. Categories under Pipes Main Category (used for Brand registration & Seller Product creation)
+        // Deactivate previously seeded non-PARAS (Plasto uPVC Plumbing) category if present and unused
+        DB::table('categories')
+            ->where('maincategory_id', $pipesMainId)
+            ->whereRaw('LOWER(TRIM(name)) = ?', ['upvc plumbing pipes & fittings'])
+            ->update(['status' => 'Deactive', 'updated_at' => $now]);
+
+        // 2. Exclusively the 3 PARAS Catalogue Categories under Pipes Main Category
         $categories = [
             [
-                'name'  => 'CPVC Pipes & Fittings',
-                'title' => 'CPVC Hot & Cold Water Plumbing System (SDR-11 / SDR-13.5 / SCH-40 & SCH-80)',
+                'name'          => 'CPVC Pipes & Fittings',
+                'title'         => 'PARAS CPVC Plumbing System for Hot & Cold Water (IS 15778 / IS 17546 / ASTM F441)',
+                'catalogue_type'=> 'pipes_fittings',
             ],
             [
-                'name'  => 'uPVC Plumbing Pipes & Fittings',
-                'title' => 'uPVC ASTM Plumbing System & Pressure Fittings',
+                'name'          => 'SWR Drainage Pipes & Fittings',
+                'title'         => "PARAS Superfit SWR Pipes (IS 13592), 'O' Ring / Selfit & Aqua Fittings (IS 14735)",
+                'catalogue_type'=> 'pipes_fittings',
             ],
             [
-                'name'  => 'SWR Drainage Pipes & Fittings',
-                'title' => 'SWR Leak-Proof Drainage Pipes, Ringfit & Selfit Fittings',
-            ],
-            [
-                'name'  => 'Eco-Drain Underground Pipes',
-                'title' => 'Eco-Drain Underground uPVC Drainage Pipes & Chambers',
+                'name'          => 'Eco-Drain Underground Pipes',
+                'title'         => "PARAS Eco-Drain & uPVC Underground Drainage System ('O' Ring & Selfit — 110/160/200mm)",
+                'catalogue_type'=> 'pipes_fittings',
             ],
         ];
 
@@ -96,7 +105,7 @@ class PipesCategorySeeder extends Seeder
                 $payload['adminstatus'] = 'approved';
             }
             if ($hasCatTemplate) {
-                $payload['catalogue_type'] = 'pipes_fittings';
+                $payload['catalogue_type'] = $cat['catalogue_type'];
             }
 
             if ($existingCat) {
@@ -113,17 +122,19 @@ class PipesCategorySeeder extends Seeder
             }
         }
 
-        // 3. 4th-tier SubCategories for testing nested catalogue browsing & sidebar
+        // 3. SubCategories matching exclusively the 3 PARAS Catalogues
         if (Schema::hasTable('sub_categories')) {
             $subCategories = [
-                ['cat' => 'CPVC Pipes & Fittings',          'name' => 'CPVC Pipes (SDR-11 & SDR-13.5)',          'title' => 'CPVC Hot & Cold Pipes'],
-                ['cat' => 'CPVC Pipes & Fittings',          'name' => 'CPVC Elbows, Tees & Couplers',            'title' => 'CPVC Plumbing Fittings'],
-                ['cat' => 'CPVC Pipes & Fittings',          'name' => 'CPVC Brass Fittings & Valves',            'title' => 'Brass MTA, FTA & Ball Valves'],
-                ['cat' => 'uPVC Plumbing Pipes & Fittings', 'name' => 'uPVC ASTM Pipes (SCH-40 & SCH-80)',       'title' => 'uPVC Threaded & Plain Pipes'],
-                ['cat' => 'uPVC Plumbing Pipes & Fittings', 'name' => 'uPVC Reducers, Bushes & Tank Connectors', 'title' => 'uPVC Plumbing Fittings'],
-                ['cat' => 'SWR Drainage Pipes & Fittings',  'name' => "SWR Superfit 'O' Ring Pipes & Bends",     'title' => 'SWR Superfit Drainage'],
-                ['cat' => 'SWR Drainage Pipes & Fittings',  'name' => 'SWR Selfit Fittings & Nahani Traps',      'title' => 'SWR Selfit & Floor Traps'],
-                ['cat' => 'Eco-Drain Underground Pipes',    'name' => 'Eco-Drain Underground Pipes (3m & 6m)',   'title' => 'Underground Drainage System'],
+                ['cat' => 'CPVC Pipes & Fittings',         'name' => 'CPVC Pipes (SDR-11, SDR-13.5, SCH-40 & SCH-80)',         'title' => '3m & 5m Hot & Cold Water Pipes (IS 15778 / ASTM F441)'],
+                ['cat' => 'CPVC Pipes & Fittings',         'name' => 'CPVC Plain Fittings (Elbow, Tee, Coupler & Reducers)',   'title' => 'SDR-11 (IS 17546) & SCH-80 (ASTM F439) Fittings'],
+                ['cat' => 'CPVC Pipes & Fittings',         'name' => 'CPVC Brass Fittings & 3-in-1 Mixer Adaptors',           'title' => 'Brass MTA, FTA, Elbow, Tee & Mixer Adaptors'],
+                ['cat' => 'CPVC Pipes & Fittings',         'name' => 'CPVC Valves, Concealed Cocks & Accessories',            'title' => 'Ball Valves, Cocks, Solvent Cement, PTFE Tape & Filters'],
+                ['cat' => 'SWR Drainage Pipes & Fittings', 'name' => 'SWR Superfit Pipes (Type A 4kg, Type B 6kg & 2.5kg)',   'title' => 'Single, Double & Selfit Socket Pipes (IS 13592)'],
+                ['cat' => 'SWR Drainage Pipes & Fittings', 'name' => "SWR Superfit 'O' Ring & PARAS Aqua Fittings",           'title' => 'Bends, Tees, Wyes & Reducers (IS 14735)'],
+                ['cat' => 'SWR Drainage Pipes & Fittings', 'name' => 'SWR Selfit Fittings, Traps, Covers & Lubricant',        'title' => 'Selfit, Nahani/Multi Floor Traps, Drainage Cover & Lubricant'],
+                ['cat' => 'Eco-Drain Underground Pipes',   'name' => 'Eco-Drain & Cavity Hole Pipes (3m & 6m)',               'title' => '110mm, 160mm & 200mm Eco-Drain & Eco-Drain Aqua Pipes'],
+                ['cat' => 'Eco-Drain Underground Pipes',   'name' => "uPVC Underground Drainage 'O' Ring & Selfit Fittings",  'title' => "4\" (110mm) & 6\" (160mm) 'O' Ring and Selfit Bends, Tees & Wyes"],
+                ['cat' => 'Eco-Drain Underground Pipes',   'name' => 'Eco-Drain Chambers, Reducers & Gully Traps',            'title' => 'Fabricated Sockets, Elbows, Reducers & Square Gully Trap'],
             ];
 
             $hasSubMid = Schema::hasColumn('sub_categories', 'mid');
@@ -177,7 +188,7 @@ class PipesCategorySeeder extends Seeder
             }
         }
 
-        // 4. Standard Pipe & Fitting BoxPackings from PARAS/PLASTO Catalogues
+        // 4. Standard Pipe & Fitting BoxPackings exclusively from PARAS Catalogues (CPVC, SWR & Eco-Drain)
         if (Schema::hasTable('box_packings')) {
             $pipePackings = [
                 ['name' => '1/2" (15 mm)', 'pcs' => 50],
@@ -185,13 +196,16 @@ class PipesCategorySeeder extends Seeder
                 ['name' => '1" (25 mm)', 'pcs' => 25],
                 ['name' => '1 1/4" (32 mm)', 'pcs' => 20],
                 ['name' => '1 1/2" (40 mm)', 'pcs' => 10],
+                ['name' => '1 1/2" (50 mm)', 'pcs' => 20],
                 ['name' => '2" (50 mm)', 'pcs' => 10],
+                ['name' => '2" (63 mm)', 'pcs' => 58],
                 ['name' => '2 1/2" (65 mm)', 'pcs' => 5],
                 ['name' => '2 1/2" (75 mm)', 'pcs' => 10],
                 ['name' => '3" (80 mm)', 'pcs' => 3],
                 ['name' => '3" (90 mm)', 'pcs' => 10],
                 ['name' => '4" (100 mm)', 'pcs' => 2],
                 ['name' => '4" (110 mm)', 'pcs' => 1],
+                ['name' => '4 1/2" (125 mm)', 'pcs' => 31],
                 ['name' => '6" (160 mm)', 'pcs' => 1],
                 ['name' => '8" (200 mm)', 'pcs' => 1],
             ];
@@ -199,24 +213,31 @@ class PipesCategorySeeder extends Seeder
             foreach ($pipePackings as $pp) {
                 $exists = DB::table('box_packings')
                     ->whereRaw('LOWER(TRIM(name)) = ?', [strtolower($pp['name'])])
-                    ->where('pcs', $pp['pcs'])
                     ->first();
 
-                if (!$exists) {
-                    DB::table('box_packings')->insert([
-                        'name'            => $pp['name'],
-                        'pcs'             => $pp['pcs'],
-                        'maincategory_id' => $pipesMainId,
-                        'status'          => 'Active',
-                        'created_at'      => $now,
-                        'updated_at'      => $now,
-                    ]);
+                $bpPayload = [
+                    'name'            => $pp['name'],
+                    'pcs'             => $pp['pcs'],
+                    'status'          => 'Active',
+                    'maincategory_id' => $pipesMainId,
+                    'updated_at'      => $now,
+                ];
+                if (Schema::hasColumn('box_packings', 'mid')) {
+                    $bpPayload['mid'] = $pipesMainId;
+                }
+
+                if ($exists) {
+                    DB::table('box_packings')->where('id', $exists->id)->update($bpPayload);
+                } else {
+                    $bpPayload['created_at'] = $now;
+                    DB::table('box_packings')->insert($bpPayload);
                 }
             }
         }
 
         try {
-            Cache::forget('admin_pending_categories_badge');
+            Cache::forget('api_maincategory_list');
+            Cache::forget('api_categories_list');
         } catch (\Throwable $e) {
         }
     }

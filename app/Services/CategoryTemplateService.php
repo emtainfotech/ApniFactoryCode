@@ -11,8 +11,6 @@ class CategoryTemplateService
 {
     public const TYPE_PAINTS = 'paints';
     public const TYPE_PIPES_FITTINGS = 'pipes_fittings';
-    public const TYPE_WATER_TANKS = 'water_tanks';
-    public const TYPE_BATH_FITTINGS = 'bath_fittings';
     public const TYPE_ADHESIVES_CHEMICALS = 'adhesives_chemicals';
     public const TYPE_GENERAL = 'general';
 
@@ -47,7 +45,7 @@ class CategoryTemplateService
     }
 
     /**
-     * Human-readable labels for Admin Filament & Seller UI selectors.
+     * Human-readable labels for Admin Filament & Seller UI selectors (strictly PARAS standard + Paints).
      *
      * @return array<string, string>
      */
@@ -55,17 +53,15 @@ class CategoryTemplateService
     {
         return [
             self::TYPE_PAINTS              => 'Paints & Coatings (Shade Cards & Pack Litres)',
-            self::TYPE_PIPES_FITTINGS      => 'Pipes & Plumbing Fittings (Inch/mm Size, Class/SDR, Std. Pkg.)',
-            self::TYPE_WATER_TANKS         => 'Water Storage Tanks (Capacity Ltrs, Layers, Dimensions)',
-            self::TYPE_BATH_FITTINGS       => 'Bath Fittings & Sanitaryware (PTMT/Faucets, Series, Finish)',
-            self::TYPE_ADHESIVES_CHEMICALS => 'Adhesives, Solvent Cement & Sealants (ml/gm, Box Qty)',
+            self::TYPE_PIPES_FITTINGS      => 'PARAS Pipes & Fittings (CPVC, SWR & Eco-Drain)',
+            self::TYPE_ADHESIVES_CHEMICALS => 'CPVC Solvent Cement, PTFE Tape & Rubber Lubricant',
             self::TYPE_GENERAL             => 'General Hardware & Industrial',
         ];
     }
 
     /**
      * Resolve effective catalogue_type from explicit category setting, parent main category setting,
-     * or smart keyword fallback on Category / MainCategory names.
+     * or keyword fallback on Category / MainCategory names.
      */
     public static function resolveCatalogueType(
         ?int $mainCategoryId = null,
@@ -108,16 +104,10 @@ class CategoryTemplateService
 
         $haystack = strtolower(trim(($catName ?? '') . ' ' . ($mainCatName ?? '')));
         if ($haystack !== '') {
-            if (preg_match('/\b(solvent\s*cement|rubber\s*lubricant|adhesive|sealant|ptfe\s*tape)\b/i', $haystack)) {
+            if (preg_match('/\b(solvent\s*cement|rubber\s*lubricant|sealant|ptfe|thread\s*sealant)\b/i', $haystack)) {
                 return self::TYPE_ADHESIVES_CHEMICALS;
             }
-            if (preg_match('/\b(water\s*tank|storage\s*tank|bio[\s\-]*septic|loft\s*tank|underground\s*tank|tank\s*lid)\b/i', $haystack)) {
-                return self::TYPE_WATER_TANKS;
-            }
-            if (preg_match('/\b(ptmt|faucet|bath\s*fitting|sanitary|cistern|seat\s*cover|bib\s*cock|angle\s*cock|pillar\s*cock|wall\s*mixer|sink\s*mixer|health\s*faucet)\b/i', $haystack)) {
-                return self::TYPE_BATH_FITTINGS;
-            }
-            if (preg_match('/\b(pipe|pipes|fitting|fittings|cpvc|upvc|swr|hdpe|eco[\s\-]*drain|plumbing|drainage|conduit|agri|sprinkler|irrigation|column\s*pipe|garden\s*pipe|ball\s*valve|nrv|elbow|tee|coupler|reducer|nahani|gully|manhole)\b/i', $haystack)) {
+            if (preg_match('/\b(pipe|pipes|fitting|fittings|cpvc|swr|eco[\s\-]*drain|ecodrain|underground\s*drainage|plumbing|drainage|superfit|selfit|ringfit|aqua\s*fitting|ball\s*valve|concealed\s*cock|non\s*return|elbow|tee|coupler|reducer|mta|fta|nahani|floor\s*trap|gully\s*trap|pan\s*connector|vent\s*cowl|pipe\s*clip|drainage\s*cover|screen\s*filter)\b/i', $haystack)) {
                 return self::TYPE_PIPES_FITTINGS;
             }
         }
@@ -140,52 +130,51 @@ class CategoryTemplateService
     }
 
     /**
-     * Master template definition per catalogue type, modelled on PARAS (CPVC, SWR, ECO-DRAIN)
-     * & PLASTO (uPVC, HDPE, Agri, Tanks, Bath Fittings) industry catalogues.
+     * Master template definition per catalogue type, modelled exclusively on
+     * PARAS catalogues:
+     *   1. PARAS CPVC Pipes & Fittings (IS 15778 / IS 17546 / ASTM F441 / ASTM D2846 / F439)
+     *   2. PARAS SWR Drainage System (IS 13592 / IS 14735 Superfit 'O' Ring, Selfit & Aqua)
+     *   3. PARAS ECO-DRAIN & uPVC Underground Drainage System
      */
     public static function getTemplateConfig(string $catalogueType): array
     {
         return match ($catalogueType) {
             self::TYPE_PIPES_FITTINGS => [
                 'catalogue_type'  => self::TYPE_PIPES_FITTINGS,
-                'label'           => 'Pipes & Plumbing Fittings',
-                'badge_text'      => 'PIPES & FITTINGS',
+                'label'           => 'PARAS Pipes & Fittings (CPVC, SWR & Eco-Drain)',
+                'badge_text'      => 'PARAS PIPES & FITTINGS',
                 'supports_shades' => false,
                 'ui_labels'       => [
                     'variant_section_title' => 'Pipe / Fitting Sizes & Std. Pkg. Matrix',
                     'size_label'            => 'Size (Inch)',
                     'size_mm_label'         => 'Size (mm)',
-                    'pcs_label'             => 'Std. Pkg. (Pcs/Box)',
-                    'spec_label'            => 'Series / Length / Class',
-                    'code_label'            => 'Catalog Code',
-                    'color_finish_label'    => 'Finish / Color',
+                    'pcs_label'             => 'Std. Pkg. (Pcs)',
+                    'spec_label'            => 'Class / SDR / Length',
+                    'code_label'            => 'HSN / Item Code',
+                    'color_finish_label'    => 'Color / System Finish',
                     'add_variant_btn'       => 'Add Size Row',
                 ],
                 'finish_options' => [
                     'Cream / Ivory (CPVC)',
-                    'Grey (uPVC / SWR)',
-                    'White (ASTM / Plumbing)',
+                    'Grey (SWR Superfit / Selfit)',
+                    'Aqua Grey / White (PARAS Aqua SWR)',
                     'Orange / Terracotta (Eco-Drain)',
-                    'Black (HDPE / Sprinkler)',
-                    'Blue (Agri / Casing)',
-                    'Yellow / Green (Garden / Conduit)',
-                    'Brass Threaded Finish',
+                    'Brass Insert Threaded (CPVC Brass)',
                 ],
                 'spec_fields' => [
                     [
                         'key'     => 'pipe_system',
-                        'label'   => 'Pipe / Fitting System',
+                        'label'   => 'PARAS System',
                         'type'    => 'select',
                         'options' => [
-                            'CPVC Hot & Cold Water System',
-                            'uPVC ASTM Plumbing System',
-                            'SWR Drainage System',
-                            'Eco-Drain Underground Drainage',
-                            'Agriculture / Pressure uPVC Pipe',
-                            'HDPE ISI Pipe (PE-63 / PE-80 / PE-100)',
-                            'Submersible Column Pipe',
-                            'Electric Conduit Pipe & Boxes',
-                            'Garden / Lapeta / Sprinkler System',
+                            'CPVC Plumbing System (Hot & Cold Water)',
+                            "SWR Superfit ('O' Ring) Drainage System",
+                            'SWR Selfit Drainage System',
+                            "PARAS Aqua SWR Fittings ('O' Ring / Selfit)",
+                            'Common SWR Traps, Jalis & Floor Drains',
+                            'Eco-Drain Underground Drainage System',
+                            "uPVC Underground Drainage ('O' Ring / Selfit)",
+                            'CPVC Valves, Concealed Cocks & Accessories',
                         ],
                     ],
                     [
@@ -199,48 +188,42 @@ class CategoryTemplateService
                             'SCH-80',
                             'Type A (4 kg)',
                             'Type B (6 kg)',
-                            '2.5 kg',
-                            'SN-2 (2 kN/m²)',
-                            'SN-4 (4 kN/m²)',
-                            'Class-1 (2.5 kg)',
-                            'Class-2 (4 kg)',
-                            'Class-3 (6 kg)',
-                            'Class-4 (8 kg)',
-                            'Class-5 (10 kg)',
-                            'Eco-v4 / Medium / Standard / Heavy',
-                            'MMS / HMS / LMS (Conduit)',
+                            'Paras (2.5 kg)',
+                            'Special HI-TECH Compound (Eco-Drain)',
                         ],
                     ],
                     [
                         'key'     => 'joint_type',
-                        'label'   => 'Joint / Socket Type',
+                        'label'   => 'Socket / Joint Type',
                         'type'    => 'select',
                         'options' => [
-                            'Selfit / Solvent Weld',
-                            "'O' Ring / Superfit (Rubber Ring)",
                             'Single Socket',
                             'Double Socket',
-                            'Plain End',
-                            'Threaded (MTA / FTA)',
+                            'Selfit Socket',
+                            "'O' Ring / Superfit (Rubber Ring)",
+                            'Socket Type (Solvent Weld)',
+                            'Plastic Threaded (MTA / FTA / THxTH / THxST / THxSPG)',
                             'Brass Insert Threaded',
-                            'Collapsible / Ringfit',
+                            'Fabricated / Cavity Hole / Plain End',
+                            'Quarter Turn / Full Turn',
                         ],
                     ],
                     [
                         'key'     => 'length_spec',
-                        'label'   => 'Standard Length / Roll',
+                        'label'   => 'Standard Length / Height',
                         'type'    => 'select',
                         'options' => [
-                            'N/A (Fitting / Valve)',
+                            'N/A (Fitting / Valve / Trap)',
                             '3 Metre',
                             '5 Metre',
                             '6 Metre',
-                            '2 ft / 3 ft / 4 ft / 6 ft',
                             '10 ft',
-                            '15 Metre Coil',
-                            '30 Metre Coil',
-                            '61 / 91 Metre Roll',
-                            '100m / 200m / 500m / 1000m Roll',
+                            '6 ft',
+                            '4 ft',
+                            '3 ft',
+                            '2 ft',
+                            '1 1/2 Feet (460mm) / 2 Feet (600mm) / 3 Feet (915mm)',
+                            '4" Height / 6" Height / 7" Height',
                         ],
                     ],
                     [
@@ -248,15 +231,12 @@ class CategoryTemplateService
                         'label'   => 'IS / ASTM Standard',
                         'type'    => 'select',
                         'options' => [
-                            'IS 15778 (CPVC Pipes)',
-                            'IS 17546 / ASTM D2846 / F441',
-                            'IS 13592 (SWR Pipes)',
-                            'IS 14735 (SWR Fittings)',
-                            'IS 4985 (Agriculture uPVC)',
-                            'IS 4984 (HDPE Pipes)',
-                            'IS 7834 (Agri Fittings)',
-                            'IS 9537 / IS 3419 (Conduit)',
-                            'IS 17425 (Sprinkler Pipe)',
+                            'IS 15778 (CPVC Pipes SDR-11 & SDR-13.5)',
+                            'IS 17546 / ASTM D 2846 (CPVC SDR-11 Fittings)',
+                            'ASTM F 441 / ASTM F 439 (CPVC SCH-40 & SCH-80)',
+                            'IS 13592 (Superfit SWR Pipes)',
+                            'IS 14735 (Superfit \'O\' Ring & Selfit SWR Fittings)',
+                            'Special HI-TECH Compound (Eco-Drain)',
                         ],
                     ],
                     [
@@ -264,14 +244,27 @@ class CategoryTemplateService
                         'label'   => 'Door / Jali / Configuration',
                         'type'    => 'select',
                         'options' => [
-                            'Standard / Plain',
+                            'Plain / Standard',
                             'With Door',
                             'Without Door',
                             'With Jali',
                             'Without Jali',
-                            'Quarter Turn',
-                            'Full Turn',
-                            'Heavy Duty',
+                            'With 40mm Inlet',
+                            'With Top Tile Set / Without Top Tile Set',
+                            '18mm Offset / 40mm Offset / Straight',
+                        ],
+                    ],
+                    [
+                        'key'     => 'hsn_code',
+                        'label'   => 'HSN Code (PARAS Standard)',
+                        'type'    => 'select',
+                        'options' => [
+                            '39172390 (CPVC / SWR / Eco-Drain Pipes & Waste Pipe)',
+                            '39174000 (CPVC / SWR / Eco-Drain Fittings)',
+                            '39172310 (Pan Connectors)',
+                            '84818090 (Ball Valve / Concealed Cock)',
+                            '84248100 (Y-Type Screen Filter)',
+                            '39231090 (Drainage Cover)',
                         ],
                     ],
                     [
@@ -279,56 +272,75 @@ class CategoryTemplateService
                         'label'   => 'Pipe / Fitting Color',
                         'type'    => 'select',
                         'options' => [
-                            'Cream / Ivory',
-                            'Grey',
-                            'White',
-                            'Orange / Terracotta',
-                            'Black',
-                            'Blue',
-                            'Green',
-                            'Yellow',
+                            'Cream / Ivory (CPVC)',
+                            'Grey (SWR)',
+                            'Aqua Grey / White (PARAS Aqua)',
+                            'Orange / Terracotta (Eco-Drain)',
+                            'White & Brass Insert',
                         ],
                     ],
                 ],
                 'preset_groups' => [
-                    'cpvc_standard' => [
-                        'label' => '+ CPVC Standard Sizes (1/2" to 2")',
+                    'cpvc_sdr_pipes' => [
+                        'label' => '+ CPVC Pipes SDR-11 / SDR-13.5 (1/2" to 2")',
                         'items' => [
-                            ['inch' => '1/2"', 'mm' => '15 mm', 'pcs' => 50, 'spec' => 'SDR-11 (3m)'],
-                            ['inch' => '3/4"', 'mm' => '20 mm', 'pcs' => 50, 'spec' => 'SDR-11 (3m)'],
-                            ['inch' => '1"', 'mm' => '25 mm', 'pcs' => 25, 'spec' => 'SDR-11 (3m)'],
-                            ['inch' => '1 1/4"', 'mm' => '32 mm', 'pcs' => 20, 'spec' => 'SDR-11 (3m)'],
-                            ['inch' => '1 1/2"', 'mm' => '40 mm', 'pcs' => 10, 'spec' => 'SDR-11 (3m)'],
-                            ['inch' => '2"', 'mm' => '50 mm', 'pcs' => 10, 'spec' => 'SDR-11 (3m)'],
+                            ['inch' => '1/2"', 'mm' => '15 mm', 'pcs' => 50, 'spec' => 'SDR-11 (3m / 5m)'],
+                            ['inch' => '3/4"', 'mm' => '20 mm', 'pcs' => 50, 'spec' => 'SDR-11 (3m / 5m)'],
+                            ['inch' => '1"', 'mm' => '25 mm', 'pcs' => 25, 'spec' => 'SDR-11 (3m / 5m)'],
+                            ['inch' => '1 1/4"', 'mm' => '32 mm', 'pcs' => 20, 'spec' => 'SDR-11 (3m / 5m)'],
+                            ['inch' => '1 1/2"', 'mm' => '40 mm', 'pcs' => 10, 'spec' => 'SDR-11 (3m / 5m)'],
+                            ['inch' => '2"', 'mm' => '50 mm', 'pcs' => 10, 'spec' => 'SDR-11 (3m / 5m)'],
                         ],
                     ],
-                    'sch_heavy' => [
-                        'label' => '+ SCH-40 / SCH-80 Heavy (2 1/2" to 4")',
+                    'cpvc_sch_pipes' => [
+                        'label' => '+ CPVC Pipes SCH-40 / SCH-80 (2 1/2" to 4")',
                         'items' => [
-                            ['inch' => '2 1/2"', 'mm' => '65 mm', 'pcs' => 5, 'spec' => 'SCH-40 (3m)'],
-                            ['inch' => '3"', 'mm' => '80 mm', 'pcs' => 3, 'spec' => 'SCH-40 (3m)'],
-                            ['inch' => '4"', 'mm' => '100 mm', 'pcs' => 2, 'spec' => 'SCH-40 (3m)'],
+                            ['inch' => '2 1/2"', 'mm' => '65 mm', 'pcs' => 5, 'spec' => 'SCH-40 / SCH-80 (3m / 5m)'],
+                            ['inch' => '3"', 'mm' => '80 mm', 'pcs' => 3, 'spec' => 'SCH-40 / SCH-80 (3m / 5m)'],
+                            ['inch' => '4"', 'mm' => '100 mm', 'pcs' => 2, 'spec' => 'SCH-40 / SCH-80 (3m / 5m)'],
                         ],
                     ],
-                    'swr_ecodrain' => [
-                        'label' => '+ SWR / Eco-Drain Sizes (50mm to 200mm)',
+                    'cpvc_fittings_all' => [
+                        'label' => '+ CPVC Elbow 90° Fittings (1/2" to 4")',
                         'items' => [
-                            ['inch' => '1 1/2"', 'mm' => '50 mm', 'pcs' => 20, 'spec' => 'Type B (6 kg)'],
-                            ['inch' => '2 1/2"', 'mm' => '75 mm', 'pcs' => 10, 'spec' => 'Type B (6 kg)'],
-                            ['inch' => '3"', 'mm' => '90 mm', 'pcs' => 10, 'spec' => 'Type B (6 kg)'],
-                            ['inch' => '4"', 'mm' => '110 mm', 'pcs' => 1, 'spec' => 'Type A (4 kg)'],
-                            ['inch' => '6"', 'mm' => '160 mm', 'pcs' => 1, 'spec' => 'Type A (4 kg)'],
-                            ['inch' => '8"', 'mm' => '200 mm', 'pcs' => 1, 'spec' => 'SN-4 (6m)'],
+                            ['inch' => '1/2"', 'mm' => '15 mm', 'pcs' => 300, 'spec' => 'SDR-11 Fitting'],
+                            ['inch' => '3/4"', 'mm' => '20 mm', 'pcs' => 300, 'spec' => 'SDR-11 Fitting'],
+                            ['inch' => '1"', 'mm' => '25 mm', 'pcs' => 125, 'spec' => 'SDR-11 Fitting'],
+                            ['inch' => '1 1/4"', 'mm' => '32 mm', 'pcs' => 75, 'spec' => 'SDR-11 Fitting'],
+                            ['inch' => '1 1/2"', 'mm' => '40 mm', 'pcs' => 40, 'spec' => 'SDR-11 Fitting'],
+                            ['inch' => '2"', 'mm' => '50 mm', 'pcs' => 20, 'spec' => 'SDR-11 Fitting'],
+                            ['inch' => '2 1/2"', 'mm' => '65 mm', 'pcs' => 10, 'spec' => 'SCH-80 Fitting'],
+                            ['inch' => '3"', 'mm' => '80 mm', 'pcs' => 6, 'spec' => 'SCH-80 Fitting'],
+                            ['inch' => '4"', 'mm' => '100 mm', 'pcs' => 4, 'spec' => 'SCH-80 Fitting'],
                         ],
                     ],
-                    'reducers' => [
-                        'label' => '+ Common Reducing Sizes',
+                    'swr_standard' => [
+                        'label' => '+ SWR Pipes & Fittings (50mm to 160mm)',
                         'items' => [
-                            ['inch' => '3/4 x 1/2"', 'mm' => '20x15 mm', 'pcs' => 250, 'spec' => 'Reducer'],
-                            ['inch' => '1 x 1/2"', 'mm' => '25x15 mm', 'pcs' => 250, 'spec' => 'Reducer'],
-                            ['inch' => '1 x 3/4"', 'mm' => '25x20 mm', 'pcs' => 200, 'spec' => 'Reducer'],
-                            ['inch' => '4 x 2 1/2"', 'mm' => '110x75 mm', 'pcs' => 24, 'spec' => 'SWR Reducer'],
-                            ['inch' => '6 x 4"', 'mm' => '160x110 mm', 'pcs' => 7, 'spec' => 'Drain Reducer'],
+                            ['inch' => '1 1/2"', 'mm' => '50 mm', 'pcs' => 120, 'spec' => 'Type A / Type B (IS 13592)'],
+                            ['inch' => '2 1/2"', 'mm' => '75 mm', 'pcs' => 90, 'spec' => 'Type A / Type B (IS 13592)'],
+                            ['inch' => '3"', 'mm' => '90 mm', 'pcs' => 62, 'spec' => 'Type A / Type B (IS 13592)'],
+                            ['inch' => '4"', 'mm' => '110 mm', 'pcs' => 32, 'spec' => 'Type A / Type B (IS 13592)'],
+                            ['inch' => '6"', 'mm' => '160 mm', 'pcs' => 10, 'spec' => 'Type A / Type B (IS 13592)'],
+                        ],
+                    ],
+                    'ecodrain_standard' => [
+                        'label' => '+ Eco-Drain Underground (4", 6", 8" / 3m & 6m)',
+                        'items' => [
+                            ['inch' => '4"', 'mm' => '110 mm', 'pcs' => 1, 'spec' => 'Eco-Drain (3m / 6m)'],
+                            ['inch' => '6"', 'mm' => '160 mm', 'pcs' => 1, 'spec' => 'Eco-Drain (3m / 6m)'],
+                            ['inch' => '8"', 'mm' => '200 mm', 'pcs' => 1, 'spec' => 'Eco-Drain (3m / 6m)'],
+                        ],
+                    ],
+                    'reducers_traps' => [
+                        'label' => '+ PARAS Reducing & Trap Sizes',
+                        'items' => [
+                            ['inch' => '3/4 x 1/2"', 'mm' => '20x15 mm', 'pcs' => 250, 'spec' => 'CPVC Reducer'],
+                            ['inch' => '1 x 3/4"', 'mm' => '25x20 mm', 'pcs' => 300, 'spec' => 'CPVC Reducer'],
+                            ['inch' => '4 x 2 1/2"', 'mm' => '110x75 mm', 'pcs' => 48, 'spec' => 'SWR Reducer'],
+                            ['inch' => '6 x 4"', 'mm' => '160x110 mm', 'pcs' => 27, 'spec' => 'SWR / Eco-Drain Reducer'],
+                            ['inch' => '4 x 4"', 'mm' => '110x110 mm', 'pcs' => 12, 'spec' => 'P/S/Q / Gully Trap'],
+                            ['inch' => '4 x 4 1/2"', 'mm' => '110x125 mm', 'pcs' => 12, 'spec' => 'Trap / WC Bend'],
                         ],
                     ],
                 ],
@@ -338,231 +350,128 @@ class CategoryTemplateService
                     ['inch' => '1"', 'mm' => '25 mm', 'pcs' => 25],
                     ['inch' => '1 1/4"', 'mm' => '32 mm', 'pcs' => 20],
                     ['inch' => '1 1/2"', 'mm' => '40 mm', 'pcs' => 10],
-                    ['inch' => '1 1/2" (SWR)', 'mm' => '50 mm', 'pcs' => 20],
+                    ['inch' => '1 1/2" (SWR)', 'mm' => '50 mm', 'pcs' => 120],
                     ['inch' => '2"', 'mm' => '50 mm', 'pcs' => 10],
+                    ['inch' => '2" (Trap)', 'mm' => '63 mm', 'pcs' => 58],
                     ['inch' => '2 1/2"', 'mm' => '65 mm', 'pcs' => 5],
-                    ['inch' => '2 1/2" (SWR)', 'mm' => '75 mm', 'pcs' => 10],
+                    ['inch' => '2 1/2" (SWR)', 'mm' => '75 mm', 'pcs' => 50],
                     ['inch' => '3"', 'mm' => '80 mm', 'pcs' => 3],
-                    ['inch' => '3" (SWR)', 'mm' => '90 mm', 'pcs' => 10],
+                    ['inch' => '3" (SWR)', 'mm' => '90 mm', 'pcs' => 44],
                     ['inch' => '4"', 'mm' => '100 mm', 'pcs' => 2],
-                    ['inch' => '4" (SWR)', 'mm' => '110 mm', 'pcs' => 1],
-                    ['inch' => '4 1/2"', 'mm' => '125 mm', 'pcs' => 1],
-                    ['inch' => '6"', 'mm' => '160 mm', 'pcs' => 1],
-                    ['inch' => '8"', 'mm' => '200 mm', 'pcs' => 1],
-                    ['inch' => '10"', 'mm' => '250 mm', 'pcs' => 1],
-                ],
-            ],
-
-            self::TYPE_WATER_TANKS => [
-                'catalogue_type'  => self::TYPE_WATER_TANKS,
-                'label'           => 'Water Storage Tanks',
-                'badge_text'      => 'WATER STORAGE TANK',
-                'supports_shades' => false,
-                'ui_labels'       => [
-                    'variant_section_title' => 'Tank Capacity, Layers & Dimensions Matrix',
-                    'size_label'            => 'Capacity (Litres)',
-                    'size_mm_label'         => 'Dia × Height (mm / in)',
-                    'pcs_label'             => 'Std. Pkg. (Units)',
-                    'spec_label'            => 'Layers / Mould Type',
-                    'code_label'            => 'Tank Model Code',
-                    'color_finish_label'    => 'Tank Color',
-                    'add_variant_btn'       => 'Add Capacity Row',
-                ],
-                'finish_options' => ['Yellow / Gold', 'Black', 'White', 'Blue', 'Orange'],
-                'spec_fields' => [
-                    [
-                        'key'     => 'tank_layers',
-                        'label'   => 'Layer Construction',
-                        'type'    => 'select',
-                        'options' => ['2 Layer', '3 Layer', '4 Layer', '6 Layer', '8 Layer', '10 Layer', 'Double Foam 6 Layer'],
-                    ],
-                    [
-                        'key'     => 'tank_style',
-                        'label'   => 'Mould & Tank Type',
-                        'type'    => 'select',
-                        'options' => ['Blow Moulded Vertical', 'Roto Moulded Foam', 'Easy-Clean Horizontal', 'Loft Rectangular Tank', 'Underground Sump Tank', 'Bio-Septic Tank'],
-                    ],
-                    [
-                        'key'     => 'isi_standard',
-                        'label'   => 'IS Certification & Food Grade',
-                        'type'    => 'select',
-                        'options' => ['IS:12701 ISI Certified', '100% Virgin Food Grade (Non-ISI)', 'UV Stabilized FDA Grade'],
-                    ],
-                    [
-                        'key'     => 'warranty_years',
-                        'label'   => 'Warranty Period',
-                        'type'    => 'select',
-                        'options' => ['10 Years Guarantee', '5 Years Guarantee', '3 Years Guarantee', '2 Years Guarantee'],
-                    ],
-                    [
-                        'key'     => 'finish_color',
-                        'label'   => 'Primary Tank Color',
-                        'type'    => 'select',
-                        'options' => ['Yellow / Gold', 'Black', 'White', 'Blue', 'Orange'],
-                    ],
-                ],
-                'preset_groups' => [
-                    'standard_tanks' => [
-                        'label' => '+ Standard Capacities (300L to 5000L)',
-                        'items' => [
-                            ['inch' => '300 Ltr', 'mm' => '728×856 mm', 'pcs' => 1, 'spec' => 'Standard Vertical'],
-                            ['inch' => '500 Ltr', 'mm' => '839×1065 mm', 'pcs' => 1, 'spec' => 'Standard Vertical'],
-                            ['inch' => '750 Ltr', 'mm' => '951×1217 mm', 'pcs' => 1, 'spec' => 'Standard Vertical'],
-                            ['inch' => '1000 Ltr', 'mm' => '1078×1230 mm', 'pcs' => 1, 'spec' => 'Standard Vertical'],
-                            ['inch' => '1500 Ltr', 'mm' => '1220×1500 mm', 'pcs' => 1, 'spec' => 'Standard Vertical'],
-                            ['inch' => '2000 Ltr', 'mm' => '1321×1600 mm', 'pcs' => 1, 'spec' => 'Standard Vertical'],
-                            ['inch' => '3000 Ltr', 'mm' => '1563×1728 mm', 'pcs' => 1, 'spec' => 'Heavy Vertical'],
-                            ['inch' => '5000 Ltr', 'mm' => '1830×2045 mm', 'pcs' => 1, 'spec' => 'Heavy Vertical'],
-                        ],
-                    ],
-                ],
-                'individual_sizes' => [
-                    ['inch' => '100 Ltr', 'mm' => 'Loft / Compact', 'pcs' => 1],
-                    ['inch' => '200 Ltr', 'mm' => '536×979 mm', 'pcs' => 1],
-                    ['inch' => '300 Ltr', 'mm' => '728×856 mm', 'pcs' => 1],
-                    ['inch' => '500 Ltr', 'mm' => '839×1065 mm', 'pcs' => 1],
-                    ['inch' => '750 Ltr', 'mm' => '951×1217 mm', 'pcs' => 1],
-                    ['inch' => '1000 Ltr', 'mm' => '1078×1230 mm', 'pcs' => 1],
-                    ['inch' => '1500 Ltr', 'mm' => '1220×1500 mm', 'pcs' => 1],
-                    ['inch' => '2000 Ltr', 'mm' => '1321×1600 mm', 'pcs' => 1],
-                    ['inch' => '3000 Ltr', 'mm' => '1563×1728 mm', 'pcs' => 1],
-                    ['inch' => '5000 Ltr', 'mm' => '1830×2045 mm', 'pcs' => 1],
-                    ['inch' => '10000 Ltr', 'mm' => '2210×2890 mm', 'pcs' => 1],
-                ],
-            ],
-
-            self::TYPE_BATH_FITTINGS => [
-                'catalogue_type'  => self::TYPE_BATH_FITTINGS,
-                'label'           => 'Bath Fittings & Sanitaryware',
-                'badge_text'      => 'BATH & SANITARYWARE',
-                'supports_shades' => false,
-                'ui_labels'       => [
-                    'variant_section_title' => 'Tap / Fitting Size, Series & Box Qty Matrix',
-                    'size_label'            => 'Connection Size',
-                    'size_mm_label'         => 'Size (mm)',
-                    'pcs_label'             => 'Std. Pkg. (Nos/Box)',
-                    'spec_label'            => 'Series / Variant',
-                    'code_label'            => 'Item Code',
-                    'color_finish_label'    => 'Finish / Color',
-                    'add_variant_btn'       => 'Add Option Row',
-                ],
-                'finish_options' => ['White', 'Ivory', 'Chrome Plated', 'Blue & White', 'Dual Color'],
-                'spec_fields' => [
-                    [
-                        'key'     => 'series_name',
-                        'label'   => 'Design Series',
-                        'type'    => 'select',
-                        'options' => ['Comfort Series', 'Classic Series', 'Crystal Series', 'Square Series', 'Vishal Economy', 'Chrome Brass Faucets', 'Flushing Cistern / Seat Cover'],
-                    ],
-                    [
-                        'key'     => 'body_material',
-                        'label'   => 'Body Material',
-                        'type'    => 'select',
-                        'options' => ['PTMT (IS:9763)', 'Polypropylene (PPT)', 'ABS Virgin Plastic', 'Brass Chrome Plated', 'Stainless Steel (SS)'],
-                    ],
-                    [
-                        'key'     => 'isi_standard',
-                        'label'   => 'Standard / Turn Mechanism',
-                        'type'    => 'select',
-                        'options' => ['Quarter Turn (IS:9763)', 'Full Turn', 'Ceramic Disc', 'Push / Dual Flush'],
-                    ],
-                    [
-                        'key'     => 'warranty_months',
-                        'label'   => 'Warranty',
-                        'type'    => 'select',
-                        'options' => ['36 Months Warranty', '24 Months Warranty', '12 Months Warranty'],
-                    ],
-                    [
-                        'key'     => 'finish_color',
-                        'label'   => 'Color / Finish',
-                        'type'    => 'select',
-                        'options' => ['White', 'Ivory', 'Chrome Plated', 'Blue & White'],
-                    ],
-                ],
-                'preset_groups' => [
-                    'bath_common' => [
-                        'label' => '+ Standard 15mm / 20mm & Connection Lengths',
-                        'items' => [
-                            ['inch' => '1/2"', 'mm' => '15 mm', 'pcs' => 24, 'spec' => 'Standard Thread'],
-                            ['inch' => '3/4"', 'mm' => '20 mm', 'pcs' => 12, 'spec' => 'Square Series 20mm'],
-                            ['inch' => '18" (450mm)', 'mm' => '450 mm', 'pcs' => 60, 'spec' => 'Braided Connection Pipe'],
-                            ['inch' => '24" (600mm)', 'mm' => '600 mm', 'pcs' => 40, 'spec' => 'Braided Connection Pipe'],
-                        ],
-                    ],
-                ],
-                'individual_sizes' => [
-                    ['inch' => '1/2"', 'mm' => '15 mm', 'pcs' => 24],
-                    ['inch' => '3/4"', 'mm' => '20 mm', 'pcs' => 12],
-                    ['inch' => '12" (300mm)', 'mm' => '300 mm', 'pcs' => 90],
-                    ['inch' => '18" (450mm)', 'mm' => '450 mm', 'pcs' => 60],
-                    ['inch' => '24" (600mm)', 'mm' => '600 mm', 'pcs' => 40],
-                    ['inch' => '30" (750mm)', 'mm' => '750 mm', 'pcs' => 25],
-                    ['inch' => '36" (900mm)', 'mm' => '900 mm', 'pcs' => 20],
-                    ['inch' => '8 Ltr / 10 Ltr', 'mm' => 'Cistern Tank', 'pcs' => 8],
+                    ['inch' => '4" (SWR/Eco)', 'mm' => '110 mm', 'pcs' => 1],
+                    ['inch' => '4 1/2"', 'mm' => '125 mm', 'pcs' => 31],
+                    ['inch' => '5.9 x 5.9"', 'mm' => '150x150 mm', 'pcs' => 50],
+                    ['inch' => '6" (SWR/Eco)', 'mm' => '160 mm', 'pcs' => 1],
+                    ['inch' => '8" (Eco-Drain)', 'mm' => '200 mm', 'pcs' => 1],
+                    ['inch' => '4 x 4"', 'mm' => '110x110 mm', 'pcs' => 12],
+                    ['inch' => '4 x 4 1/2"', 'mm' => '110x125 mm', 'pcs' => 12],
+                    ['inch' => '10 x 10" .. 24 x 24"', 'mm' => 'Drainage Cover', 'pcs' => 2],
                 ],
             ],
 
             self::TYPE_ADHESIVES_CHEMICALS => [
                 'catalogue_type'  => self::TYPE_ADHESIVES_CHEMICALS,
-                'label'           => 'Adhesives, Solvent Cement & Sealants',
-                'badge_text'      => 'SOLVENT CEMENT & SEALANTS',
+                'label'           => 'CPVC Solvent Cement, PTFE Tape & Rubber Lubricant',
+                'badge_text'      => 'SOLVENT, TAPE & LUBRICANT',
                 'supports_shades' => false,
                 'ui_labels'       => [
-                    'variant_section_title' => 'Pack Capacity & Tin / Tube Box Qty Matrix',
-                    'size_label'            => 'Capacity / Weight',
-                    'size_mm_label'         => 'Container Type',
-                    'pcs_label'             => 'Std. Pkg. (Units/Case)',
-                    'spec_label'            => 'Duty / Grade',
-                    'code_label'            => 'Item Code',
-                    'color_finish_label'    => 'Type / Formulation',
+                    'variant_section_title' => 'Pack Size & Std. Pkg. Matrix (PARAS Accessories)',
+                    'size_label'            => 'Capacity / Weight / Size',
+                    'size_mm_label'         => 'Pack Type',
+                    'pcs_label'             => 'Std. Pkg.',
+                    'spec_label'            => 'Grade / Duty',
+                    'code_label'            => 'HSN Code',
+                    'color_finish_label'    => 'Formulation',
                     'add_variant_btn'       => 'Add Pack Row',
                 ],
-                'finish_options' => ['CPVC Solvent (Yellow)', 'uPVC Solvent (Clear)', 'PVC Agri Solvent', 'Rubber Lubricant'],
+                'finish_options' => [
+                    'CPVC Solvent Cement (Standard)',
+                    'CPVC Solvent Cement (Heavy Duty)',
+                    'Rubber Lubricant (SWR Jointing)',
+                    'P.T.F.E. Thread Sealant Tape',
+                    'P.T.F.E. Thread Sealant Tape (High Density)',
+                ],
                 'spec_fields' => [
                     [
                         'key'     => 'chemical_system',
-                        'label'   => 'Formulation For',
+                        'label'   => 'PARAS Accessory Type',
                         'type'    => 'select',
-                        'options' => ['CPVC Pipes & Fittings (Heavy Duty)', 'uPVC Plumbing System', 'PVC Agriculture Pipes', 'SWR Rubber Ring Lubricant', 'P.T.F.E Thread Sealant Tape'],
+                        'options' => [
+                            'CPVC Solvent Cement (HSN 35061000)',
+                            'CPVC Solvent Cement Heavy Duty (HSN 35061000)',
+                            'SWR Rubber Lubricant (HSN 34031900)',
+                            'P.T.F.E. Thread Sealant Tape (HSN 39209949)',
+                        ],
                     ],
                     [
                         'key'     => 'isi_standard',
-                        'label'   => 'Standard / Viscosity',
+                        'label'   => 'Standard / Grade',
                         'type'    => 'select',
-                        'options' => ['Regular Bodied (ASTM D2846 / F493)', 'Medium Bodied', 'Heavy Bodied', 'High Density PTFE'],
+                        'options' => [
+                            'CPVC Solvent Standard (20ml–240ml)',
+                            'CPVC Solvent Heavy Duty (8oz / 16oz / 32oz)',
+                            'SWR Rubber Lubricant Paste',
+                            'High Density PTFE Thread Sealant',
+                        ],
                     ],
                     [
-                        'key'     => 'hsn_note',
-                        'label'   => 'Container Form',
+                        'key'     => 'hsn_code',
+                        'label'   => 'Container / Pack Form',
                         'type'    => 'select',
-                        'options' => ['Tin / Can (With Dauber Brush)', 'Squeeze Tube', 'Plastic Jar', 'Roll Pack'],
+                        'options' => [
+                            'Tube (20ml / 50ml)',
+                            'Tin (59ml / 120ml / 240ml / 480ml / 960ml)',
+                            'Jar / Tub (50gm / 100gm / 250gm / 500gm / 1 kg)',
+                            'Roll (1/2" x 10m / 1/2" x 15m)',
+                        ],
                     ],
                 ],
                 'preset_groups' => [
-                    'solvent_packs' => [
-                        'label' => '+ Standard Solvent / Lubricant Packs',
+                    'cpvc_solvent' => [
+                        'label' => '+ CPVC Solvent Cement (20ml to 960ml)',
                         'items' => [
-                            ['inch' => '20 ml', 'mm' => 'Tube', 'pcs' => 100, 'spec' => 'Pocket Tube'],
-                            ['inch' => '50 ml', 'mm' => 'Tube / Tin', 'pcs' => 50, 'spec' => 'Standard Pack'],
-                            ['inch' => '118 ml', 'mm' => 'Tin Can', 'pcs' => 24, 'spec' => 'With Brush'],
-                            ['inch' => '237 ml', 'mm' => 'Tin Can', 'pcs' => 24, 'spec' => 'With Brush'],
-                            ['inch' => '473 ml', 'mm' => 'Tin Can', 'pcs' => 12, 'spec' => 'With Brush'],
-                            ['inch' => '946 ml', 'mm' => 'Tin Can', 'pcs' => 12, 'spec' => 'Heavy Duty'],
+                            ['inch' => '20 ml', 'mm' => 'Tube', 'pcs' => 100, 'spec' => 'Standard'],
+                            ['inch' => '50 ml', 'mm' => 'Tube', 'pcs' => 50, 'spec' => 'Standard'],
+                            ['inch' => '59 ml', 'mm' => 'Tin', 'pcs' => 30, 'spec' => 'Standard'],
+                            ['inch' => '120 ml', 'mm' => 'Tin', 'pcs' => 24, 'spec' => 'Standard'],
+                            ['inch' => '240 ml', 'mm' => 'Tin (8 oz)', 'pcs' => 24, 'spec' => 'Standard / Heavy Duty'],
+                            ['inch' => '480 ml', 'mm' => 'Tin (16 oz)', 'pcs' => 12, 'spec' => 'Heavy Duty'],
+                            ['inch' => '960 ml', 'mm' => 'Tin (32 oz)', 'pcs' => 6, 'spec' => 'Heavy Duty'],
+                        ],
+                    ],
+                    'rubber_lubricant' => [
+                        'label' => '+ SWR Rubber Lubricant (50gm to 1 kg)',
+                        'items' => [
+                            ['inch' => '50 gm', 'mm' => 'Jar', 'pcs' => 100, 'spec' => 'SWR Jointing'],
+                            ['inch' => '100 gm', 'mm' => 'Jar', 'pcs' => 50, 'spec' => 'SWR Jointing'],
+                            ['inch' => '250 gm', 'mm' => 'Jar', 'pcs' => 30, 'spec' => 'SWR Jointing'],
+                            ['inch' => '500 gm', 'mm' => 'Jar', 'pcs' => 14, 'spec' => 'SWR Jointing'],
+                            ['inch' => '1 kg.', 'mm' => 'Jar', 'pcs' => 8, 'spec' => 'SWR Jointing'],
+                        ],
+                    ],
+                    'ptfe_tape' => [
+                        'label' => '+ P.T.F.E. Thread Sealant Tape (10m / 15m)',
+                        'items' => [
+                            ['inch' => '1/2" x 10m', 'mm' => 'Roll', 'pcs' => 250, 'spec' => 'Standard / High Density'],
+                            ['inch' => '1/2" x 15m', 'mm' => 'Roll', 'pcs' => 250, 'spec' => 'Standard'],
                         ],
                     ],
                 ],
                 'individual_sizes' => [
                     ['inch' => '20 ml', 'mm' => 'Tube', 'pcs' => 100],
-                    ['inch' => '50 ml', 'mm' => 'Tube / Tin', 'pcs' => 50],
-                    ['inch' => '100 ml', 'mm' => 'Tin', 'pcs' => 30],
-                    ['inch' => '118 ml', 'mm' => 'Tin', 'pcs' => 24],
-                    ['inch' => '237 ml', 'mm' => 'Tin', 'pcs' => 24],
-                    ['inch' => '250 ml', 'mm' => 'Tin', 'pcs' => 15],
-                    ['inch' => '473 ml', 'mm' => 'Tin', 'pcs' => 12],
-                    ['inch' => '500 ml', 'mm' => 'Tin', 'pcs' => 12],
-                    ['inch' => '960 ml', 'mm' => 'Tin', 'pcs' => 6],
-                    ['inch' => '1 Ltr', 'mm' => 'Can', 'pcs' => 6],
-                    ['inch' => '5 Ltr', 'mm' => 'Can', 'pcs' => 1],
+                    ['inch' => '50 ml', 'mm' => 'Tube', 'pcs' => 50],
+                    ['inch' => '59 ml', 'mm' => 'Tin', 'pcs' => 30],
+                    ['inch' => '120 ml', 'mm' => 'Tin', 'pcs' => 24],
+                    ['inch' => '240 ml', 'mm' => 'Tin (8 oz)', 'pcs' => 24],
+                    ['inch' => '480 ml', 'mm' => 'Tin (16 oz)', 'pcs' => 12],
+                    ['inch' => '960 ml', 'mm' => 'Tin (32 oz)', 'pcs' => 6],
+                    ['inch' => '50 gm', 'mm' => 'Jar', 'pcs' => 100],
+                    ['inch' => '100 gm', 'mm' => 'Jar', 'pcs' => 50],
+                    ['inch' => '250 gm', 'mm' => 'Jar', 'pcs' => 30],
+                    ['inch' => '500 gm', 'mm' => 'Jar', 'pcs' => 14],
+                    ['inch' => '1 kg.', 'mm' => 'Jar', 'pcs' => 8],
+                    ['inch' => '1/2" x 10m', 'mm' => 'Roll', 'pcs' => 250],
+                    ['inch' => '1/2" x 15m', 'mm' => 'Roll', 'pcs' => 250],
                 ],
             ],
 

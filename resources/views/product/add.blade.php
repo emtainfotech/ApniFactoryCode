@@ -173,7 +173,7 @@
                                     </div>
 
                                     <!-- ======================================================== -->
-                                    <!-- CATEGORY-SPECIFIC BUILDER (PIPES / TANKS / BATH / ETC.) -->
+                                    <!-- CATEGORY-SPECIFIC BUILDER (PARAS PIPES / SOLVENT / ETC.) -->
                                     <!-- ======================================================== -->
                                     <div id="categoryDynamicSection" style="display: none;">
                                         <div class="card border mb-4 shadow-sm">

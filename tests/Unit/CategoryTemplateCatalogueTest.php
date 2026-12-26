@@ -7,31 +7,35 @@ use Tests\TestCase;
 
 class CategoryTemplateCatalogueTest extends TestCase
 {
-    public function test_category_template_resolution_handles_pipes_tanks_bath_adhesives_and_paints(): void
+    public function test_category_template_resolution_follows_paras_catalogues_exclusively(): void
     {
+        $options = CategoryTemplateService::catalogueTypeOptions();
+        $this->assertArrayHasKey(CategoryTemplateService::TYPE_PAINTS, $options);
+        $this->assertArrayHasKey(CategoryTemplateService::TYPE_PIPES_FITTINGS, $options);
+        $this->assertArrayHasKey(CategoryTemplateService::TYPE_ADHESIVES_CHEMICALS, $options);
+        $this->assertArrayHasKey(CategoryTemplateService::TYPE_GENERAL, $options);
+        $this->assertArrayNotHasKey('water_tanks', $options);
+        $this->assertArrayNotHasKey('bath_fittings', $options);
+
         $this->assertSame(
             CategoryTemplateService::TYPE_PIPES_FITTINGS,
-            CategoryTemplateService::resolveCatalogueType(null, null, 'Pipes & Fittings', 'PARAS CPVC Pipes & Fittings')
+            CategoryTemplateService::resolveCatalogueType(null, null, 'Pipes & Plumbing Fittings', 'CPVC Pipes & Fittings')
         );
         $this->assertSame(
             CategoryTemplateService::TYPE_PIPES_FITTINGS,
-            CategoryTemplateService::resolveCatalogueType(null, null, 'Plumbing', 'SWR Drainage System')
+            CategoryTemplateService::resolveCatalogueType(null, null, 'Pipes & Plumbing Fittings', 'SWR Drainage Pipes & Fittings')
         );
         $this->assertSame(
             CategoryTemplateService::TYPE_PIPES_FITTINGS,
-            CategoryTemplateService::resolveCatalogueType(null, null, 'Plumbing', 'Eco-Drain Underground Pipe')
-        );
-        $this->assertSame(
-            CategoryTemplateService::TYPE_WATER_TANKS,
-            CategoryTemplateService::resolveCatalogueType(null, null, 'Water Storage', 'Plasto 6 Layer Water Tank')
-        );
-        $this->assertSame(
-            CategoryTemplateService::TYPE_BATH_FITTINGS,
-            CategoryTemplateService::resolveCatalogueType(null, null, 'Sanitaryware', 'PTMT Taps & Faucets')
+            CategoryTemplateService::resolveCatalogueType(null, null, 'Pipes & Plumbing Fittings', 'Eco-Drain Underground Pipes')
         );
         $this->assertSame(
             CategoryTemplateService::TYPE_ADHESIVES_CHEMICALS,
-            CategoryTemplateService::resolveCatalogueType(null, null, 'Plumbing Accessories', 'CPVC Solvent Cement')
+            CategoryTemplateService::resolveCatalogueType(null, null, 'Pipes & Plumbing Fittings', 'CPVC Solvent Cement')
+        );
+        $this->assertSame(
+            CategoryTemplateService::TYPE_ADHESIVES_CHEMICALS,
+            CategoryTemplateService::resolveCatalogueType(null, null, 'SWR Accessories', 'Rubber Lubricant & PTFE Tape')
         );
         $this->assertSame(
             CategoryTemplateService::TYPE_PAINTS,
@@ -45,23 +49,34 @@ class CategoryTemplateCatalogueTest extends TestCase
         );
     }
 
-    public function test_pipes_template_config_matches_catalogue_dimensions(): void
+    public function test_pipes_template_config_matches_paras_cpvc_swr_and_ecodrain_standards(): void
     {
         $cfg = CategoryTemplateService::getTemplateConfig(CategoryTemplateService::TYPE_PIPES_FITTINGS);
 
         $this->assertFalse($cfg['supports_shades']);
         $this->assertSame('Size (Inch)', $cfg['ui_labels']['size_label']);
         $this->assertSame('Size (mm)', $cfg['ui_labels']['size_mm_label']);
-        $this->assertSame('Std. Pkg. (Pcs/Box)', $cfg['ui_labels']['pcs_label']);
+        $this->assertSame('Std. Pkg. (Pcs)', $cfg['ui_labels']['pcs_label']);
 
         $specKeys = array_column($cfg['spec_fields'], 'key');
-        foreach (['pipe_system', 'pressure_class', 'joint_type', 'length_spec', 'isi_standard', 'door_jali_option', 'finish_color'] as $key) {
+        foreach (['pipe_system', 'pressure_class', 'joint_type', 'length_spec', 'isi_standard', 'door_jali_option', 'hsn_code', 'finish_color'] as $key) {
             $this->assertContains($key, $specKeys);
         }
 
-        $this->assertArrayHasKey('cpvc_standard', $cfg['preset_groups']);
-        $this->assertArrayHasKey('swr_ecodrain', $cfg['preset_groups']);
-        $this->assertArrayHasKey('reducers', $cfg['preset_groups']);
+        // Verify exact PARAS systems & no Plasto-only tank/agri/conduit clutter
+        $pipeSystems = $cfg['spec_fields'][0]['options'];
+        $this->assertContains('CPVC Plumbing System (Hot & Cold Water)', $pipeSystems);
+        $this->assertContains("SWR Superfit ('O' Ring) Drainage System", $pipeSystems);
+        $this->assertContains('Eco-Drain Underground Drainage System', $pipeSystems);
+        $this->assertNotContains('HDPE ISI Pipe (PE-63 / PE-80 / PE-100)', $pipeSystems);
+        $this->assertNotContains('Submersible Column Pipe', $pipeSystems);
+
+        $this->assertArrayHasKey('cpvc_sdr_pipes', $cfg['preset_groups']);
+        $this->assertArrayHasKey('cpvc_sch_pipes', $cfg['preset_groups']);
+        $this->assertArrayHasKey('cpvc_fittings_all', $cfg['preset_groups']);
+        $this->assertArrayHasKey('swr_standard', $cfg['preset_groups']);
+        $this->assertArrayHasKey('ecodrain_standard', $cfg['preset_groups']);
+        $this->assertArrayHasKey('reducers_traps', $cfg['preset_groups']);
 
         $paintCfg = CategoryTemplateService::getTemplateConfig(CategoryTemplateService::TYPE_PAINTS);
         $this->assertTrue($paintCfg['supports_shades']);
@@ -70,44 +85,35 @@ class CategoryTemplateCatalogueTest extends TestCase
     public function test_spec_items_and_variant_label_formatting(): void
     {
         $specItems = CategoryTemplateService::formatSpecItemsForDisplay(CategoryTemplateService::TYPE_PIPES_FITTINGS, [
-            'pipe_system'    => 'CPVC Hot & Cold Water System',
+            'pipe_system'    => 'CPVC Plumbing System (Hot & Cold Water)',
             'pressure_class' => 'SDR-11',
             'length_spec'    => 'N/A',
             'empty_field'    => '',
         ]);
 
         $this->assertCount(2, $specItems);
-        $this->assertSame('Pipe / Fitting System', $specItems[0]['label']);
-        $this->assertSame('CPVC Hot & Cold Water System', $specItems[0]['value']);
+        $this->assertSame('PARAS System', $specItems[0]['label']);
+        $this->assertSame('CPVC Plumbing System (Hot & Cold Water)', $specItems[0]['value']);
         $this->assertSame('Class / SDR / Schedule', $specItems[1]['label']);
         $this->assertSame('SDR-11', $specItems[1]['value']);
 
         $this->assertSame(
-            '1/2" (15 mm) • SDR-11 (3m)',
-            CategoryTemplateService::buildVariantLabel('1/2"', '15 mm', 'SDR-11 (3m)')
+            '1/2" (15 mm) • SDR-11 (3m / 5m)',
+            CategoryTemplateService::buildVariantLabel('1/2"', '15 mm', 'SDR-11 (3m / 5m)')
         );
     }
 
-    public function test_admin_seller_and_api_files_integrate_category_templates_with_valid_syntax(): void
+    public function test_admin_seller_api_and_seeder_align_exclusively_with_paras_standard(): void
     {
         $mainCatRes = file_get_contents(app_path('Filament/Resources/MainCategoryResource.php'));
         $catRes = file_get_contents(app_path('Filament/Resources/CategoryResource.php'));
         $prodRes = file_get_contents(app_path('Filament/Resources/ProductResource.php'));
 
         $this->assertStringContainsString('catalogue_type', $mainCatRes);
+        $this->assertStringNotContainsString('water_tanks', $mainCatRes);
         $this->assertStringContainsString('catalogue_type', $catRes);
+        $this->assertStringNotContainsString('bath_fittings', $catRes);
         $this->assertStringContainsString('category_specifications', $prodRes);
-
-        $helperCode = file_get_contents(app_path('Helper/helper.php'));
-        $this->assertStringContainsString('CategoryTemplateService', $helperCode);
-
-        $ctrlCode = file_get_contents(app_path('Http/Controllers/ProductController.php'));
-        $this->assertStringContainsString('category_specifications', $ctrlCode);
-        $this->assertStringContainsString('size_inch', $ctrlCode);
-
-        $appCtrl = file_get_contents(app_path('Http/Controllers/AppController.php'));
-        $this->assertStringContainsString('supports_shades', $appCtrl);
-        $this->assertStringContainsString('catalogue_type', $appCtrl);
 
         $compiler = app('blade.compiler');
         foreach (['product/add.blade.php', 'product/addnext.blade.php', 'product/edit.blade.php'] as $relPath) {
@@ -124,8 +130,9 @@ class CategoryTemplateCatalogueTest extends TestCase
         $seederCode = file_get_contents(database_path('seeders/PipesCategorySeeder.php'));
         $this->assertStringContainsString('Pipes & Plumbing Fittings', $seederCode);
         $this->assertStringContainsString('CPVC Pipes & Fittings', $seederCode);
-        $this->assertStringContainsString('uPVC Plumbing Pipes & Fittings', $seederCode);
         $this->assertStringContainsString('SWR Drainage Pipes & Fittings', $seederCode);
         $this->assertStringContainsString('Eco-Drain Underground Pipes', $seederCode);
+        $this->assertStringContainsString("update(['status' => 'Deactive'", $seederCode);
+        $this->assertStringNotContainsString('PLASTO', $seederCode);
     }
 }

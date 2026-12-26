@@ -56,7 +56,7 @@ class CategoryResource extends Resource
                     ->label('Product Process / Catalogue Template')
                     ->placeholder('Inherit from Main Category / Auto-detect')
                     ->options(\App\Services\CategoryTemplateService::catalogueTypeOptions())
-                    ->helperText('Overrides Main Category template when set (e.g. Pipes & Fittings, Water Tanks, Paints).')
+                    ->helperText('Overrides Main Category template when set (PARAS Pipes & Fittings, Solvent/Sealants, or Paints).')
                     ->dehydrated(function () {
                         \App\Services\CategoryTemplateService::ensureSchemaColumnsExist();
                         return \Illuminate\Support\Facades\Schema::hasColumn('categories', 'catalogue_type');
@@ -94,17 +94,13 @@ class CategoryResource extends Resource
                     ->getStateUsing(fn (Category $record): string => \App\Services\CategoryTemplateService::resolveCatalogueType((int) ($record->maincategory_id ?? 0), (int) $record->id, $record->maincategory?->name, $record->name))
                     ->enum([
                         'paints'              => 'Paints',
-                        'pipes_fittings'      => 'Pipes & Fittings',
-                        'water_tanks'         => 'Water Tanks',
-                        'bath_fittings'       => 'Bath Fittings',
-                        'adhesives_chemicals' => 'Adhesives',
+                        'pipes_fittings'      => 'PARAS Pipes & Fittings',
+                        'adhesives_chemicals' => 'Solvent / Lubricant',
                         'general'             => 'General',
                     ])
                     ->colors([
                         'primary'   => 'paints',
                         'success'   => 'pipes_fittings',
-                        'info'      => 'water_tanks',
-                        'warning'   => 'bath_fittings',
                         'secondary' => 'adhesives_chemicals',
                     ]),
                 TextInputColumn::make('commission_rate')
