@@ -785,13 +785,9 @@
                                         <label class="form-label small fw-semibold mb-1">{{ $resolvedTemplateCfg['ui_labels']['spec_label'] ?? 'Series / Spec' }}</label>
                                         <input type="text" class="form-control form-control-sm" name="variant_spec" placeholder="e.g. SDR-11 (3m)">
                                     </div>
-                                    <div class="col-md-1 col-6">
+                                    <div class="col-md-2 col-6">
                                         <label class="form-label small fw-semibold mb-1">Std. Pkg.</label>
                                         <input type="number" min="1" class="form-control form-control-sm" name="pcs_per_box" value="1">
-                                    </div>
-                                    <div class="col-md-1 col-6">
-                                        <label class="form-label small fw-semibold mb-1">Code</label>
-                                        <input type="text" class="form-control form-control-sm" name="item_code" placeholder="Opt.">
                                     </div>
                                 @else
                                     <div class="col-md-2 col-6">
@@ -963,14 +959,7 @@
                                             </div>
                                         </td>
                                         <td>
-                                            <div class="row g-1">
-                                                <div class="col-7">
-                                                    <input type="text" class="form-control form-control-sm" id="variant_spec{{$bxp->id}}" value="{{ $bxp->variant_spec ?? '' }}" placeholder="Series / SDR / Class">
-                                                </div>
-                                                <div class="col-5">
-                                                    <input type="text" class="form-control form-control-sm" id="item_code{{$bxp->id}}" value="{{ $bxp->item_code ?? '' }}" placeholder="Code">
-                                                </div>
-                                            </div>
+                                            <input type="text" class="form-control form-control-sm" id="variant_spec{{$bxp->id}}" value="{{ $bxp->variant_spec ?? '' }}" placeholder="Series / SDR / Class">
                                         </td>
                                         <td>
                                             <div class="d-flex align-items-center gap-1">

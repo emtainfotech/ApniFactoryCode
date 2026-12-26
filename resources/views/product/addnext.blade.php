@@ -279,7 +279,6 @@
                                                     <th>{{ $resolvedTemplateCfg['ui_labels']['spec_label'] ?? 'Series / Spec' }}</th>
                                                     <th>{{ $resolvedTemplateCfg['ui_labels']['color_finish_label'] ?? 'Finish' }}</th>
                                                     <th>{{ $resolvedTemplateCfg['ui_labels']['pcs_label'] ?? 'Std. Pkg.' }}</th>
-                                                    <th>{{ $resolvedTemplateCfg['ui_labels']['code_label'] ?? 'Code' }}</th>
                                                     <th style="min-width: 125px;">Factory Price (₹)</th>
                                                     <th style="min-width: 125px;">Display Price (₹ Locked)</th>
                                                     <th style="min-width: 105px;">MRP (₹)</th>
@@ -820,7 +819,6 @@ function renderNonPaintVariantsTable() {
                 <td><input type="text" class="form-control form-control-sm" value="${escapeHtml(row.spec)}" oninput="nonPaintVariants[${idx}].spec=this.value"></td>
                 <td><input type="text" class="form-control form-control-sm" value="${escapeHtml(row.finish)}" oninput="nonPaintVariants[${idx}].finish=this.value"></td>
                 <td><input type="number" min="1" class="form-control form-control-sm text-center" value="${row.pcs}" oninput="nonPaintVariants[${idx}].pcs=parseInt(this.value,10)||1"></td>
-                <td><input type="text" class="form-control form-control-sm" value="${escapeHtml(row.code)}" oninput="nonPaintVariants[${idx}].code=this.value"></td>
                 <td>
                     <div class="input-group input-group-sm">
                         <span class="input-group-text">₹</span>

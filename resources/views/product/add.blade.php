@@ -207,7 +207,6 @@
                                                                 <th id="thSpecLabel" style="min-width: 140px;">Series / Length / Spec</th>
                                                                 <th id="thFinishLabel" style="min-width: 130px;">Finish / Color</th>
                                                                 <th id="thPcsLabel" style="width: 115px;">Std. Pkg. (Pcs)</th>
-                                                                <th id="thCodeLabel" style="width: 115px;">Catalog Code</th>
                                                                 <th style="width: 55px;">Del</th>
                                                             </tr>
                                                         </thead>
@@ -475,7 +474,6 @@ function renderDynamicCategoryBuilder() {
     if (document.getElementById('thSpecLabel')) document.getElementById('thSpecLabel').textContent = ui.spec_label || 'Series / Class';
     if (document.getElementById('thFinishLabel')) document.getElementById('thFinishLabel').textContent = ui.color_finish_label || 'Finish / Color';
     if (document.getElementById('thPcsLabel')) document.getElementById('thPcsLabel').textContent = ui.pcs_label || 'Std. Pkg. (Pcs)';
-    if (document.getElementById('thCodeLabel')) document.getElementById('thCodeLabel').textContent = ui.code_label || 'Catalog Code';
 
     // Render preset bulk group buttons
     const presetBar = document.getElementById('dynamicPresetButtonsBar');
@@ -603,7 +601,6 @@ function renderDynamicVariantRows() {
                 <input type="text" list="${finishListId}" class="form-control form-control-sm" value="${escapeHtml(row.finish)}" placeholder="Color/Finish" oninput="updateDynamicVariantField(${idx}, 'finish', this.value)">
             </td>
             <td><input type="number" min="1" class="form-control form-control-sm text-center" value="${parseInt(row.pcs || 1, 10)}" oninput="updateDynamicVariantField(${idx}, 'pcs', this.value)"></td>
-            <td><input type="text" class="form-control form-control-sm" value="${escapeHtml(row.code)}" placeholder="Optional" oninput="updateDynamicVariantField(${idx}, 'code', this.value)"></td>
             <td class="text-center">
                 <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="removeDynamicVariantRow(${idx})">&times;</button>
             </td>
