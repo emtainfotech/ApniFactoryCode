@@ -95,12 +95,14 @@ class CategoryResource extends Resource
                     ->enum([
                         'paints'              => 'Paints',
                         'pipes_fittings'      => 'PARAS Pipes & Fittings',
+                        'tirpal_tarpaulin'    => 'Tirpal / Tarpaulin',
                         'adhesives_chemicals' => 'Solvent / Lubricant',
                         'general'             => 'General',
                     ])
                     ->colors([
                         'primary'   => 'paints',
                         'success'   => 'pipes_fittings',
+                        'warning'   => 'tirpal_tarpaulin',
                         'secondary' => 'adhesives_chemicals',
                     ]),
                 TextInputColumn::make('commission_rate')

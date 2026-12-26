@@ -70,7 +70,7 @@ HTML)
 
         // Self-healing schema check: runs once per deployment (cached via sentinel file) to avoid per-request metadata queries
         try {
-            $schemaFlag = storage_path('framework/schema_bootstrapped_20261226_v19.flag');
+            $schemaFlag = storage_path('framework/schema_bootstrapped_20261226_v20.flag');
             $shouldRunSchemaCheck = app()->runningUnitTests() || !file_exists($schemaFlag);
 
             if ($shouldRunSchemaCheck) {
@@ -91,6 +91,13 @@ HTML)
                         $m12 = include base_path('database/migrations/2026_12_26_100002_seed_pipes_test_categories.php');
                         if (is_object($m12) && method_exists($m12, 'up')) {
                             $m12->up();
+                        }
+                    }
+                    if (\Illuminate\Support\Facades\Schema::hasTable('main_categories') &&
+                        !\Illuminate\Support\Facades\DB::table('main_categories')->where('name', 'Tirpal / Tarpaulin')->exists()) {
+                        $mTirpal = include base_path('database/migrations/2026_12_26_150001_seed_tirpal_categories.php');
+                        if (is_object($mTirpal) && method_exists($mTirpal, 'up')) {
+                            $mTirpal->up();
                         }
                     }
                 } catch (\Throwable $e) {
@@ -267,6 +274,7 @@ HTML)
                     \Illuminate\Support\Facades\Schema::hasColumn('users', 'mobile') &&
                     \Illuminate\Support\Facades\Schema::hasColumn('users', 'role') &&
                     \Illuminate\Support\Facades\DB::table('categories')->where('name', 'CPVC Pipes & Fittings')->exists() &&
+                    \Illuminate\Support\Facades\DB::table('main_categories')->where('name', 'Tirpal / Tarpaulin')->exists() &&
                     !\Illuminate\Support\Facades\DB::table('categories')->where('name', 'uPVC Plumbing Pipes & Fittings')->where('status', 'Active')->exists() &&
                     !\Illuminate\Support\Facades\DB::table('products')->whereNull('created_at')->exists()) {
                     @file_put_contents($schemaFlag, date('c'));

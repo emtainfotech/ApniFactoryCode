@@ -11,6 +11,7 @@ class CategoryTemplateService
 {
     public const TYPE_PAINTS = 'paints';
     public const TYPE_PIPES_FITTINGS = 'pipes_fittings';
+    public const TYPE_TIRPAL = 'tirpal_tarpaulin';
     public const TYPE_ADHESIVES_CHEMICALS = 'adhesives_chemicals';
     public const TYPE_GENERAL = 'general';
 
@@ -54,6 +55,7 @@ class CategoryTemplateService
         return [
             self::TYPE_PAINTS              => 'Paints & Coatings (Shade Cards & Pack Litres)',
             self::TYPE_PIPES_FITTINGS      => 'PARAS Pipes & Fittings (CPVC, SWR & Eco-Drain)',
+            self::TYPE_TIRPAL              => 'Tirpal / Tarpaulin (Cut Sizes Ft × Ft, Area Sq.Ft & GSM)',
             self::TYPE_ADHESIVES_CHEMICALS => 'CPVC Solvent Cement, PTFE Tape & Rubber Lubricant',
             self::TYPE_GENERAL             => 'General Hardware & Industrial',
         ];
@@ -104,6 +106,9 @@ class CategoryTemplateService
 
         $haystack = strtolower(trim(($catName ?? '') . ' ' . ($mainCatName ?? '')));
         if ($haystack !== '') {
+            if (preg_match('/\b(tirpal|tarpaulin|silpaulin|pond\s*liner|biofloc|shade\s*net|canvas\s*sheet|uv\s*film)\b/i', $haystack)) {
+                return self::TYPE_TIRPAL;
+            }
             if (preg_match('/\b(solvent\s*cement|rubber\s*lubricant|sealant|ptfe|thread\s*sealant)\b/i', $haystack)) {
                 return self::TYPE_ADHESIVES_CHEMICALS;
             }
@@ -369,6 +374,138 @@ class CategoryTemplateService
                 ],
             ],
 
+            self::TYPE_TIRPAL => [
+                'catalogue_type'       => self::TYPE_TIRPAL,
+                'label'                => 'Tirpal / Tarpaulin',
+                'badge_text'           => 'TIRPAL / TARPAULIN',
+                'supports_shades'      => false,
+                'supports_sqft_pricing'=> true,
+                'ui_labels'            => [
+                    'variant_section_title' => 'Tirpal Cut Sizes (Ft × Ft), GSM & Std. Pkg. Matrix',
+                    'size_label'            => 'Cut Size (Ft)',
+                    'size_mm_label'         => 'Area (Sq. Ft.)',
+                    'pcs_label'             => 'Std. Pkg. (Pcs)',
+                    'spec_label'            => 'GSM / Grade',
+                    'code_label'            => 'Code',
+                    'color_finish_label'    => 'Color / Quality',
+                    'add_variant_btn'       => 'Add Cut Size Row',
+                ],
+                'finish_options' => [
+                    'Yellow / Blue (HDPE)',
+                    'Blue / Black (HDPE)',
+                    'Silver / Black (Heavy Duty)',
+                    'Orange / Green',
+                    'Virgin Milky White',
+                    'Olive Green (Cotton Canvas)',
+                    'Black (Pond Liner / LDPE)',
+                ],
+                'gsm_presets' => ['90 GSM', '120 GSM', '140 GSM', '150 GSM', '170 GSM', '200 GSM', '250 GSM', '300 GSM', '400 GSM', '500 GSM'],
+                'rate_sqft_presets' => [
+                    ['label' => '₹2.50 / sq.ft (140 GSM)', 'rate' => 2.50, 'gsm' => '140 GSM'],
+                    ['label' => '₹3.00 / sq.ft (170 GSM)', 'rate' => 3.00, 'gsm' => '170 GSM'],
+                    ['label' => '₹4.00 / sq.ft (200 GSM)', 'rate' => 4.00, 'gsm' => '200 GSM'],
+                    ['label' => '₹5.00 / sq.ft (250 GSM)', 'rate' => 5.00, 'gsm' => '250 GSM'],
+                ],
+                'spec_fields' => [],
+                'preset_groups' => [
+                    'tirpal_ready_stock' => [
+                        'label' => '+ Popular Ready-Stock Sizes (13 Sizes)',
+                        'items' => [
+                            ['inch' => '12 x 12 ft', 'mm' => '144 sq.ft',  'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '24 x 18 ft', 'mm' => '432 sq.ft',  'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '27 x 21 ft', 'mm' => '567 sq.ft',  'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '27 x 24 ft', 'mm' => '648 sq.ft',  'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '30 x 18 ft', 'mm' => '540 sq.ft',  'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '30 x 21 ft', 'mm' => '630 sq.ft',  'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '30 x 24 ft', 'mm' => '720 sq.ft',  'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '30 x 27 ft', 'mm' => '810 sq.ft',  'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '36 x 24 ft', 'mm' => '864 sq.ft',  'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '36 x 27 ft', 'mm' => '972 sq.ft',  'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '36 x 30 ft', 'mm' => '1080 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '40 x 30 ft', 'mm' => '1200 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '40 x 36 ft', 'mm' => '1440 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                        ],
+                    ],
+                    'tirpal_small' => [
+                        'label' => '+ Small & Utility Sizes (9x6 to 18x15 ft)',
+                        'items' => [
+                            ['inch' => '9 x 6 ft',   'mm' => '54 sq.ft',  'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '9 x 9 ft',   'mm' => '81 sq.ft',  'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '10 x 6 ft',  'mm' => '60 sq.ft',  'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '10 x 9 ft',  'mm' => '90 sq.ft',  'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '12 x 6 ft',  'mm' => '72 sq.ft',  'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '12 x 9 ft',  'mm' => '108 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '12 x 10 ft', 'mm' => '120 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '12 x 12 ft', 'mm' => '144 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '15 x 6 ft',  'mm' => '90 sq.ft',  'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '15 x 9 ft',  'mm' => '135 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '15 x 12 ft', 'mm' => '180 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '18 x 12 ft', 'mm' => '216 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '18 x 15 ft', 'mm' => '270 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                        ],
+                    ],
+                    'tirpal_medium' => [
+                        'label' => '+ Commercial Sizes (21x12 to 30x30 ft)',
+                        'items' => [
+                            ['inch' => '21 x 12 ft', 'mm' => '252 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '21 x 15 ft', 'mm' => '315 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '21 x 18 ft', 'mm' => '378 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '24 x 12 ft', 'mm' => '288 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '24 x 15 ft', 'mm' => '360 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '24 x 18 ft', 'mm' => '432 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '27 x 21 ft', 'mm' => '567 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '27 x 12 ft', 'mm' => '324 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '27 x 15 ft', 'mm' => '405 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '27 x 18 ft', 'mm' => '486 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '27 x 24 ft', 'mm' => '648 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '30 x 12 ft', 'mm' => '360 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '30 x 18 ft', 'mm' => '540 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '30 x 21 ft', 'mm' => '630 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '30 x 24 ft', 'mm' => '720 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '30 x 27 ft', 'mm' => '810 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '30 x 30 ft', 'mm' => '900 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                        ],
+                    ],
+                    'tirpal_large' => [
+                        'label' => '+ Industrial Sizes (36x12 to 80x30 ft)',
+                        'items' => [
+                            ['inch' => '36 x 12 ft', 'mm' => '432 sq.ft',  'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '36 x 15 ft', 'mm' => '540 sq.ft',  'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '36 x 18 ft', 'mm' => '648 sq.ft',  'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '36 x 24 ft', 'mm' => '864 sq.ft',  'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '36 x 27 ft', 'mm' => '972 sq.ft',  'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '36 x 30 ft', 'mm' => '1080 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '40 x 12 ft', 'mm' => '480 sq.ft',  'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '40 x 27 ft', 'mm' => '1080 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '40 x 30 ft', 'mm' => '1200 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '40 x 36 ft', 'mm' => '1440 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '50 x 30 ft', 'mm' => '1500 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                            ['inch' => '80 x 30 ft', 'mm' => '2400 sq.ft', 'pcs' => 1, 'spec' => '140 GSM'],
+                        ],
+                    ],
+                ],
+                'individual_sizes' => [
+                    ['inch' => '9 x 6 ft',   'mm' => '54 sq.ft',   'pcs' => 1],
+                    ['inch' => '9 x 9 ft',   'mm' => '81 sq.ft',   'pcs' => 1],
+                    ['inch' => '12 x 9 ft',  'mm' => '108 sq.ft',  'pcs' => 1],
+                    ['inch' => '12 x 12 ft', 'mm' => '144 sq.ft',  'pcs' => 1],
+                    ['inch' => '15 x 12 ft', 'mm' => '180 sq.ft',  'pcs' => 1],
+                    ['inch' => '18 x 12 ft', 'mm' => '216 sq.ft',  'pcs' => 1],
+                    ['inch' => '21 x 15 ft', 'mm' => '315 sq.ft',  'pcs' => 1],
+                    ['inch' => '24 x 18 ft', 'mm' => '432 sq.ft',  'pcs' => 1],
+                    ['inch' => '27 x 21 ft', 'mm' => '567 sq.ft',  'pcs' => 1],
+                    ['inch' => '30 x 18 ft', 'mm' => '540 sq.ft',  'pcs' => 1],
+                    ['inch' => '30 x 24 ft', 'mm' => '720 sq.ft',  'pcs' => 1],
+                    ['inch' => '30 x 30 ft', 'mm' => '900 sq.ft',  'pcs' => 1],
+                    ['inch' => '36 x 24 ft', 'mm' => '864 sq.ft',  'pcs' => 1],
+                    ['inch' => '36 x 30 ft', 'mm' => '1080 sq.ft', 'pcs' => 1],
+                    ['inch' => '40 x 30 ft', 'mm' => '1200 sq.ft', 'pcs' => 1],
+                    ['inch' => '40 x 36 ft', 'mm' => '1440 sq.ft', 'pcs' => 1],
+                    ['inch' => '50 x 30 ft', 'mm' => '1500 sq.ft', 'pcs' => 1],
+                    ['inch' => '80 x 30 ft', 'mm' => '2400 sq.ft', 'pcs' => 1],
+                ],
+            ],
+
             self::TYPE_ADHESIVES_CHEMICALS => [
                 'catalogue_type'  => self::TYPE_ADHESIVES_CHEMICALS,
                 'label'           => 'CPVC Solvent Cement, PTFE Tape & Rubber Lubricant',
@@ -577,16 +714,22 @@ class CategoryTemplateService
 
         $parts = [];
         if ($inch !== '' && $mm !== '') {
-            $cleanInch = trim((string) preg_replace('/\s*(?:"|inch(?:es)?)$/i', '', $inch));
-            if (preg_match('/^[0-9]+(?:\s+[0-9]+\/[0-9]+|\/[0-9]+|\.[0-9]+)?(?:\s*x\s*[0-9]+(?:\s+[0-9]+\/[0-9]+|\/[0-9]+|\.[0-9]+)?)?$/i', $cleanInch)) {
-                $cleanInch .= ' inch';
+            if (preg_match('/\bft\b/i', $inch) || preg_match('/\bsq\.?\s*ft\b/i', $mm)) {
+                $cleanInch = preg_match('/\bft\b/i', $inch) ? $inch : "{$inch} ft";
+                $cleanMm = preg_match('/\bsq\.?\s*ft\b/i', $mm) ? $mm : "{$mm} sq.ft";
+                $parts[] = "{$cleanInch} / {$cleanMm}";
             } else {
-                $cleanInch = $inch;
+                $cleanInch = trim((string) preg_replace('/\s*(?:"|inch(?:es)?)$/i', '', $inch));
+                if (preg_match('/^[0-9]+(?:\s+[0-9]+\/[0-9]+|\/[0-9]+|\.[0-9]+)?(?:\s*x\s*[0-9]+(?:\s+[0-9]+\/[0-9]+|\/[0-9]+|\.[0-9]+)?)?$/i', $cleanInch)) {
+                    $cleanInch .= ' inch';
+                } else {
+                    $cleanInch = $inch;
+                }
+                $cleanMm = preg_match('/^[0-9]+(?:\.[0-9]+)?(?:\s*x\s*[0-9]+(?:\.[0-9]+)?)?$/i', $mm)
+                    ? (preg_replace('/\s*x\s*/i', 'x', $mm) . ' mm')
+                    : $mm;
+                $parts[] = \App\Helper\Helper::formatSizeInchMm("{$cleanInch} / {$cleanMm}");
             }
-            $cleanMm = preg_match('/^[0-9]+(?:\.[0-9]+)?(?:\s*x\s*[0-9]+(?:\.[0-9]+)?)?$/i', $mm)
-                ? (preg_replace('/\s*x\s*/i', 'x', $mm) . ' mm')
-                : $mm;
-            $parts[] = \App\Helper\Helper::formatSizeInchMm("{$cleanInch} / {$cleanMm}");
         } elseif ($inch !== '') {
             $parts[] = \App\Helper\Helper::formatSizeInchMm($inch);
         } elseif ($mm !== '') {

@@ -12,6 +12,7 @@ class CategoryTemplateCatalogueTest extends TestCase
         $options = CategoryTemplateService::catalogueTypeOptions();
         $this->assertArrayHasKey(CategoryTemplateService::TYPE_PAINTS, $options);
         $this->assertArrayHasKey(CategoryTemplateService::TYPE_PIPES_FITTINGS, $options);
+        $this->assertArrayHasKey(CategoryTemplateService::TYPE_TIRPAL, $options);
         $this->assertArrayHasKey(CategoryTemplateService::TYPE_ADHESIVES_CHEMICALS, $options);
         $this->assertArrayHasKey(CategoryTemplateService::TYPE_GENERAL, $options);
         $this->assertArrayNotHasKey('water_tanks', $options);
@@ -28,6 +29,14 @@ class CategoryTemplateCatalogueTest extends TestCase
         $this->assertSame(
             CategoryTemplateService::TYPE_PIPES_FITTINGS,
             CategoryTemplateService::resolveCatalogueType(null, null, 'Pipes & Plumbing Fittings', 'Eco-Drain Underground Pipes')
+        );
+        $this->assertSame(
+            CategoryTemplateService::TYPE_TIRPAL,
+            CategoryTemplateService::resolveCatalogueType(null, null, 'Tirpal / Tarpaulin', 'HDPE & LDPE Tirpal (Tarpaulin)')
+        );
+        $this->assertSame(
+            CategoryTemplateService::TYPE_TIRPAL,
+            CategoryTemplateService::resolveCatalogueType(null, null, 'Industrial Covers', 'Silpaulin Cross-Laminated Sheet')
         );
         $this->assertSame(
             CategoryTemplateService::TYPE_ADHESIVES_CHEMICALS,
@@ -110,6 +119,22 @@ class CategoryTemplateCatalogueTest extends TestCase
         $this->assertSame('1 Ltr', \App\Helper\Helper::formatSizeInchMm('1 Ltr'));
         $this->assertSame(-1, \App\Helper\Helper::comparePackSize('1/2 inch / 15 mm', 50, '8 inch / 200 mm', 4, false));
         $this->assertSame(-1, \App\Helper\Helper::comparePackSize('8 inch / 200 mm', 4, '4 inch / 110 mm', 32, true));
+
+        // Tirpal template assertions (42 cut sizes, Sq.Ft rate presets, and ft / sq.ft labels)
+        $tirpalCfg = CategoryTemplateService::getTemplateConfig(CategoryTemplateService::TYPE_TIRPAL);
+        $this->assertFalse($tirpalCfg['supports_shades']);
+        $this->assertTrue($tirpalCfg['supports_sqft_pricing']);
+        $this->assertSame('Cut Size (Ft)', $tirpalCfg['ui_labels']['size_label']);
+        $this->assertSame('Area (Sq. Ft.)', $tirpalCfg['ui_labels']['size_mm_label']);
+        $this->assertCount(13, $tirpalCfg['preset_groups']['tirpal_ready_stock']['items']);
+        $this->assertCount(13, $tirpalCfg['preset_groups']['tirpal_small']['items']);
+        $this->assertCount(17, $tirpalCfg['preset_groups']['tirpal_medium']['items']);
+        $this->assertCount(12, $tirpalCfg['preset_groups']['tirpal_large']['items']);
+        $this->assertSame(
+            '12 x 9 ft / 108 sq.ft • 140 GSM',
+            CategoryTemplateService::buildVariantLabel('12 x 9 ft', '108 sq.ft', '140 GSM')
+        );
+        $this->assertSame(-1, \App\Helper\Helper::comparePackSize('9 x 6 ft / 54 sq.ft', 1, '80 x 30 ft / 2400 sq.ft', 1, false));
     }
 
     public function test_admin_seller_api_and_seeder_align_exclusively_with_paras_standard(): void
@@ -143,5 +168,13 @@ class CategoryTemplateCatalogueTest extends TestCase
         $this->assertStringContainsString('Eco-Drain Underground Pipes', $seederCode);
         $this->assertStringContainsString("update(['status' => 'Deactive'", $seederCode);
         $this->assertStringNotContainsString('PLASTO', $seederCode);
+
+        $tirpalSeederCode = file_get_contents(database_path('seeders/TirpalCategorySeeder.php'));
+        $this->assertStringContainsString('Tirpal / Tarpaulin', $tirpalSeederCode);
+        $this->assertStringContainsString('HDPE & LDPE Tirpal (Tarpaulin)', $tirpalSeederCode);
+        $this->assertStringContainsString('Silpaulin Cross-Laminated Tirpal', $tirpalSeederCode);
+        $this->assertStringContainsString('PVC Coated Nylon Tirpal', $tirpalSeederCode);
+        $this->assertStringContainsString('Cotton Canvas Waterproof Tirpal', $tirpalSeederCode);
+        $this->assertStringContainsString('Agri Pond Liner, Shade Net & UV Film', $tirpalSeederCode);
     }
 }

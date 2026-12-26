@@ -250,6 +250,13 @@
                                         <small class="text-muted">Enter Factory Price per size/Std. Pkg.; Customer Display Price calculates automatically.</small>
                                     </div>
                                     <div class="d-flex flex-wrap align-items-center gap-2">
+                                        @if(!empty($resolvedTemplateCfg['supports_sqft_pricing']))
+                                            <div class="input-group input-group-sm" style="width: 245px;">
+                                                <span class="input-group-text bg-light fw-semibold">₹/Sq.Ft</span>
+                                                <input type="number" step="0.01" min="0" id="tirpalRatePerSqftInput" class="form-control text-center fw-bold" placeholder="e.g. 2.50">
+                                                <button type="button" class="btn btn-primary fw-semibold" onclick="applyTirpalRatePerSqft()">Apply All</button>
+                                            </div>
+                                        @endif
                                         <input type="checkbox" class="btn-check" id="nonPaintGstToggle" autocomplete="off" onchange="toggleNonPaintGst(this.checked)">
                                         <label class="btn btn-sm btn-outline-warning text-dark fw-semibold" for="nonPaintGstToggle">
                                             <i class="fa-solid fa-percent me-1"></i> GST Included in Price
@@ -268,6 +275,16 @@
                                         </button>
                                     </div>
                                 </div>
+                                @if(!empty($resolvedTemplateCfg['supports_sqft_pricing']) && !empty($resolvedTemplateCfg['rate_sqft_presets']))
+                                    <div class="px-3 py-2 bg-light border-bottom d-flex flex-wrap align-items-center gap-2">
+                                        <span class="small fw-semibold text-dark"><i class="fa-solid fa-calculator text-primary me-1"></i> Quick Rate Per Sq. Ft.:</span>
+                                        @foreach($resolvedTemplateCfg['rate_sqft_presets'] as $presetRate)
+                                            <button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 small fw-semibold" onclick="applyTirpalRatePerSqft({{ (float) $presetRate['rate'] }}, '{{ addslashes((string) $presetRate['gsm']) }}')">
+                                                {{ $presetRate['label'] }}
+                                            </button>
+                                        @endforeach
+                                    </div>
+                                @endif
                                 <div class="card-body p-0">
                                     <div class="table-responsive">
                                         <table class="table table-bordered table-sm align-middle mb-0 text-center">
@@ -803,14 +820,56 @@ let nonPaintVariants = @json($incomingCategoryVariants).map(v => ({
 let nonPaintGstIncluded = false;
 let nonPaintGstRate = defaultTaxRate;
 
+function extractTirpalAreaSqFt(row) {
+    const mmStr = String((row && row.mm) || '');
+    const areaMatch = mmStr.match(/([0-9]+(?:\.[0-9]+)?)\s*(?:sq\.?\s*ft|sqft)?/i);
+    if (areaMatch) {
+        const parsed = parseFloat(areaMatch[1]);
+        if (parsed > 0) return parsed;
+    }
+    const dimMatch = String((row && row.inch) || '').match(/(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)/i);
+    if (dimMatch) {
+        return Math.round(parseFloat(dimMatch[1]) * parseFloat(dimMatch[2]) * 100) / 100;
+    }
+    return 0;
+}
+
+function applyTirpalRatePerSqft(rateOverride = null, gsmOverride = '') {
+    const inp = document.getElementById('tirpalRatePerSqftInput');
+    let rate = rateOverride !== null ? parseFloat(rateOverride) : parseFloat(inp ? inp.value : '');
+    if (!rate || rate <= 0) {
+        alert('Please enter a valid Rate Per Sq. Ft. (e.g. 2.50, 3.00, 4.00, 5.00).');
+        return;
+    }
+    if (inp && rateOverride !== null) inp.value = rate.toFixed(2);
+
+    nonPaintVariants.forEach(row => {
+        const sqft = extractTirpalAreaSqFt(row);
+        if (sqft > 0) {
+            row.seller_price = Math.round(sqft * rate).toString();
+            if (!row.mm) row.mm = sqft + ' sq.ft';
+        }
+        if (gsmOverride) {
+            row.spec = gsmOverride;
+        }
+    });
+    renderNonPaintVariantsTable();
+}
+
 function renderNonPaintVariantsTable() {
     const tbody = document.getElementById('nonPaintPricingTbody');
     if (!tbody || !isStructuredNonPaint) return;
+
+    const isTirpalMode = '{{ $resolvedCatType }}' === 'tirpal_tarpaulin';
 
     tbody.innerHTML = nonPaintVariants.map((row, idx) => {
         const dp = calcDisplayPrice(row.seller_price, nonPaintGstIncluded, nonPaintGstRate);
         row.price = dp;
         const exGst = nonPaintGstIncluded ? calcExGstBase(row.seller_price, nonPaintGstIncluded, nonPaintGstRate) : '';
+        const areaSqft = isTirpalMode ? extractTirpalAreaSqFt(row) : 0;
+        const ratePerSqft = (areaSqft > 0 && parseFloat(row.seller_price) > 0)
+            ? (parseFloat(row.seller_price) / areaSqft).toFixed(2)
+            : '';
         return `
             <tr>
                 <td class="text-muted small">${idx + 1}</td>
@@ -824,7 +883,7 @@ function renderNonPaintVariantsTable() {
                         <span class="input-group-text">₹</span>
                         <input type="number" step="0.01" min="0" class="form-control form-control-sm text-end fw-semibold" value="${row.seller_price}" placeholder="0.00" oninput="handleNonPaintPriceChange(${idx}, this.value)" required>
                     </div>
-                    <div class="small text-success" id="np_exgst_${idx}" style="font-size:10px;">${exGst ? 'Ex-GST: ₹' + exGst : ''}</div>
+                    <div class="small text-success" id="np_exgst_${idx}" style="font-size:10px;">${exGst ? 'Ex-GST: ₹' + exGst : (ratePerSqft ? '₹' + ratePerSqft + '/sq.ft' : '')}</div>
                 </td>
                 <td>
                     <input type="number" step="0.01" class="form-control form-control-sm text-end display-price-blocked" id="np_disp_${idx}" value="${dp}" placeholder="Auto" readonly tabindex="-1">

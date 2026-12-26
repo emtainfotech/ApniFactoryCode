@@ -195,6 +195,7 @@
                                             </div>
                                             <div class="card-body p-3">
                                                 <div id="dynamicPresetButtonsBar" class="d-flex flex-wrap gap-2 mb-2"></div>
+                                                <div id="dynamicGsmBar" class="d-flex flex-wrap gap-1 mb-2 p-2 bg-light rounded border" style="display: none !important;"></div>
                                                 <div id="dynamicIndividualSizesBar" class="d-flex flex-wrap gap-1 mb-3 p-2 bg-light rounded border"></div>
 
                                                 <div class="table-responsive">
@@ -485,6 +486,20 @@ function renderDynamicCategoryBuilder() {
         }).join('');
     }
 
+    // Render GSM presets (Tirpal)
+    const gsmBar = document.getElementById('dynamicGsmBar');
+    if (gsmBar) {
+        const gsms = Array.isArray(cfg.gsm_presets) ? cfg.gsm_presets : [];
+        if (gsms.length > 0) {
+            gsmBar.style.setProperty('display', 'flex', 'important');
+            gsmBar.innerHTML = `<span class="small text-muted fw-semibold me-1 align-self-center">Set GSM for All Rows:</span>` +
+                gsms.map(g => `<button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 small fw-semibold" onclick="applyGsmToAllRows('${escapeHtml(g)}')">${escapeHtml(g)}</button>`).join('');
+        } else {
+            gsmBar.style.setProperty('display', 'none', 'important');
+            gsmBar.innerHTML = '';
+        }
+    }
+
     // Render quick single-size pills
     const singleBar = document.getElementById('dynamicIndividualSizesBar');
     if (singleBar) {
@@ -497,7 +512,7 @@ function renderDynamicCategoryBuilder() {
         } else {
             singleBar.innerHTML = `<span class="small text-muted fw-semibold me-1 align-self-center">Quick Add Size:</span>` +
                 items.map(it =>
-                    `<button type="button" class="btn btn-xs btn-light border py-0 px-2 small" onclick="addDynamicVariantPresetRow('${escapeHtml(it.inch)}', '${escapeHtml(it.mm || '')}', ${parseInt(it.pcs || 1, 10)}, '')">+ ${escapeHtml(it.inch)}${it.mm ? ' (' + escapeHtml(it.mm) + ')' : ''}</button>`
+                    `<button type="button" class="btn btn-xs btn-light border py-0 px-2 small" onclick="addDynamicVariantPresetRow('${escapeHtml(it.inch)}', '${escapeHtml(it.mm || '')}', ${parseInt(it.pcs || 1, 10)}, '')">+ ${escapeHtml(it.inch)}${it.mm ? ' / ' + escapeHtml(it.mm) : ''}</button>`
                 ).join('');
         }
     }
@@ -576,9 +591,27 @@ function clearDynamicVariantRows() {
     renderDynamicVariantRows();
 }
 
+function applyGsmToAllRows(gsmLabel) {
+    if (!dynamicVariants.length) return;
+    dynamicVariants.forEach(r => { r.spec = gsmLabel; });
+    renderDynamicVariantRows();
+}
+
 function updateDynamicVariantField(idx, field, val) {
-    if (dynamicVariants[idx]) {
-        dynamicVariants[idx][field] = field === 'pcs' ? (parseInt(val, 10) || 1) : val;
+    if (!dynamicVariants[idx]) return;
+    dynamicVariants[idx][field] = field === 'pcs' ? (parseInt(val, 10) || 1) : val;
+
+    if (field === 'inch' && currentCatalogueType === 'tirpal_tarpaulin') {
+        const m = String(val || '').match(/(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)/i);
+        if (m) {
+            const area = Math.round(parseFloat(m[1]) * parseFloat(m[2]) * 100) / 100;
+            if (area > 0) {
+                dynamicVariants[idx].mm = area + ' sq.ft';
+                const rowEl = document.querySelectorAll('#dynamicVariantTableBody tr')[idx];
+                const mmInput = rowEl ? rowEl.querySelectorAll('input')[1] : null;
+                if (mmInput) mmInput.value = dynamicVariants[idx].mm;
+            }
+        }
     }
 }
 
