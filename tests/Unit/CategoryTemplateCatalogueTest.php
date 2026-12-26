@@ -98,9 +98,18 @@ class CategoryTemplateCatalogueTest extends TestCase
         $this->assertSame('SDR-11', $specItems[1]['value']);
 
         $this->assertSame(
-            '1/2" (15 mm) • SDR-11 (3m / 5m)',
+            '1/2 inch / 15 mm • SDR-11 (3m / 5m)',
             CategoryTemplateService::buildVariantLabel('1/2"', '15 mm', 'SDR-11 (3m / 5m)')
         );
+
+        $this->assertSame('8 inch / 200 mm', \App\Helper\Helper::formatSizeInchMm('8 (200)'));
+        $this->assertSame('6 inch / 160 mm', \App\Helper\Helper::formatSizeInchMm('6 (160)'));
+        $this->assertSame('4 inch / 110 mm', \App\Helper\Helper::formatSizeInchMm('4 (110)'));
+        $this->assertSame('1/2 inch / 15 mm', \App\Helper\Helper::formatSizeInchMm('1/2" (15 mm)'));
+        $this->assertSame('8 inch / 200 mm (4 pcs/ box)', \App\Helper\Helper::formatBoxPackingWithPcs('8 (200)', 4));
+        $this->assertSame('1 Ltr', \App\Helper\Helper::formatSizeInchMm('1 Ltr'));
+        $this->assertSame(-1, \App\Helper\Helper::comparePackSize('1/2 inch / 15 mm', 50, '8 inch / 200 mm', 4, false));
+        $this->assertSame(-1, \App\Helper\Helper::comparePackSize('8 inch / 200 mm', 4, '4 inch / 110 mm', 32, true));
     }
 
     public function test_admin_seller_api_and_seeder_align_exclusively_with_paras_standard(): void

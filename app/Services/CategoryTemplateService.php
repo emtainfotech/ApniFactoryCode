@@ -577,9 +577,18 @@ class CategoryTemplateService
 
         $parts = [];
         if ($inch !== '' && $mm !== '') {
-            $parts[] = "{$inch} ({$mm})";
+            $cleanInch = trim((string) preg_replace('/\s*(?:"|inch(?:es)?)$/i', '', $inch));
+            if (preg_match('/^[0-9]+(?:\s+[0-9]+\/[0-9]+|\/[0-9]+|\.[0-9]+)?(?:\s*x\s*[0-9]+(?:\s+[0-9]+\/[0-9]+|\/[0-9]+|\.[0-9]+)?)?$/i', $cleanInch)) {
+                $cleanInch .= ' inch';
+            } else {
+                $cleanInch = $inch;
+            }
+            $cleanMm = preg_match('/^[0-9]+(?:\.[0-9]+)?(?:\s*x\s*[0-9]+(?:\.[0-9]+)?)?$/i', $mm)
+                ? (preg_replace('/\s*x\s*/i', 'x', $mm) . ' mm')
+                : $mm;
+            $parts[] = \App\Helper\Helper::formatSizeInchMm("{$cleanInch} / {$cleanMm}");
         } elseif ($inch !== '') {
-            $parts[] = $inch;
+            $parts[] = \App\Helper\Helper::formatSizeInchMm($inch);
         } elseif ($mm !== '') {
             $parts[] = $mm;
         }
@@ -592,7 +601,7 @@ class CategoryTemplateService
             return implode(' • ', $parts);
         }
 
-        return $boxPacking ? trim((string) $boxPacking->name) : 'Standard Pack';
+        return $boxPacking ? \App\Helper\Helper::formatSizeInchMm(trim((string) $boxPacking->name)) : 'Standard Pack';
     }
 
     /**

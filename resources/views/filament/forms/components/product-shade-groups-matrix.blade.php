@@ -489,7 +489,7 @@
                                 <th class="apg-tier-label">Pricing Tier</th>
                                 @foreach($packs as $pid => $pData)
                                     @php
-                                        $packName = $pData['pack_name'] ?? \App\Helper\Helper::getboxpackingnamebyid($pid);
+                                        $packName = \App\Helper\Helper::formatSizeInchMm($pData['pack_name'] ?? \App\Helper\Helper::getboxpackingnamebyid($pid));
                                         $packPcs = (int) ($pData['pack_pcs'] ?? 0);
                                     @endphp
                                     <th style="min-width: 150px;">

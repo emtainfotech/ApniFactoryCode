@@ -57,7 +57,7 @@ class Helper {
           )->map(function ($p) {
                   return [
                       'id'    => $p->id,
-                      'name'  => $p->name,
+                      'name'  => self::formatSizeInchMm($p->name),
                       'pcs'   => (int) ($p->pcs ?? 0),
                       'label' => self::formatBoxPackingWithPcs($p->name, $p->pcs),
                   ];
@@ -416,9 +416,52 @@ class Helper {
          'subtotal'   => $subtotal,
      ];
  }
+ public static function formatSizeInchMm(?string $raw): string
+ {
+     $clean = trim((string) $raw);
+     if ($clean === '') {
+         return '';
+     }
+
+     // Already slash-separated inch / mm: normalize `"` -> `inch`
+     if (preg_match('/^([0-9]+(?:\s+[0-9]+\/[0-9]+|\/[0-9]+|\.[0-9]+)?(?:\s*x\s*[0-9]+(?:\s+[0-9]+\/[0-9]+|\/[0-9]+|\.[0-9]+)?)?)\s*(?:"|inch(?:es)?|in)?\s*\/\s*([0-9]+(?:\.[0-9]+)?(?:\s*x\s*[0-9]+(?:\.[0-9]+)?)?)\s*mm\b(.*)$/i', $clean, $m)) {
+         $inchPart = trim($m[1]);
+         $mmPart = preg_replace('/\s*x\s*/i', 'x', trim($m[2]));
+         $tail = trim($m[3] ?? '');
+         $out = "{$inchPart} inch / {$mmPart} mm";
+         return $tail !== '' ? "{$out} {$tail}" : $out;
+     }
+
+     // Explicit bracketed mm with unit: e.g. 1/2" (15 mm), 4" (SWR/Eco) (110 mm), 4 x 4" (110x110 mm)
+     if (preg_match('/^([0-9]+(?:\s+[0-9]+\/[0-9]+|\/[0-9]+|\.[0-9]+)?(?:\s*x\s*[0-9]+(?:\s+[0-9]+\/[0-9]+|\/[0-9]+|\.[0-9]+)?)?)\s*(?:"|inch(?:es)?|in)?(?:\s*\(([^)]+)\))?\s*\(\s*([0-9]+(?:\.[0-9]+)?(?:\s*x\s*[0-9]+(?:\.[0-9]+)?)?)\s*mm\s*\)(.*)$/i', $clean, $m)) {
+         $inchPart = trim($m[1]);
+         $tag = trim($m[2] ?? '');
+         $mmPart = preg_replace('/\s*x\s*/i', 'x', trim($m[3]));
+         $tail = trim($m[4] ?? '');
+         $out = "{$inchPart} inch / {$mmPart} mm";
+         if ($tag !== '') {
+             $out .= " ({$tag})";
+         }
+         return $tail !== '' ? "{$out} {$tail}" : $out;
+     }
+
+     // Bare numeric bracketed mm: e.g. 8 (200), 6 (160), 4 (110), 2 1/2 (75)
+     if (preg_match('/^([0-9]+(?:\s+[0-9]+\/[0-9]+|\/[0-9]+|\.[0-9]+)?)\s*(?:"|inch(?:es)?|in)?\s*\(\s*([0-9]{2,3}(?:\.[0-9]+)?)\s*\)(.*)$/i', $clean, $m)) {
+         $mmNum = (float) $m[2];
+         if ($mmNum >= 10 && $mmNum <= 1000) {
+             $inchPart = trim($m[1]);
+             $tail = trim($m[3] ?? '');
+             $out = "{$inchPart} inch / {$m[2]} mm";
+             return $tail !== '' ? "{$out} {$tail}" : $out;
+         }
+     }
+
+     return $clean;
+ }
+
  public static function formatBoxPackingWithPcs(?string $name, $pcs = null): string
  {
-     $cleanName = trim((string) $name);
+     $cleanName = self::formatSizeInchMm($name);
      $pcsInt = is_numeric($pcs) ? (int) $pcs : 0;
      if ($cleanName === '') {
          return $pcsInt > 0 ? ($pcsInt . ' ' . ($pcsInt === 1 ? 'pc' : 'pcs') . '/ box') : '';
@@ -590,7 +633,7 @@ class Helper {
      if (!array_key_exists($id, self::$boxPackingCache)) {
          self::$boxPackingCache[$id] = BoxPacking::where("id", $id)->first();
      }
-     return self::$boxPackingCache[$id] ? self::$boxPackingCache[$id]->name : '';
+     return self::$boxPackingCache[$id] ? self::formatSizeInchMm(self::$boxPackingCache[$id]->name) : '';
  }
  public static function getboxpackingpcsbyid($id): ?int
  {

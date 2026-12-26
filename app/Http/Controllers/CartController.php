@@ -67,7 +67,7 @@ class CartController extends Controller
             $rlt['color']= Helper::getcolorsnamebyid($price->color);
             $rlt['colorid']= $price->color;
             $quantity=BoxPacking::where("id",$price->quantity)->first();
-            $qtyName = trim((string)($quantity ? $quantity->name : '1 Unit'));
+            $qtyName = Helper::formatSizeInchMm(trim((string)($quantity ? $quantity->name : '1 Unit')));
             $packPcs = ($quantity && (int)$quantity->pcs > 0) ? (int)$quantity->pcs : null;
             $numPrice = round((float)$price->price, 2);
             $formattedPrice = number_format($numPrice, 2, '.', '');
@@ -358,7 +358,7 @@ class CartController extends Controller
                         $paid = $crtatrbt->product_attributes_id;
                         $attributedetail = ProductAttributes::where("id",$paid)->first();
                         $fndpcs = $attributedetail ? BoxPacking::where("id",$attributedetail->quantity)->first() : null;
-                        $attr["boxpacking"] = $fndpcs ? $fndpcs->name : ($attributedetail->quantity ?? '1 Unit');
+                        $attr["boxpacking"] = Helper::formatSizeInchMm($fndpcs ? $fndpcs->name : ($attributedetail->quantity ?? '1 Unit'));
                         $fndclr = $attributedetail ? ShadeCard::where("id",$attributedetail->color)->first() : null;
                         $attr["color"] = $fndclr ? $fndclr->name : ($attributedetail->color ?? 'Standard');
                         $attr["totalprice"] = round(floatval($crtatrbt->totalprice), 2);
@@ -413,7 +413,7 @@ class CartController extends Controller
                         $otherAttrs[] = [
                             'id' => (int)$orow->id,
                             'product_id' => (int)$orow->product_id,
-                            'pack_size' => (string)($orow->pack_size ?: '1 Unit'),
+                            'pack_size' => Helper::formatSizeInchMm((string)($orow->pack_size ?: '1 Unit')),
                             'pack_pcs' => (int)($orow->pack_pcs ?? 0),
                             'price' => round((float)$orow->price, 2),
                             'color' => (string)($fndclr ? $fndclr->name : ($orow->color ?: '')),
@@ -568,7 +568,7 @@ class CartController extends Controller
                 $qtyId = (string)($attr->quantity ?? '');
                 $clrId = (string)($attr->color ?? '');
                 $bp = $boxPackRows->get($qtyId);
-                $arr['pack_size'] = $bp ? (string)$bp->name : ($qtyId !== '' && !is_numeric($qtyId) ? $qtyId : '');
+                $arr['pack_size'] = $bp ? Helper::formatSizeInchMm((string)$bp->name) : ($qtyId !== '' && !is_numeric($qtyId) ? Helper::formatSizeInchMm($qtyId) : '');
                 $arr['pack_pcs'] = $bp ? max(0, (int)($bp->pcs ?? 0)) : 0;
                 $arr['color_name'] = $shadeMap[$clrId] ?? ($clrId !== '' && !is_numeric($clrId) ? $clrId : '');
                 return $arr;

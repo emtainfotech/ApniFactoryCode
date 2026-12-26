@@ -188,26 +188,41 @@ class PipesCategorySeeder extends Seeder
             }
         }
 
-        // 4. Standard Pipe & Fitting BoxPackings exclusively from PARAS Catalogues (CPVC, SWR & Eco-Drain)
+        // 4. Standard Pipe & Fitting BoxPackings exclusively from PARAS Catalogues (inch / mm format)
         if (Schema::hasTable('box_packings')) {
+            // Normalize any existing bracketed pipe packings in DB (e.g. "8 (200)", "1/2\" (15 mm)") -> "8 inch / 200 mm"
+            try {
+                $existingRows = DB::table('box_packings')->get(['id', 'name']);
+                foreach ($existingRows as $bpRow) {
+                    $formatted = \App\Helper\Helper::formatSizeInchMm($bpRow->name);
+                    if ($formatted !== '' && $formatted !== $bpRow->name) {
+                        DB::table('box_packings')->where('id', $bpRow->id)->update([
+                            'name'       => $formatted,
+                            'updated_at' => $now,
+                        ]);
+                    }
+                }
+            } catch (\Throwable $e) {
+            }
+
             $pipePackings = [
-                ['name' => '1/2" (15 mm)', 'pcs' => 50],
-                ['name' => '3/4" (20 mm)', 'pcs' => 50],
-                ['name' => '1" (25 mm)', 'pcs' => 25],
-                ['name' => '1 1/4" (32 mm)', 'pcs' => 20],
-                ['name' => '1 1/2" (40 mm)', 'pcs' => 10],
-                ['name' => '1 1/2" (50 mm)', 'pcs' => 20],
-                ['name' => '2" (50 mm)', 'pcs' => 10],
-                ['name' => '2" (63 mm)', 'pcs' => 58],
-                ['name' => '2 1/2" (65 mm)', 'pcs' => 5],
-                ['name' => '2 1/2" (75 mm)', 'pcs' => 10],
-                ['name' => '3" (80 mm)', 'pcs' => 3],
-                ['name' => '3" (90 mm)', 'pcs' => 10],
-                ['name' => '4" (100 mm)', 'pcs' => 2],
-                ['name' => '4" (110 mm)', 'pcs' => 1],
-                ['name' => '4 1/2" (125 mm)', 'pcs' => 31],
-                ['name' => '6" (160 mm)', 'pcs' => 1],
-                ['name' => '8" (200 mm)', 'pcs' => 1],
+                ['name' => '1/2 inch / 15 mm', 'pcs' => 50],
+                ['name' => '3/4 inch / 20 mm', 'pcs' => 50],
+                ['name' => '1 inch / 25 mm', 'pcs' => 25],
+                ['name' => '1 1/4 inch / 32 mm', 'pcs' => 20],
+                ['name' => '1 1/2 inch / 40 mm', 'pcs' => 10],
+                ['name' => '1 1/2 inch / 50 mm', 'pcs' => 20],
+                ['name' => '2 inch / 50 mm', 'pcs' => 10],
+                ['name' => '2 inch / 63 mm', 'pcs' => 58],
+                ['name' => '2 1/2 inch / 65 mm', 'pcs' => 5],
+                ['name' => '2 1/2 inch / 75 mm', 'pcs' => 10],
+                ['name' => '3 inch / 80 mm', 'pcs' => 3],
+                ['name' => '3 inch / 90 mm', 'pcs' => 10],
+                ['name' => '4 inch / 100 mm', 'pcs' => 2],
+                ['name' => '4 inch / 110 mm', 'pcs' => 1],
+                ['name' => '4 1/2 inch / 125 mm', 'pcs' => 31],
+                ['name' => '6 inch / 160 mm', 'pcs' => 1],
+                ['name' => '8 inch / 200 mm', 'pcs' => 1],
             ];
 
             foreach ($pipePackings as $pp) {

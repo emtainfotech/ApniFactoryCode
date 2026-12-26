@@ -70,7 +70,7 @@ HTML)
 
         // Self-healing schema check: runs once per deployment (cached via sentinel file) to avoid per-request metadata queries
         try {
-            $schemaFlag = storage_path('framework/schema_bootstrapped_20261226_v18.flag');
+            $schemaFlag = storage_path('framework/schema_bootstrapped_20261226_v19.flag');
             $shouldRunSchemaCheck = app()->runningUnitTests() || !file_exists($schemaFlag);
 
             if ($shouldRunSchemaCheck) {
@@ -85,7 +85,9 @@ HTML)
                 try {
                     if (\Illuminate\Support\Facades\Schema::hasTable('categories') &&
                         (!\Illuminate\Support\Facades\DB::table('categories')->where('name', 'CPVC Pipes & Fittings')->exists() ||
-                         \Illuminate\Support\Facades\DB::table('categories')->where('name', 'uPVC Plumbing Pipes & Fittings')->where('status', 'Active')->exists())) {
+                         \Illuminate\Support\Facades\DB::table('categories')->where('name', 'uPVC Plumbing Pipes & Fittings')->where('status', 'Active')->exists() ||
+                         (\Illuminate\Support\Facades\Schema::hasTable('box_packings') &&
+                          \Illuminate\Support\Facades\DB::table('box_packings')->where('name', '1/2" (15 mm)')->exists()))) {
                         $m12 = include base_path('database/migrations/2026_12_26_100002_seed_pipes_test_categories.php');
                         if (is_object($m12) && method_exists($m12, 'up')) {
                             $m12->up();

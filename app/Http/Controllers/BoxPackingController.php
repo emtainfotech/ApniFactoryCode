@@ -49,7 +49,7 @@ class BoxPackingController extends Controller
             'maincategory_id' => 'nullable|integer',
         ]);
 
-        $name = trim((string) $validated['name']);
+        $name = \App\Helper\Helper::formatSizeInchMm(trim((string) $validated['name']));
         $pcs = !empty($validated['pcs']) ? (int) $validated['pcs'] : 1;
         $mainCatId = !empty($validated['maincategory_id']) ? (int) $validated['maincategory_id'] : 0;
 
@@ -67,7 +67,7 @@ class BoxPackingController extends Controller
                 'message' => 'Size already exists and is now selected.',
                 'packing' => [
                     'id'    => (int) $existing->id,
-                    'name'  => (string) $existing->name,
+                    'name'  => \App\Helper\Helper::formatSizeInchMm((string) $existing->name),
                     'pcs'   => (int) ($existing->pcs ?: 1),
                     'label' => \App\Helper\Helper::formatBoxPackingWithPcs($existing->name, $existing->pcs),
                 ],
@@ -90,7 +90,7 @@ class BoxPackingController extends Controller
             'message' => "Size '{$packing->name}' created successfully.",
             'packing' => [
                 'id'    => (int) $packing->id,
-                'name'  => (string) $packing->name,
+                'name'  => \App\Helper\Helper::formatSizeInchMm((string) $packing->name),
                 'pcs'   => (int) ($packing->pcs ?: 1),
                 'label' => \App\Helper\Helper::formatBoxPackingWithPcs($packing->name, $packing->pcs),
             ],

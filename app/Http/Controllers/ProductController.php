@@ -1405,7 +1405,7 @@ class ProductController extends Controller
                    $sbm['color']=$color ? $color->name : '';
                    $sbm['hexcode']=$color ? $color->hexcode : '';
                    $quantity=BoxPacking::where("id",$atrbt->quantity)->first();
-                   $packName = trim((string) ($atrbt->variant_label ?: ($quantity ? $quantity->name : '')));
+                   $packName = Helper::formatSizeInchMm(trim((string) ($atrbt->variant_label ?: ($quantity ? $quantity->name : ''))));
                    $pcsCount = (!empty($atrbt->pcs_per_box) && (int)$atrbt->pcs_per_box > 0)
                        ? (int)$atrbt->pcs_per_box
                        : ($quantity ? (int)$quantity->pcs : 1);

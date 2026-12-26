@@ -984,8 +984,8 @@ class AppController extends Controller
             $oldPrice = ($attr && $attr->numeric_oldprice > 0) ? (float)$attr->numeric_oldprice : ($price > 0 ? round($price * 1.25, 2) : 0.0);
             $colorId = $attr && $attr->color ? (string)$attr->color : '0';
             $packSize = $attr && !empty($attr->variant_label)
-                ? (string)$attr->variant_label
-                : ($attr && $attr->pack_size ? (string)$attr->pack_size : '');
+                ? Helper::formatSizeInchMm((string)$attr->variant_label)
+                : ($attr && $attr->pack_size ? Helper::formatSizeInchMm((string)$attr->pack_size) : '');
             if ($packSize === '' && $attr && !empty($attr->pack_litres)) {
                 $packSize = rtrim(rtrim((string)$attr->pack_litres, '0'), '.') . ' Ltr';
             }
@@ -1000,7 +1000,7 @@ class AppController extends Controller
                 if ($colorId !== '0' && $rowColor !== $colorId) {
                     continue;
                 }
-                $label = trim((string)($row->variant_label ?? $row->pack_size ?? ''));
+                $label = Helper::formatSizeInchMm(trim((string)($row->variant_label ?? $row->pack_size ?? '')));
                 if ($label === '' && !empty($row->pack_litres)) {
                     $label = rtrim(rtrim((string)$row->pack_litres, '0'), '.') . ' Ltr';
                 }
@@ -1448,17 +1448,17 @@ class AppController extends Controller
 
           $resolveSizeLabel = static function ($pat) use ($boxPackRows): string {
               if (!empty($pat->variant_label)) {
-                  return trim((string)$pat->variant_label);
+                  return Helper::formatSizeInchMm(trim((string)$pat->variant_label));
               }
               $qtyVal = trim((string)($pat->quantity ?? ''));
               if ($qtyVal !== '' && $boxPackRows->has($qtyVal)) {
-                  return trim((string)$boxPackRows->get($qtyVal)->name);
+                  return Helper::formatSizeInchMm(trim((string)$boxPackRows->get($qtyVal)->name));
               }
               if (!empty($pat->pack_litres)) {
                   $litres = trim((string)$pat->pack_litres);
                   return is_numeric($litres) ? (rtrim(rtrim($litres, '0'), '.') . ' Ltr') : $litres;
               }
-              return $qtyVal;
+              return Helper::formatSizeInchMm($qtyVal);
           };
 
           $resolveSizePcs = static function ($pat) use ($boxPackRows): int {

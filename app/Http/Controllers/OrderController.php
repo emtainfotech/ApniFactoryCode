@@ -492,7 +492,7 @@ class OrderController extends Controller
                     $attributedetail = ProductAttributes::where("id",$crtatrbt->product_attributes_id)->first();
                     $fndpcs = $attributedetail ? BoxPacking::where("id",$attributedetail->quantity)->first() : null;
                     $attr["product_attributes_id"] = $crtatrbt->product_attributes_id;
-                    $attr["boxpacking"] = $fndpcs ? $fndpcs->name : ($attributedetail->quantity ?? '1 Unit');
+                    $attr["boxpacking"] = Helper::formatSizeInchMm($fndpcs ? $fndpcs->name : ($attributedetail->quantity ?? '1 Unit'));
                     $fndclr = $attributedetail ? ShadeCard::where("id",$attributedetail->color)->first() : null;
                     $attr["color"] = $fndclr ? $fndclr->name : ($attributedetail->color ?? 'Standard');
                     $attr["hexcode"] = $fndclr ? Helper::normalizeHexColor($fndclr->hexcode) : null;
