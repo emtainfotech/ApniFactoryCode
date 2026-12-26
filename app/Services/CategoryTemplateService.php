@@ -687,7 +687,7 @@ class CategoryTemplateService
         return BoxPacking::create([
             'name'            => $cleanName,
             'pcs'             => $cleanPcs,
-            'status'          => '1',
+            'status'          => 'Active',
             'maincategory_id' => $mainCategoryId ?: 0,
         ]);
     }

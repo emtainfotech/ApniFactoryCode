@@ -120,5 +120,12 @@ class CategoryTemplateCatalogueTest extends TestCase
             @unlink($tmpFile);
             $this->assertSame(0, $exitCode, "Syntax error in compiled {$relPath}: " . implode("\n", $output));
         }
+
+        $seederCode = file_get_contents(database_path('seeders/PipesCategorySeeder.php'));
+        $this->assertStringContainsString('Pipes & Plumbing Fittings', $seederCode);
+        $this->assertStringContainsString('CPVC Pipes & Fittings', $seederCode);
+        $this->assertStringContainsString('uPVC Plumbing Pipes & Fittings', $seederCode);
+        $this->assertStringContainsString('SWR Drainage Pipes & Fittings', $seederCode);
+        $this->assertStringContainsString('Eco-Drain Underground Pipes', $seederCode);
     }
 }
