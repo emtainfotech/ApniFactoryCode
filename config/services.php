@@ -72,6 +72,8 @@ return [
         'sprintverify_key'     => env('SPRINTVERIFY_API_KEY', ''),
         'sprintverify_partner' => env('SPRINTVERIFY_PARTNER_ID', 'CORP00001'),
         'sprintverify_secret'  => env('SPRINTVERIFY_JWT_SECRET', ''),
+        'gstincheck_key'       => env('GSTINCHECK_API_KEY', ''),
+        'gstincheck_url'       => env('GSTINCHECK_API_URL', 'https://sheet.gstincheck.co.in/check'),
         'timeout_seconds'      => (int) env('GST_TIMEOUT_SECONDS', 15),
     ],
 

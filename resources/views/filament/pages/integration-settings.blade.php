@@ -466,8 +466,9 @@
                         <div>
                             <label class="af-label"><span>Provider Mode</span></label>
                             <select wire:model.defer="gstProvider" class="af-select">
-                                <option value="auto">Auto (SprintVerify &rarr; CRM)</option>
+                                <option value="auto">Auto (SprintVerify &rarr; GSTINCheck &rarr; CRM)</option>
                                 <option value="crm">CRM GST Check (crm.apnifactory.co.in)</option>
+                                <option value="gstincheck">GSTINCheck (sheet.gstincheck.co.in)</option>
                                 <option value="sprintverify">Paysprint SprintVerify Only</option>
                             </select>
                         </div>
@@ -492,6 +493,15 @@
                                 </span>
                             </label>
                             <input type="password" wire:model.defer="sprintverifySecret" class="af-input" placeholder="Leave blank to keep">
+                        </div>
+                        <div style="grid-column: span 2;">
+                            <label class="af-label">
+                                <span>GSTINCheck API Key (Optional Fallback Provider)</span>
+                                <span class="{{ !empty($gst['gstincheck_key']) ? 'af-hint-saved' : 'af-hint-missing' }}">
+                                    {{ !empty($gst['gstincheck_key']) ? 'Saved' : 'Not set' }}
+                                </span>
+                            </label>
+                            <input type="password" wire:model.defer="gstincheckKey" class="af-input" placeholder="Paste sheet.gstincheck.co.in API key (used automatically if SprintVerify/CRM fails)">
                         </div>
                     </div>
 

@@ -146,4 +146,50 @@ class GstVerificationCompanySyncTest extends TestCase
         $this->assertFalse($res['status']);
         $this->assertStringNotContainsString('Expecting value', $res['message']);
     }
+
+    public function test_gstincheck_provider_and_mod36_checksum_work_cleanly(): void
+    {
+        $service = new GstVerificationService();
+        $this->assertTrue($service->hasValidGstChecksum('23BPYPV2986L1ZO'));
+        $this->assertTrue($service->hasValidGstChecksum('23AAFCM6993E1ZB'));
+        $this->assertTrue($service->hasValidGstChecksum('23AAGPQ3597C1ZP'));
+        $this->assertFalse($service->hasValidGstChecksum('23BPYPV2986L1Z0'));
+
+        $mock = $this->getMockBuilder(GstVerificationService::class)
+            ->onlyMethods(['getJsonRequest'])
+            ->getMock();
+        $mock->method('getJsonRequest')->willReturn([
+            'ok'        => true,
+            'http_code' => 200,
+            'error'     => null,
+            'data'      => [
+                'flag' => true,
+                'data' => [
+                    'gstin'    => '23BPYPV2986L1ZO',
+                    'lgnm'     => 'BHARAT PIPES PRIVATE LIMITED',
+                    'tradeNam' => 'BHARAT PIPES',
+                    'sts'      => 'Active',
+                    'dty'      => 'Regular',
+                    'ctb'      => 'Private Limited Company',
+                    'pradr'    => [
+                        'adr'  => 'Indore, Madhya Pradesh, 452015',
+                        'addr' => ['dst' => 'Indore', 'stcd' => 'Madhya Pradesh', 'pncd' => '452015'],
+                    ],
+                ],
+            ],
+        ]);
+
+        $ref = new ReflectionMethod(GstVerificationService::class, 'callGstinCheck');
+        $ref->setAccessible(true);
+        $res = $ref->invoke($mock, '23BPYPV2986L1ZO', [
+            'gstincheck_url' => 'https://sheet.gstincheck.co.in/check',
+            'gstincheck_key' => 'sample-key',
+            'timeout'        => 10,
+        ]);
+
+        $this->assertTrue($res['status']);
+        $this->assertSame('gstincheck', $res['provider']);
+        $this->assertSame('BHARAT PIPES PRIVATE LIMITED', $res['data']['legal_name']);
+        $this->assertSame('Indore', $res['data']['address']['city']);
+    }
 }

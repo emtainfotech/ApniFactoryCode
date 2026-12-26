@@ -70,6 +70,7 @@ class GstVerificationService
                         'sprintverify_api_key',
                         'sprintverify_partner_id',
                         'sprintverify_jwt_secret',
+                        'gstincheck_api_key',
                         'apni_crm_gst_check_url',
                         'apni_crm_api_token',
                     ])
@@ -95,6 +96,8 @@ class GstVerificationService
             'sprintverify_key'     => $pick('sprintverify_api_key', 'services.gst.sprintverify_key', ''),
             'sprintverify_partner' => $pick('sprintverify_partner_id', 'services.gst.sprintverify_partner', 'CORP00001'),
             'sprintverify_secret'  => $pick('sprintverify_jwt_secret', 'services.gst.sprintverify_secret', ''),
+            'gstincheck_key'       => $pick('gstincheck_api_key', 'services.gst.gstincheck_key', ''),
+            'gstincheck_url'       => rtrim((string)config('services.gst.gstincheck_url', 'https://sheet.gstincheck.co.in/check'), '/'),
             'crm_enabled'          => (bool)config('marketplace_integration.crm_gst_check_enabled', true),
             'crm_url'              => $pick('apni_crm_gst_check_url', 'services.crm.gst_check_url', 'https://crm.apnifactory.co.in/core/api/mobile/gst-check/'),
             'crm_token'            => $pick('apni_crm_api_token', 'services.crm.api_token', ''),
@@ -119,6 +122,31 @@ class GstVerificationService
             return '';
         }
         return self::STATE_CODE_MAP[substr($clean, 0, 2)] ?? '';
+    }
+
+    /**
+     * Validate the official 15th check digit using Indian GSTIN Mod-36 algorithm.
+     */
+    public function hasValidGstChecksum(string $gst): bool
+    {
+        $clean = strtoupper(trim($gst));
+        if (!$this->isValidGstFormat($clean)) {
+            return false;
+        }
+        $charset = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+        $factor = 1;
+        $total = 0;
+        for ($i = 0; $i < 14; $i++) {
+            $code = strpos($charset, $clean[$i]);
+            if ($code === false) {
+                return false;
+            }
+            $prod = $code * $factor;
+            $factor = ($factor === 1) ? 2 : 1;
+            $total += intdiv($prod, 36) + ($prod % 36);
+        }
+        $expected = $charset[(36 - ($total % 36)) % 36];
+        return $clean[14] === $expected;
     }
 
     /**
@@ -193,12 +221,14 @@ class GstVerificationService
 
         $cfg = $this->resolveConfig();
         $hasSprintVerify = $this->hasSprintVerifyCredentials($cfg);
+        $hasGstinCheck = $this->hasGstinCheckCredentials($cfg);
         $crmEnabled = $cfg['crm_enabled'] && $cfg['crm_url'] !== '';
 
         $order = match ($cfg['provider']) {
-            'sprintverify', 'paysprint' => ['sprintverify', 'crm'],
-            'crm'                       => ['crm', 'sprintverify'],
-            default                     => $hasSprintVerify ? ['sprintverify', 'crm'] : ['crm', 'sprintverify'],
+            'sprintverify', 'paysprint' => ['sprintverify', 'gstincheck', 'crm'],
+            'gstincheck'                => ['gstincheck', 'sprintverify', 'crm'],
+            'crm'                       => ['crm', 'gstincheck', 'sprintverify'],
+            default                     => ['sprintverify', 'gstincheck', 'crm'],
         };
 
         $lastError = 'GST verification service is currently unavailable.';
@@ -217,6 +247,19 @@ class GstVerificationService
                 $this->auditGstLookup($clean, 'sprintverify', false, $result);
             }
 
+            if ($provider === 'gstincheck') {
+                if (!$hasGstinCheck) {
+                    continue;
+                }
+                $result = $this->callGstinCheck($clean, $cfg);
+                if (!empty($result['status'])) {
+                    $this->auditGstLookup($clean, 'gstincheck', true, $result);
+                    return $result;
+                }
+                $lastError = $result['message'] ?? $lastError;
+                $this->auditGstLookup($clean, 'gstincheck', false, $result);
+            }
+
             if ($provider === 'crm') {
                 if (!$crmEnabled) {
                     continue;
@@ -231,11 +274,17 @@ class GstVerificationService
             }
         }
 
+        $finalMessage = $this->sanitizeUpstreamError($lastError);
+        if (!$this->hasValidGstChecksum($clean)) {
+            $finalMessage .= ' Note: Check digit failed Mod-36 checksum—verify characters (e.g. 0 vs O).';
+        }
+
         return [
-            'status'           => false,
-            'message'          => $this->sanitizeUpstreamError($lastError),
-            'gst_format_valid' => true,
-            'inferred_state'   => $this->inferStateFromGstin($clean),
+            'status'             => false,
+            'message'            => $finalMessage,
+            'gst_format_valid'   => true,
+            'gst_checksum_valid' => $this->hasValidGstChecksum($clean),
+            'inferred_state'     => $this->inferStateFromGstin($clean),
         ];
     }
 
@@ -243,6 +292,87 @@ class GstVerificationService
     {
         $key = (string)($cfg['sprintverify_key'] ?? '');
         return $key !== '' && !str_contains(strtolower($key), 'replace') && !str_contains(strtolower($key), 'placeholder');
+    }
+
+    private function hasGstinCheckCredentials(array $cfg): bool
+    {
+        $key = trim((string)($cfg['gstincheck_key'] ?? ''));
+        return $key !== '' && !str_contains(strtolower($key), 'replace') && !str_contains(strtolower($key), 'placeholder');
+    }
+
+    protected function getJsonRequest(string $url, array $headers, int $timeoutSeconds): array
+    {
+        if (function_exists('curl_init')) {
+            $curlHeaders = [];
+            foreach ($headers as $k => $v) {
+                $curlHeaders[] = is_int($k) ? $v : "{$k}: {$v}";
+            }
+            $ch = curl_init();
+            curl_setopt_array($ch, [
+                CURLOPT_URL            => $url,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT        => $timeoutSeconds,
+                CURLOPT_CONNECTTIMEOUT => min(5, $timeoutSeconds),
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_HTTPHEADER     => $curlHeaders,
+            ]);
+
+            $response = curl_exec($ch);
+            $curlErr  = curl_errno($ch) ? curl_error($ch) : null;
+            $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+
+            if ($curlErr) {
+                return ['ok' => false, 'error' => $curlErr, 'http_code' => $httpCode, 'data' => null];
+            }
+
+            $decoded = is_string($response) ? json_decode($response, true) : null;
+            $nonJsonErr = $response === '' || $response === false
+                ? "Empty response from GST upstream (HTTP {$httpCode})."
+                : "Invalid JSON response (HTTP {$httpCode}).";
+            return ['ok' => is_array($decoded), 'error' => is_array($decoded) ? null : $nonJsonErr, 'http_code' => $httpCode, 'data' => $decoded];
+        }
+
+        try {
+            $resp = Http::withHeaders($headers)->timeout($timeoutSeconds)->get($url);
+            $decoded = $resp->json();
+            return [
+                'ok'        => is_array($decoded),
+                'error'     => is_array($decoded) ? null : ('Invalid JSON response (HTTP ' . $resp->status() . ').'),
+                'http_code' => $resp->status(),
+                'data'      => is_array($decoded) ? $decoded : null,
+            ];
+        } catch (\Throwable $e) {
+            return ['ok' => false, 'error' => $e->getMessage(), 'http_code' => 0, 'data' => null];
+        }
+    }
+
+    protected function callGstinCheck(string $gst, array $cfg): array
+    {
+        $baseUrl = rtrim((string)($cfg['gstincheck_url'] ?? 'https://sheet.gstincheck.co.in/check'), '/');
+        $key = trim((string)($cfg['gstincheck_key'] ?? ''));
+        $url = "{$baseUrl}/{$key}/{$gst}";
+
+        $res = $this->getJsonRequest($url, ['Accept' => 'application/json'], (int)$cfg['timeout']);
+        $httpCode = (int)($res['http_code'] ?? 0);
+        if (!$res['ok']) {
+            return [
+                'status'    => false,
+                'message'   => $this->sanitizeUpstreamError((string)($res['error'] ?? 'Invalid response from GSTINCheck API.'), $httpCode),
+                'http_code' => $httpCode,
+            ];
+        }
+
+        $decoded = $res['data'];
+        if (empty($decoded['flag']) || empty($decoded['data']) || !is_array($decoded['data'])) {
+            return [
+                'status'    => false,
+                'message'   => $this->sanitizeUpstreamError((string)($decoded['message'] ?? 'GSTIN not found or inactive on GSTINCheck.'), $httpCode),
+                'http_code' => $httpCode,
+            ];
+        }
+
+        return $this->normalizeGstResponse($gst, $decoded['data'], 'gstincheck', 'GST verified via GSTINCheck');
     }
 
     protected function postJsonRequest(string $url, array $payload, array $headers, int $timeoutSeconds): array

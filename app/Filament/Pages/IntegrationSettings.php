@@ -55,6 +55,7 @@ class IntegrationSettings extends Page
     public string $sprintverifyPartner = 'CORP00001';
     public string $sprintverifyKey = '';
     public string $sprintverifySecret = '';
+    public string $gstincheckKey = '';
     public string $testGstin = '08AAACA3622K1ZV';
     public ?array $gstResult = null;
 
@@ -92,6 +93,7 @@ class IntegrationSettings extends Page
         $this->sprintverifyPartner = (string)($gst['sprintverify_partner'] ?? 'CORP00001');
         $this->sprintverifyKey = '';
         $this->sprintverifySecret = '';
+        $this->gstincheckKey = '';
 
         $mod = app(ImageContactModerationService::class);
         $this->allowSellerBannerUpload = $mod->isSellerBannerUploadEnabled();
@@ -214,6 +216,10 @@ class IntegrationSettings extends Page
         if (trim($this->sprintverifySecret) !== '') {
             $this->setProfileAttr('sprintverify_jwt_secret', trim($this->sprintverifySecret), 'App');
             $this->sprintverifySecret = '';
+        }
+        if (trim($this->gstincheckKey) !== '') {
+            $this->setProfileAttr('gstincheck_api_key', trim($this->gstincheckKey), 'App');
+            $this->gstincheckKey = '';
         }
 
         Notification::make()
