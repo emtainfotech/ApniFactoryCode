@@ -70,10 +70,34 @@ HTML)
 
         // Self-healing schema check: runs once per deployment (cached via sentinel file) to avoid per-request metadata queries
         try {
-            $schemaFlag = storage_path('framework/schema_bootstrapped_20261226_v15.flag');
+            $schemaFlag = storage_path('framework/schema_bootstrapped_20261226_v16.flag');
             $shouldRunSchemaCheck = app()->runningUnitTests() || !file_exists($schemaFlag);
 
             if ($shouldRunSchemaCheck) {
+                try {
+                    \App\Services\CategoryTemplateService::ensureSchemaColumnsExist();
+                } catch (\Throwable $e) {
+                }
+                try {
+                    if (\Illuminate\Support\Facades\Schema::hasTable('categories') &&
+                        !\Illuminate\Support\Facades\DB::table('categories')->where('name', 'CPVC Pipes & Fittings')->exists()) {
+                        $m12 = include base_path('database/migrations/2026_12_26_100002_seed_pipes_test_categories.php');
+                        if (is_object($m12) && method_exists($m12, 'up')) {
+                            $m12->up();
+                        }
+                    }
+                } catch (\Throwable $e) {
+                }
+                try {
+                    if (\Illuminate\Support\Facades\Schema::hasTable('products') &&
+                        \Illuminate\Support\Facades\DB::table('products')->whereNull('created_at')->exists()) {
+                        $m13 = include base_path('database/migrations/2026_12_26_100003_backfill_null_product_timestamps.php');
+                        if (is_object($m13) && method_exists($m13, 'up')) {
+                            $m13->up();
+                        }
+                    }
+                } catch (\Throwable $e) {
+                }
                 if (\Illuminate\Support\Facades\Schema::hasTable('products')) {
                     if (!\Illuminate\Support\Facades\Schema::hasColumn('products', 'home_image') ||
                         !\Illuminate\Support\Facades\Schema::hasColumn('products', 'show_on_home')) {
@@ -207,33 +231,6 @@ HTML)
                     $m10 = include base_path('database/migrations/2026_12_21_130001_add_logo_to_companies_table.php');
                     if (is_object($m10) && method_exists($m10, 'up')) {
                         $m10->up();
-                    }
-                }
-
-                if (\Illuminate\Support\Facades\Schema::hasTable('product_attributes') &&
-                    (!\Illuminate\Support\Facades\Schema::hasColumn('product_attributes', 'variant_label') ||
-                     !\Illuminate\Support\Facades\Schema::hasColumn('products', 'category_specifications') ||
-                     !\Illuminate\Support\Facades\Schema::hasColumn('categories', 'catalogue_type') ||
-                     !\Illuminate\Support\Facades\Schema::hasColumn('main_categories', 'catalogue_type'))) {
-                    $m11 = include base_path('database/migrations/2026_12_26_100001_add_category_template_and_variant_fields.php');
-                    if (is_object($m11) && method_exists($m11, 'up')) {
-                        $m11->up();
-                    }
-                }
-
-                if (\Illuminate\Support\Facades\Schema::hasTable('categories') &&
-                    !\Illuminate\Support\Facades\DB::table('categories')->where('name', 'CPVC Pipes & Fittings')->exists()) {
-                    $m12 = include base_path('database/migrations/2026_12_26_100002_seed_pipes_test_categories.php');
-                    if (is_object($m12) && method_exists($m12, 'up')) {
-                        $m12->up();
-                    }
-                }
-
-                if (\Illuminate\Support\Facades\Schema::hasTable('products') &&
-                    \Illuminate\Support\Facades\DB::table('products')->whereNull('created_at')->exists()) {
-                    $m13 = include base_path('database/migrations/2026_12_26_100003_backfill_null_product_timestamps.php');
-                    if (is_object($m13) && method_exists($m13, 'up')) {
-                        $m13->up();
                     }
                 }
 

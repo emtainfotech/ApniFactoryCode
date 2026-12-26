@@ -145,12 +145,20 @@ class ProductResource extends Resource
                             ->label('Product Catalogue Template')
                             ->options(\App\Services\CategoryTemplateService::catalogueTypeOptions())
                             ->placeholder('Auto-resolved from Category / Main Category')
-                            ->reactive(),
+                            ->reactive()
+                            ->dehydrated(function () {
+                                \App\Services\CategoryTemplateService::ensureSchemaColumnsExist();
+                                return \Illuminate\Support\Facades\Schema::hasColumn('products', 'catalogue_type');
+                            }),
                         Forms\Components\KeyValue::make('category_specifications')
                             ->label('Category Technical Specifications (e.g. pipe_system, pressure_class, isi_standard, length_spec)')
                             ->keyLabel('Spec Key')
                             ->valueLabel('Spec Value')
-                            ->addButtonLabel('Add Specification'),
+                            ->addButtonLabel('Add Specification')
+                            ->dehydrated(function () {
+                                \App\Services\CategoryTemplateService::ensureSchemaColumnsExist();
+                                return \Illuminate\Support\Facades\Schema::hasColumn('products', 'category_specifications');
+                            }),
                     ])
                     ->columns(1),
                 Forms\Components\Section::make('Shade Groups & Pricing Matrix')

@@ -35,7 +35,11 @@ class MainCategoryResource extends Resource
                     ->label('Product Process / Catalogue Template')
                     ->placeholder('Auto-detect from Main Category Name')
                     ->options(\App\Services\CategoryTemplateService::catalogueTypeOptions())
-                    ->helperText('Controls add/edit UI & mobile app display (e.g. Pipes & Fittings vs Paints vs Water Tanks).'),
+                    ->helperText('Controls add/edit UI & mobile app display (e.g. Pipes & Fittings vs Paints vs Water Tanks).')
+                    ->dehydrated(function () {
+                        \App\Services\CategoryTemplateService::ensureSchemaColumnsExist();
+                        return \Illuminate\Support\Facades\Schema::hasColumn('main_categories', 'catalogue_type');
+                    }),
                 FileUpload::make('image')
                                                 ->label('Image')
                                                 ->image()

@@ -16,6 +16,36 @@ class CategoryTemplateService
     public const TYPE_ADHESIVES_CHEMICALS = 'adhesives_chemicals';
     public const TYPE_GENERAL = 'general';
 
+    protected static bool $schemaEnsured = false;
+
+    /**
+     * Self-healing schema check so category template and structured variant columns
+     * exist in production even before manual `php artisan migrate`.
+     */
+    public static function ensureSchemaColumnsExist(): void
+    {
+        if (self::$schemaEnsured) {
+            return;
+        }
+        self::$schemaEnsured = true;
+
+        try {
+            if (!Schema::hasTable('categories')) {
+                return;
+            }
+            if (!Schema::hasColumn('main_categories', 'catalogue_type') ||
+                !Schema::hasColumn('categories', 'catalogue_type') ||
+                !Schema::hasColumn('products', 'category_specifications') ||
+                !Schema::hasColumn('product_attributes', 'variant_label')) {
+                $migration = include base_path('database/migrations/2026_12_26_100001_add_category_template_and_variant_fields.php');
+                if (is_object($migration) && method_exists($migration, 'up')) {
+                    $migration->up();
+                }
+            }
+        } catch (\Throwable $e) {
+        }
+    }
+
     /**
      * Human-readable labels for Admin Filament & Seller UI selectors.
      *

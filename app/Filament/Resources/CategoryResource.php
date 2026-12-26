@@ -56,7 +56,11 @@ class CategoryResource extends Resource
                     ->label('Product Process / Catalogue Template')
                     ->placeholder('Inherit from Main Category / Auto-detect')
                     ->options(\App\Services\CategoryTemplateService::catalogueTypeOptions())
-                    ->helperText('Overrides Main Category template when set (e.g. Pipes & Fittings, Water Tanks, Paints).'),
+                    ->helperText('Overrides Main Category template when set (e.g. Pipes & Fittings, Water Tanks, Paints).')
+                    ->dehydrated(function () {
+                        \App\Services\CategoryTemplateService::ensureSchemaColumnsExist();
+                        return \Illuminate\Support\Facades\Schema::hasColumn('categories', 'catalogue_type');
+                    }),
                 FileUpload::make('image')
                                                 ->label('Image')
                                                 ->image()
