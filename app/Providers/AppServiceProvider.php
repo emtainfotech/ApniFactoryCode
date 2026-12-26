@@ -70,7 +70,7 @@ HTML)
 
         // Self-healing schema check: runs once per deployment (cached via sentinel file) to avoid per-request metadata queries
         try {
-            $schemaFlag = storage_path('framework/schema_bootstrapped_20261226_v14.flag');
+            $schemaFlag = storage_path('framework/schema_bootstrapped_20261226_v15.flag');
             $shouldRunSchemaCheck = app()->runningUnitTests() || !file_exists($schemaFlag);
 
             if ($shouldRunSchemaCheck) {
@@ -229,6 +229,14 @@ HTML)
                     }
                 }
 
+                if (\Illuminate\Support\Facades\Schema::hasTable('products') &&
+                    \Illuminate\Support\Facades\DB::table('products')->whereNull('created_at')->exists()) {
+                    $m13 = include base_path('database/migrations/2026_12_26_100003_backfill_null_product_timestamps.php');
+                    if (is_object($m13) && method_exists($m13, 'up')) {
+                        $m13->up();
+                    }
+                }
+
                 if (!app()->runningUnitTests() &&
                     \Illuminate\Support\Facades\Schema::hasTable('sliders') &&
                     \Illuminate\Support\Facades\Schema::hasColumn('sliders', 'placement') &&
@@ -252,7 +260,8 @@ HTML)
                     \Illuminate\Support\Facades\Schema::hasColumn('products', 'category_specifications') &&
                     \Illuminate\Support\Facades\Schema::hasColumn('product_attributes', 'variant_label') &&
                     \Illuminate\Support\Facades\Schema::hasColumn('categories', 'catalogue_type') &&
-                    \Illuminate\Support\Facades\DB::table('categories')->where('name', 'CPVC Pipes & Fittings')->exists()) {
+                    \Illuminate\Support\Facades\DB::table('categories')->where('name', 'CPVC Pipes & Fittings')->exists() &&
+                    !\Illuminate\Support\Facades\DB::table('products')->whereNull('created_at')->exists()) {
                     @file_put_contents($schemaFlag, date('c'));
                 }
             }

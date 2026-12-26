@@ -204,5 +204,10 @@ class GstPricingAndSizeManagementTest extends TestCase
         $addView = file_get_contents(resource_path('views/product/add.blade.php'));
         $this->assertStringContainsString('sortPackingsSmallToHighJs', $addView);
         $this->assertStringContainsString('sortShadesAlphaJs', $addView);
+
+        $listView = file_get_contents(resource_path('views/product/list.blade.php'));
+        $this->assertStringNotContainsString('strtotime($lt->created_at)', $listView);
+        $this->assertStringContainsString("timezone('Asia/Kolkata')", $listView);
+        $this->assertStringContainsString("'created_at'      => now()", file_get_contents(app_path('Http/Controllers/ProductController.php')));
     }
 }

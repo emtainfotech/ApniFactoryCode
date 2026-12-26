@@ -118,7 +118,29 @@
                                                      <span class="badge bg-danger">Deactive</span>
                                                  @endif
                                              </td>
-                                             <td>{{date("d-M-Y",strtotime($lt->created_at))}}</td>
+                                             <td class="text-nowrap">
+                                                 @php
+                                                     $rawDt = $lt->created_at ?: ($lt->updated_at ?: ($lt->submitted_at ?? null));
+                                                     $formattedDate = '—';
+                                                     $formattedTime = '';
+                                                     if (!empty($rawDt)) {
+                                                         try {
+                                                             $dtObj = $rawDt instanceof \Carbon\CarbonInterface
+                                                                 ? $rawDt->copy()->timezone('Asia/Kolkata')
+                                                                 : \Carbon\Carbon::parse((string) $rawDt)->timezone('Asia/Kolkata');
+                                                             if ($dtObj->year >= 2000) {
+                                                                 $formattedDate = $dtObj->format('d-M-Y');
+                                                                 $formattedTime = $dtObj->format('h:i A') . ' IST';
+                                                             }
+                                                         } catch (\Throwable $e) {
+                                                         }
+                                                     }
+                                                 @endphp
+                                                 <span class="d-block fw-semibold text-dark">{{ $formattedDate }}</span>
+                                                 @if($formattedTime !== '')
+                                                     <small class="text-muted">{{ $formattedTime }}</small>
+                                                 @endif
+                                             </td>
                                              <td>
                                                  <div class="d-flex gap-1 align-items-center">
                                                    <a class="btn btn-sm btn-primary" href="{{ route('product.edit', $lt->id) }}" title="Edit Product">

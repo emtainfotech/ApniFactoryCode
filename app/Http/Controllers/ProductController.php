@@ -115,7 +115,9 @@ class ProductController extends Controller
           "multipleimages"  => json_encode($images),
           "image"           => $img,
           "hsncode"         => $hsncode,
-          "tax"             => $tax
+          "tax"             => $tax,
+          "created_at"      => now(),
+          "updated_at"      => now(),
       );
 
       if (\Illuminate\Support\Facades\Schema::hasColumn('products', 'home_image')) {
@@ -257,6 +259,8 @@ class ProductController extends Controller
               'pack_litres'     => $packLitresCache[$packKey],
               'price'           => $customerPrice,
               'status'          => '1',
+              'created_at'      => now(),
+              'updated_at'      => now(),
           ];
 
           if ($hasGroupNameColumn) {
