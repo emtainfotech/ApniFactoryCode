@@ -31,6 +31,11 @@ class MainCategoryResource extends Resource
             ->schema([
                 TextInput::make('name')->required(),
                 TextInput::make('title')->required(),
+                Select::make('catalogue_type')
+                    ->label('Product Process / Catalogue Template')
+                    ->placeholder('Auto-detect from Main Category Name')
+                    ->options(\App\Services\CategoryTemplateService::catalogueTypeOptions())
+                    ->helperText('Controls add/edit UI & mobile app display (e.g. Pipes & Fittings vs Paints vs Water Tanks).'),
                 FileUpload::make('image')
                                                 ->label('Image')
                                                 ->image()
@@ -53,6 +58,24 @@ class MainCategoryResource extends Resource
                 
                 Tables\Columns\ImageColumn::make('image')->square(),
                 Tables\Columns\TextColumn::make('name')->sortable()->searchable(),
+                Tables\Columns\BadgeColumn::make('resolved_catalogue_type')
+                    ->label('Template')
+                    ->getStateUsing(fn (MainCategory $record): string => \App\Services\CategoryTemplateService::resolveCatalogueType((int) $record->id, null, $record->name))
+                    ->enum([
+                        'paints'              => 'Paints',
+                        'pipes_fittings'      => 'Pipes & Fittings',
+                        'water_tanks'         => 'Water Tanks',
+                        'bath_fittings'       => 'Bath Fittings',
+                        'adhesives_chemicals' => 'Adhesives',
+                        'general'             => 'General',
+                    ])
+                    ->colors([
+                        'primary'   => 'paints',
+                        'success'   => 'pipes_fittings',
+                        'info'      => 'water_tanks',
+                        'warning'   => 'bath_fittings',
+                        'secondary' => 'adhesives_chemicals',
+                    ]),
                 TextInputColumn::make('commission_rate')
                     ->label('Commission %')
                     ->type('number')

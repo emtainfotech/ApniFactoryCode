@@ -14,7 +14,13 @@ class MainCategory extends Model
         'image',
         'commission_rate',
         'status',
-        'sequence'
+        'sequence',
+        'catalogue_type',
+        'category_schema_config',
+    ];
+
+    protected $casts = [
+        'category_schema_config' => 'array',
     ];
 
     public function categories()

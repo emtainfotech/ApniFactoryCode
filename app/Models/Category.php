@@ -15,9 +15,15 @@ class Category extends Model
         'commission_rate',
         'status',
         'maincategory_id',
+        'catalogue_type',
+        'category_schema_config',
         'addby',
         'adminmsg',
         'adminstatus','sequence'
+    ];
+
+    protected $casts = [
+        'category_schema_config' => 'array',
     ];
     
     public function maincategory(){

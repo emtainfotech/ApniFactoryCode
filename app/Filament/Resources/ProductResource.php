@@ -138,6 +138,21 @@ class ProductResource extends Resource
                 TextInput::make('slug')->disabled()
                                     ->required()
                                     ->unique(Product::class, 'slug', ignoreRecord: true),
+                Forms\Components\Section::make('Category Process & Technical Specifications')
+                    ->description('Adapts automatically from Main Category / Category (Pipes & Fittings, Water Tanks, Bath Fittings, Paints).')
+                    ->schema([
+                        Select::make('catalogue_type')
+                            ->label('Product Catalogue Template')
+                            ->options(\App\Services\CategoryTemplateService::catalogueTypeOptions())
+                            ->placeholder('Auto-resolved from Category / Main Category')
+                            ->reactive(),
+                        Forms\Components\KeyValue::make('category_specifications')
+                            ->label('Category Technical Specifications (e.g. pipe_system, pressure_class, isi_standard, length_spec)')
+                            ->keyLabel('Spec Key')
+                            ->valueLabel('Spec Value')
+                            ->addButtonLabel('Add Specification'),
+                    ])
+                    ->columns(1),
                 Forms\Components\Section::make('Shade Groups & Pricing Matrix')
                     ->description('Seller-style group-wise pricing matrix with shade assignment, GST calculation, and pack size controls.')
                     ->schema([

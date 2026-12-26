@@ -22,6 +22,12 @@ class ProductAttributes extends Model
         'price',
         'mrp',
         'status',
+        'variant_label',
+        'size_inch',
+        'size_mm',
+        'pcs_per_box',
+        'variant_spec',
+        'item_code',
     ];
 
     protected $casts = [
@@ -31,6 +37,7 @@ class ProductAttributes extends Model
         'price'           => 'float',
         'mrp'             => 'float',
         'commission_rate' => 'float',
+        'pcs_per_box'     => 'integer',
     ];
 
     public function product()

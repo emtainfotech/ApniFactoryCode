@@ -911,6 +911,30 @@ class AppController extends Controller
         $userIds = $collection->pluck('user_id')->filter()->unique()->toArray();
         $companiesByUserId = $this->resolveCompaniesByUserId($userIds);
 
+        $hasVariantCols = Schema::hasColumn('product_attributes', 'variant_label');
+        $attrSelect = [
+            'product_attributes.id as attribute_id',
+            'product_attributes.product_id',
+            'product_attributes.color',
+            'product_attributes.pack_litres',
+            'product_attributes.quantity as raw_quantity',
+            'box_packings.name as pack_size',
+            'box_packings.pcs as pack_pcs',
+            'shade_cards.name as shade_name',
+            'shade_cards.hexcode as hexcode',
+            'shade_cards.image as hexcode_image',
+            DB::raw('CAST(product_attributes.price AS DECIMAL(12,2)) as numeric_price'),
+            DB::raw('CAST(product_attributes.oldprice AS DECIMAL(12,2)) as numeric_oldprice'),
+        ];
+        if ($hasVariantCols) {
+            $attrSelect[] = 'product_attributes.variant_label';
+            $attrSelect[] = 'product_attributes.size_inch';
+            $attrSelect[] = 'product_attributes.size_mm';
+            $attrSelect[] = 'product_attributes.pcs_per_box';
+            $attrSelect[] = 'product_attributes.variant_spec';
+            $attrSelect[] = 'product_attributes.item_code';
+        }
+
         $rawAttrs = DB::table('product_attributes')
             ->leftJoin('box_packings', function($join) {
                 $join->on('box_packings.id', '=', DB::raw('CAST(product_attributes.quantity AS UNSIGNED)'));
@@ -918,20 +942,7 @@ class AppController extends Controller
             ->leftJoin('shade_cards', function($join) {
                 $join->on('shade_cards.id', '=', DB::raw('CAST(product_attributes.color AS UNSIGNED)'));
             })
-            ->select(
-                'product_attributes.id as attribute_id',
-                'product_attributes.product_id',
-                'product_attributes.color',
-                'product_attributes.pack_litres',
-                'product_attributes.quantity as raw_quantity',
-                'box_packings.name as pack_size',
-                'box_packings.pcs as pack_pcs',
-                'shade_cards.name as shade_name',
-                'shade_cards.hexcode as hexcode',
-                'shade_cards.image as hexcode_image',
-                DB::raw('CAST(product_attributes.price AS DECIMAL(12,2)) as numeric_price'),
-                DB::raw('CAST(product_attributes.oldprice AS DECIMAL(12,2)) as numeric_oldprice')
-            )
+            ->select($attrSelect)
             ->whereIn('product_attributes.product_id', $prodIds)
             ->where(function($q) {
                 $q->whereNull('product_attributes.status')
@@ -953,6 +964,18 @@ class AppController extends Controller
 
         $out = [];
         foreach ($collection as $p) {
+            $catTypeCache = [];
+            $catalogueType = null;
+            $typeCacheKey = (int)($p->maincategory_id ?? 0) . ':' . (int)($p->category_id ?? 0) . ':' . (string)($p->catalogue_type ?? '');
+            $catalogueType = $catTypeCache[$typeCacheKey] ?? \App\Services\CategoryTemplateService::resolveCatalogueType(
+                (int)($p->maincategory_id ?? 0),
+                (int)($p->category_id ?? 0),
+                null,
+                null,
+                $p->catalogue_type ?? null
+            );
+            $templateCfg = \App\Services\CategoryTemplateService::getTemplateConfig($catalogueType);
+
             $attr = isset($lowestAttrsByProduct[$p->id]) ? $lowestAttrsByProduct[$p->id] : null;
             $price = $attr ? (float)$attr->numeric_price : 0.0;
             if ($price <= 0 && $p->price) {
@@ -960,11 +983,15 @@ class AppController extends Controller
             }
             $oldPrice = ($attr && $attr->numeric_oldprice > 0) ? (float)$attr->numeric_oldprice : ($price > 0 ? round($price * 1.25, 2) : 0.0);
             $colorId = $attr && $attr->color ? (string)$attr->color : '0';
-            $packSize = $attr && $attr->pack_size ? (string)$attr->pack_size : '';
+            $packSize = $attr && !empty($attr->variant_label)
+                ? (string)$attr->variant_label
+                : ($attr && $attr->pack_size ? (string)$attr->pack_size : '');
             if ($packSize === '' && $attr && !empty($attr->pack_litres)) {
                 $packSize = rtrim(rtrim((string)$attr->pack_litres, '0'), '.') . ' Ltr';
             }
-            $packPcs = ($attr && isset($attr->pack_pcs) && (int)$attr->pack_pcs > 0) ? (int)$attr->pack_pcs : 0;
+            $packPcs = ($attr && !empty($attr->pcs_per_box) && (int)$attr->pcs_per_box > 0)
+                ? (int)$attr->pcs_per_box
+                : (($attr && isset($attr->pack_pcs) && (int)$attr->pack_pcs > 0) ? (int)$attr->pack_pcs : 0);
 
             $variants = [];
             $seenSizes = [];
@@ -973,14 +1000,16 @@ class AppController extends Controller
                 if ($colorId !== '0' && $rowColor !== $colorId) {
                     continue;
                 }
-                $label = trim((string)($row->pack_size ?? ''));
+                $label = trim((string)($row->variant_label ?? $row->pack_size ?? ''));
                 if ($label === '' && !empty($row->pack_litres)) {
                     $label = rtrim(rtrim((string)$row->pack_litres, '0'), '.') . ' Ltr';
                 }
                 if ($label === '') {
                     $label = 'Standard Pack';
                 }
-                $rowPcs = (isset($row->pack_pcs) && (int)$row->pack_pcs > 0) ? (int)$row->pack_pcs : 0;
+                $rowPcs = (!empty($row->pcs_per_box) && (int)$row->pcs_per_box > 0)
+                    ? (int)$row->pcs_per_box
+                    : ((isset($row->pack_pcs) && (int)$row->pack_pcs > 0) ? (int)$row->pack_pcs : 0);
                 $sizeKey = $label . '|' . $rowPcs;
                 if (isset($seenSizes[$sizeKey])) {
                     continue;
@@ -990,10 +1019,17 @@ class AppController extends Controller
                     'attribute_id' => (int)$row->attribute_id,
                     'pack_size' => $label,
                     'pack_pcs' => $rowPcs,
+                    'size_inch' => $row->size_inch ?? null,
+                    'size_mm' => $row->size_mm ?? null,
+                    'variant_spec' => $row->variant_spec ?? null,
+                    'item_code' => $row->item_code ?? null,
                     'price' => (float)$row->numeric_price,
                     'oldprice' => (float)($row->numeric_oldprice > 0 ? $row->numeric_oldprice : round((float)$row->numeric_price * 1.25, 2)),
                 ];
             }
+            usort($variants, static function (array $a, array $b): int {
+                return Helper::comparePackSize($a['pack_size'] ?? '', $a['pack_pcs'] ?? 0, $b['pack_size'] ?? '', $b['pack_pcs'] ?? 0);
+            });
 
             $comp = isset($companiesByUserId[(int)$p->user_id]) ? $companiesByUserId[(int)$p->user_id] : null;
 
@@ -1035,6 +1071,9 @@ class AppController extends Controller
                 'hexcode_image' => ($attr && empty($attr->hexcode) && !empty($attr->hexcode_image)) ? Helper::imageUrl($attr->hexcode_image) : '',
                 'pack_size' => $packSize,
                 'pack_pcs' => $packPcs,
+                'catalogue_type' => $catalogueType,
+                'supports_shades' => (bool)($templateCfg['supports_shades'] ?? true),
+                'spec_items' => \App\Services\CategoryTemplateService::formatSpecItemsForDisplay($catalogueType, $p->category_specifications ?? null),
                 'attribute_id' => $attr ? (int)$attr->attribute_id : 0,
                 'attributes' => $variants,
             ];
@@ -1387,8 +1426,13 @@ class AppController extends Controller
           $pids = $productlist->pluck('id')->toArray();
           $prodUserIds = $productlist->pluck('user_id')->filter()->unique()->toArray();
           $companiesByUserId = $this->resolveCompaniesByUserId($prodUserIds);
+          $hasVarCols = Schema::hasColumn('product_attributes', 'variant_label');
+          $hydrateCols = ['id', 'product_id', 'color', 'quantity', 'pack_litres', 'price', 'oldprice'];
+          if ($hasVarCols) {
+              $hydrateCols = array_merge($hydrateCols, ['variant_label', 'size_inch', 'size_mm', 'pcs_per_box', 'variant_spec', 'item_code']);
+          }
           $rawAttrs = DB::table('product_attributes')
-              ->select('id', 'product_id', 'color', 'quantity', 'pack_litres', 'price', 'oldprice')
+              ->select($hydrateCols)
               ->whereIn('product_id', $pids)
               ->where(function($q) {
                   $q->whereNull('status')->orWhereIn('status', ['active', 'Active', '1']);
@@ -1403,6 +1447,9 @@ class AppController extends Controller
           $attrsByProduct = $rawAttrs->groupBy('product_id');
 
           $resolveSizeLabel = static function ($pat) use ($boxPackRows): string {
+              if (!empty($pat->variant_label)) {
+                  return trim((string)$pat->variant_label);
+              }
               $qtyVal = trim((string)($pat->quantity ?? ''));
               if ($qtyVal !== '' && $boxPackRows->has($qtyVal)) {
                   return trim((string)$boxPackRows->get($qtyVal)->name);
@@ -1415,6 +1462,9 @@ class AppController extends Controller
           };
 
           $resolveSizePcs = static function ($pat) use ($boxPackRows): int {
+              if (!empty($pat->pcs_per_box) && (int)$pat->pcs_per_box > 0) {
+                  return (int)$pat->pcs_per_box;
+              }
               $qtyVal = trim((string)($pat->quantity ?? ''));
               if ($qtyVal !== '' && $boxPackRows->has($qtyVal)) {
                   return max(0, (int)($boxPackRows->get($qtyVal)->pcs ?? 0));
@@ -1426,6 +1476,14 @@ class AppController extends Controller
           foreach ($productlist as $prod) {
               $prodAttrs = $attrsByProduct->get($prod->id, collect());
               $resolvedCatName = $catName ?: Helper::getcatname($prod->category_id);
+              $prodCatType = \App\Services\CategoryTemplateService::resolveCatalogueType(
+                  (int)($prod->maincategory_id ?? 0),
+                  (int)($prod->category_id ?? 0),
+                  null,
+                  $resolvedCatName,
+                  $prod->catalogue_type ?? null
+              );
+              $prodTemplateCfg = \App\Services\CategoryTemplateService::getTemplateConfig($prodCatType);
               $prodComp = $companiesByUserId[(int)($prod->user_id ?? 0)] ?? null;
               $isProdPurchasable = $prodComp ? $prodComp->isPurchaseAllowed() : true;
               if ($prodAttrs->isEmpty()) {
@@ -1435,6 +1493,9 @@ class AppController extends Controller
                       'price' => (float)($prod->price ?: 0),
                       'cid' => $prod->category_id,
                       'categoryname' => $resolvedCatName,
+                      'catalogue_type' => $prodCatType,
+                      'supports_shades' => (bool)($prodTemplateCfg['supports_shades'] ?? true),
+                      'spec_items' => \App\Services\CategoryTemplateService::formatSpecItemsForDisplay($prodCatType, $prod->category_specifications ?? null),
                       'pid' => $prod->id,
                       'color' => '',
                       'hexcode' => '',
@@ -1459,16 +1520,26 @@ class AppController extends Controller
                               'attribute_id' => (int)$pat->id,
                               'pack_size' => $resolveSizeLabel($pat),
                               'pack_pcs' => $resolveSizePcs($pat),
+                              'size_inch' => $pat->size_inch ?? null,
+                              'size_mm' => $pat->size_mm ?? null,
+                              'variant_spec' => $pat->variant_spec ?? null,
+                              'item_code' => $pat->item_code ?? null,
                               'price' => (float)$pat->price,
                               'oldprice' => (float)($pat->oldprice ?? 0),
                           ];
                       }
+                      usort($sizes, static function (array $a, array $b): int {
+                          return Helper::comparePackSize($a['pack_size'] ?? '', $a['pack_pcs'] ?? 0, $b['pack_size'] ?? '', $b['pack_pcs'] ?? 0);
+                      });
                       $items[] = [
                           'name' => $prod->name,
                           'image' => $prod->image,
                           'price' => (float)$primaryAttr->price,
                           'cid' => $prod->category_id,
                           'categoryname' => $resolvedCatName,
+                          'catalogue_type' => $prodCatType,
+                          'supports_shades' => (bool)($prodTemplateCfg['supports_shades'] ?? true),
+                          'spec_items' => \App\Services\CategoryTemplateService::formatSpecItemsForDisplay($prodCatType, $prod->category_specifications ?? null),
                           'pid' => $prod->id,
                           'color' => $colorName,
                           'hexcode' => $hexcode,

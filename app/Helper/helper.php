@@ -36,6 +36,14 @@ class Helper {
           $data["cid"]=$list->category_id;
           $data["mid_name"] = Helper::getmaincatname($list->mid);
           $data["cid_name"] = Helper::getcatname($list->category_id);
+          $templateConfig = \App\Services\CategoryTemplateService::resolveConfigForCategory(
+              (int) $list->mid,
+              (int) $list->category_id,
+              (string) $data["mid_name"],
+              (string) $data["cid_name"]
+          );
+          $data["catalogue_type"] = $templateConfig['catalogue_type'];
+          $data["template_config"] = $templateConfig;
           $data["listdata"] = Helper::getshadecardlistbycatforajax($list->category_id);
           $ids = [$list->mid, 0];
           $data["shades"] = ShadeCard::whereIn("status",["1", "Active", 1])

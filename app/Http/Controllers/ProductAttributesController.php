@@ -98,6 +98,27 @@ class ProductAttributesController extends Controller
      } elseif (Schema::hasColumn('product_attributes', 'oldprice')) {
          $updateData['oldprice'] = $displayPrice;
      }
+     foreach (['variant_label', 'size_inch', 'size_mm', 'variant_spec', 'item_code'] as $metaCol) {
+         if ($request->has($metaCol) && Schema::hasColumn('product_attributes', $metaCol)) {
+             $updateData[$metaCol] = trim((string) $request->input($metaCol, '')) ?: null;
+         }
+     }
+     if ($request->has('pcs_per_box') && Schema::hasColumn('product_attributes', 'pcs_per_box')) {
+         $pcsVal = (int) $request->input('pcs_per_box', 0);
+         $updateData['pcs_per_box'] = $pcsVal > 0 ? $pcsVal : null;
+     }
+     if (
+         Schema::hasColumn('product_attributes', 'variant_label') &&
+         ($request->has('size_inch') || $request->has('size_mm') || $request->has('variant_spec')) &&
+         !$request->filled('variant_label')
+     ) {
+         $updateData['variant_label'] = \App\Services\CategoryTemplateService::buildVariantLabel(
+             $request->input('size_inch', $attr->size_inch ?? null),
+             $request->input('size_mm', $attr->size_mm ?? null),
+             $request->input('variant_spec', $attr->variant_spec ?? null),
+             $attr->boxPacking
+         );
+     }
 
      $attr->update($updateData);
 
@@ -177,13 +198,29 @@ class ProductAttributesController extends Controller
      */
     public function store(Request $request)
     {
-        $color = $request->colorid;
-        $packing = $request->packingid;
-        $proid = $request->productid;
+        $color = $request->input('colorid', 0);
+        $packing = $request->input('packingid');
+        $proid = $request->input('productid');
         $sellerPrice = (float) $request->input('seller_price', $request->input('price', 0));
         $isGstIncluded = $request->boolean('is_gst_included') || $request->input('is_gst_included') == '1' || $request->input('is_gst_included') === 1 ? 1 : 0;
 
         $product = Product::find($proid);
+        $sizeInch = trim((string) $request->input('size_inch', ''));
+        $sizeMm = trim((string) $request->input('size_mm', ''));
+        $variantSpec = trim((string) $request->input('variant_spec', ''));
+        $itemCode = trim((string) $request->input('item_code', ''));
+        $pcsPerBox = max(1, (int) $request->input('pcs_per_box', 1));
+
+        if (empty($packing) && ($sizeInch !== '' || $sizeMm !== '')) {
+            $label = \App\Services\CategoryTemplateService::buildVariantLabel($sizeInch, $sizeMm, null);
+            $resolvedBox = \App\Services\CategoryTemplateService::resolveOrCreateBoxPacking(
+                $label,
+                $pcsPerBox,
+                $product?->maincategory_id
+            );
+            $packing = $resolvedBox?->id ?? 0;
+        }
+
         $pricingService = app(\App\Services\PaintPricingService::class);
         $commissionRate = $pricingService->getEffectiveCommissionRate(
             $product?->user_id ?? auth()->id(),
@@ -206,12 +243,12 @@ class ProductAttributesController extends Controller
 
         $pray = array(
             "product_id" => $proid,
-            "color" => $color,
-            "quantity" => $packing,
+            "color" => $color ?: 0,
+            "quantity" => $packing ?: 0,
             "oldprice" => $mrp ?: $displayPrice,
             "price" => $displayPrice,
             "commission_rate" => $commissionRate,
-            "pack_litres" => $pricingService->parsePackLitres($packing),
+            "pack_litres" => $packing ? $pricingService->parsePackLitres($packing) : 1.0,
             "status" => '1',
         );
 
@@ -226,6 +263,27 @@ class ProductAttributesController extends Controller
         }
         if (Schema::hasColumn('product_attributes', 'mrp')) {
             $pray['mrp'] = $mrp;
+        }
+        if (Schema::hasColumn('product_attributes', 'group_name') && $request->filled('group_name')) {
+            $pray['group_name'] = trim((string) $request->input('group_name'));
+        }
+        if (Schema::hasColumn('product_attributes', 'size_inch') && $sizeInch !== '') {
+            $pray['size_inch'] = $sizeInch;
+        }
+        if (Schema::hasColumn('product_attributes', 'size_mm') && $sizeMm !== '') {
+            $pray['size_mm'] = $sizeMm;
+        }
+        if (Schema::hasColumn('product_attributes', 'pcs_per_box') && $request->filled('pcs_per_box')) {
+            $pray['pcs_per_box'] = $pcsPerBox;
+        }
+        if (Schema::hasColumn('product_attributes', 'variant_spec') && $variantSpec !== '') {
+            $pray['variant_spec'] = $variantSpec;
+        }
+        if (Schema::hasColumn('product_attributes', 'item_code') && $itemCode !== '') {
+            $pray['item_code'] = $itemCode;
+        }
+        if (Schema::hasColumn('product_attributes', 'variant_label') && ($sizeInch !== '' || $sizeMm !== '' || $variantSpec !== '')) {
+            $pray['variant_label'] = \App\Services\CategoryTemplateService::buildVariantLabel($sizeInch, $sizeMm, $variantSpec);
         }
 
         ProductAttributes::insert($pray);

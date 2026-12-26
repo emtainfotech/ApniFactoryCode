@@ -70,7 +70,7 @@ HTML)
 
         // Self-healing schema check: runs once per deployment (cached via sentinel file) to avoid per-request metadata queries
         try {
-            $schemaFlag = storage_path('framework/schema_bootstrapped_20261223_v12.flag');
+            $schemaFlag = storage_path('framework/schema_bootstrapped_20261226_v13.flag');
             $shouldRunSchemaCheck = app()->runningUnitTests() || !file_exists($schemaFlag);
 
             if ($shouldRunSchemaCheck) {
@@ -210,6 +210,17 @@ HTML)
                     }
                 }
 
+                if (\Illuminate\Support\Facades\Schema::hasTable('product_attributes') &&
+                    (!\Illuminate\Support\Facades\Schema::hasColumn('product_attributes', 'variant_label') ||
+                     !\Illuminate\Support\Facades\Schema::hasColumn('products', 'category_specifications') ||
+                     !\Illuminate\Support\Facades\Schema::hasColumn('categories', 'catalogue_type') ||
+                     !\Illuminate\Support\Facades\Schema::hasColumn('main_categories', 'catalogue_type'))) {
+                    $m11 = include base_path('database/migrations/2026_12_26_100001_add_category_template_and_variant_fields.php');
+                    if (is_object($m11) && method_exists($m11, 'up')) {
+                        $m11->up();
+                    }
+                }
+
                 if (!app()->runningUnitTests() &&
                     \Illuminate\Support\Facades\Schema::hasTable('sliders') &&
                     \Illuminate\Support\Facades\Schema::hasColumn('sliders', 'placement') &&
@@ -229,7 +240,10 @@ HTML)
                     \Illuminate\Support\Facades\Schema::hasTable('order_tracks') &&
                     \Illuminate\Support\Facades\Schema::hasColumn('order_tracks', 'transname') &&
                     \Illuminate\Support\Facades\Schema::hasColumn('order_tracks', 'ewaybillno') &&
-                    \Illuminate\Support\Facades\Schema::hasColumn('order_tracks', 'ewaybill_file')) {
+                    \Illuminate\Support\Facades\Schema::hasColumn('order_tracks', 'ewaybill_file') &&
+                    \Illuminate\Support\Facades\Schema::hasColumn('products', 'category_specifications') &&
+                    \Illuminate\Support\Facades\Schema::hasColumn('product_attributes', 'variant_label') &&
+                    \Illuminate\Support\Facades\Schema::hasColumn('categories', 'catalogue_type')) {
                     @file_put_contents($schemaFlag, date('c'));
                 }
             }

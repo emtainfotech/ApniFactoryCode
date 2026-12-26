@@ -5,6 +5,10 @@
     $effectiveCommission = isset($commissionRate) ? (float)$commissionRate : 0.00;
     $defaultTax = isset($detail->tax) ? (float)$detail->tax : 18.00;
     $groupsList = $shadeGroups ?? [];
+    $resolvedCatType = $catalogueType ?? 'paints';
+    $resolvedTemplateCfg = $templateConfig ?? \App\Services\CategoryTemplateService::getTemplateConfig($resolvedCatType);
+    $resolvedSpecs = is_array($categorySpecifications ?? null) ? $categorySpecifications : [];
+    $isNonPaintProduct = ($resolvedCatType !== 'paints');
 
     // Find all assigned shade IDs across all groups to prevent duplicates
     $allAssignedShadeIds = [];
@@ -179,6 +183,46 @@
                             </div>
                         </div>
 
+                        <div class="col-12">
+                            <input type="hidden" name="catalogue_type" value="{{ $resolvedCatType }}">
+                            @if($isNonPaintProduct && !empty($resolvedTemplateCfg['spec_fields']))
+                                <div class="card bg-light border mb-2">
+                                    <div class="card-body p-3">
+                                        <div class="d-flex justify-content-between align-items-center mb-2">
+                                            <span class="fw-bold small text-dark">
+                                                <i class="fa-solid fa-sliders text-primary me-1"></i> {{ $resolvedTemplateCfg['label'] }} Specifications
+                                            </span>
+                                            <span class="badge bg-primary">{{ $resolvedTemplateCfg['badge_text'] ?? $resolvedCatType }}</span>
+                                        </div>
+                                        <div class="row g-2">
+                                            @foreach($resolvedTemplateCfg['spec_fields'] as $spField)
+                                                @php
+                                                    $spKey = $spField['key'];
+                                                    $spVal = $resolvedSpecs[$spKey] ?? '';
+                                                @endphp
+                                                <div class="col-md-4 col-sm-6">
+                                                    <label class="form-label small fw-semibold mb-1">{{ $spField['label'] }}</label>
+                                                    @if(($spField['type'] ?? 'text') === 'select' && !empty($spField['options']))
+                                                        <select class="form-select form-select-sm" name="category_specs[{{ $spKey }}]">
+                                                            <option value="">-- Select --</option>
+                                                            @foreach($spField['options'] as $opt)
+                                                                <option value="{{ $opt }}" {{ $spVal === $opt ? 'selected' : '' }}>{{ $opt }}</option>
+                                                            @endforeach
+                                                            @if($spVal !== '' && !in_array($spVal, $spField['options'], true))
+                                                                <option value="{{ $spVal }}" selected>{{ $spVal }}</option>
+                                                            @endif
+                                                        </select>
+                                                    @else
+                                                        <input type="text" class="form-control form-control-sm" name="category_specs[{{ $spKey }}]" value="{{ $spVal }}">
+                                                    @endif
+                                                </div>
+                                            @endforeach
+                                        </div>
+                                    </div>
+                                </div>
+                            @endif
+                        </div>
+
                         <!-- Product Images -->
                         <div class="col-12">
                             <label class="form-label fw-semibold">Product Images</label>
@@ -235,14 +279,15 @@
         </div>
 
         <!-- ======================================================== -->
-        <!-- SECTION 1: SHADE GROUPS PRICING MATRIX (ASIAN PAINTS STYLE) -->
+        <!-- SECTION 1: CATEGORY PRICING MATRIX (PIPES / PAINTS)      -->
         <!-- ======================================================== -->
+        @if(!$isNonPaintProduct || !empty($groupsList))
         <div class="card shadow-sm border-0 mb-4">
             <div class="card-body p-4">
                 <div class="d-flex flex-wrap justify-content-between align-items-center pb-3 border-bottom mb-4">
                     <div>
                         <h5 class="card-title mb-1 fw-bold text-dark">
-                            <i class="fa-solid fa-layer-group text-primary me-2"></i>Shade Groups Pricing Matrix (Asian Paints Style)
+                            <i class="fa-solid fa-layer-group text-primary me-2"></i>{{ $isNonPaintProduct ? ($resolvedTemplateCfg['ui_labels']['variant_section_title'] ?? 'Category Pricing Matrix') : 'Shade Groups Pricing Matrix (Asian Paints Style)' }}
                         </h5>
                         <p class="text-muted small mb-0">
                             Color shades are organized into pricing groups (Gr-0, Gr-1, etc.). Enter Factory Price once per group; display prices calculate automatically directly below.
@@ -631,6 +676,7 @@
                 @endforelse
             </div>
         </div>
+        @endif
 
         <!-- ======================================================== -->
         <!-- SECTION 2: PRODUCT PRICE REVISION & REVIEW AUDIT HISTORY (MOVED TO TOP OF SHADES TABLE) -->
@@ -737,7 +783,8 @@
                     <div class="card-body p-3">
                         <div class="d-flex align-items-center justify-content-between mb-2">
                             <div class="fw-bold text-primary small">
-                                <i class="fa fa-plus-circle me-1"></i> Add New Shade / SKU Combination (Top Form)
+                                <i class="fa fa-plus-circle me-1"></i>
+                                {{ $isNonPaintProduct ? ('Add New ' . ($resolvedTemplateCfg['ui_labels']['size_label'] ?? 'Size') . ' & Std. Pkg. Variant') : 'Add New Shade / SKU Combination (Top Form)' }}
                             </div>
                             <span class="badge bg-light-primary text-primary border border-primary small" style="font-size: 11px;">
                                 Display Price Auto-Calculated & Locked
@@ -747,28 +794,51 @@
                             @csrf
                             <input type="hidden" name="productid" value="{{$detail->id}}">
                             <div class="row g-2 align-items-end">
-                                <div class="col-md-2 col-6">
-                                    <div class="d-flex justify-content-between align-items-center mb-1">
-                                        <label class="form-label small fw-semibold mb-0">Packing <span class="text-danger">*</span></label>
-                                        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" style="font-size:11px;" onclick="openEditQuickCreateSizeModal('new_sku')">+ New Size</button>
+                                @if($isNonPaintProduct)
+                                    <div class="col-md-2 col-6">
+                                        <label class="form-label small fw-semibold mb-1">{{ $resolvedTemplateCfg['ui_labels']['size_label'] ?? 'Size (Inch)' }} <span class="text-danger">*</span></label>
+                                        <input type="text" class="form-control form-control-sm" name="size_inch" placeholder="e.g. 1/2&quot;, 3/4&quot;, 4&quot;" required>
                                     </div>
-                                    <select class="form-select form-select-sm pack-size-select" name="packingid" id="new_packingid" required>
-                                        <option value="">Choose Packing</option>
-                                        @foreach($boxPackings as $boxpck)
-                                            <option value="{{$boxpck->id}}">{{ Helper::formatBoxPackingWithPcs($boxpck->name, $boxpck->pcs) }}</option>
-                                        @endforeach
-                                    </select>
-                                </div>
-                                <div class="col-md-2 col-6">
-                                    <label class="form-label small fw-semibold mb-1">Color / Shade <span class="text-danger">*</span></label>
-                                    <input type="text" class="form-control form-control-sm mb-1" placeholder="Search shade..." oninput="filterSelectByText(this.value, 'new_colorid')">
-                                    <select class="form-select form-select-sm" name="colorid" id="new_colorid" required>
-                                        <option value="">Choose Shade</option>
-                                        @foreach($shadecard as $colr)
-                                            <option value="{{$colr->id}}" data-hex="{{ $colr->hexcode }}">{{$colr->name}} {{ $colr->hexcode ? "({$colr->hexcode})" : '' }}</option>
-                                        @endforeach
-                                    </select>
-                                </div>
+                                    <div class="col-md-2 col-6">
+                                        <label class="form-label small fw-semibold mb-1">{{ $resolvedTemplateCfg['ui_labels']['size_mm_label'] ?? 'Size (mm)' }}</label>
+                                        <input type="text" class="form-control form-control-sm" name="size_mm" placeholder="e.g. 15 mm, 110 mm">
+                                    </div>
+                                    <div class="col-md-2 col-6">
+                                        <label class="form-label small fw-semibold mb-1">{{ $resolvedTemplateCfg['ui_labels']['spec_label'] ?? 'Series / Spec' }}</label>
+                                        <input type="text" class="form-control form-control-sm" name="variant_spec" placeholder="e.g. SDR-11 (3m)">
+                                    </div>
+                                    <div class="col-md-1 col-6">
+                                        <label class="form-label small fw-semibold mb-1">Std. Pkg.</label>
+                                        <input type="number" min="1" class="form-control form-control-sm" name="pcs_per_box" value="1">
+                                    </div>
+                                    <div class="col-md-1 col-6">
+                                        <label class="form-label small fw-semibold mb-1">Code</label>
+                                        <input type="text" class="form-control form-control-sm" name="item_code" placeholder="Opt.">
+                                    </div>
+                                @else
+                                    <div class="col-md-2 col-6">
+                                        <div class="d-flex justify-content-between align-items-center mb-1">
+                                            <label class="form-label small fw-semibold mb-0">Packing <span class="text-danger">*</span></label>
+                                            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" style="font-size:11px;" onclick="openEditQuickCreateSizeModal('new_sku')">+ New Size</button>
+                                        </div>
+                                        <select class="form-select form-select-sm pack-size-select" name="packingid" id="new_packingid" required>
+                                            <option value="">Choose Packing</option>
+                                            @foreach($boxPackings as $boxpck)
+                                                <option value="{{$boxpck->id}}">{{ Helper::formatBoxPackingWithPcs($boxpck->name, $boxpck->pcs) }}</option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+                                    <div class="col-md-2 col-6">
+                                        <label class="form-label small fw-semibold mb-1">Color / Shade <span class="text-danger">*</span></label>
+                                        <input type="text" class="form-control form-control-sm mb-1" placeholder="Search shade..." oninput="filterSelectByText(this.value, 'new_colorid')">
+                                        <select class="form-select form-select-sm" name="colorid" id="new_colorid" required>
+                                            <option value="">Choose Shade</option>
+                                            @foreach($shadecard as $colr)
+                                                <option value="{{$colr->id}}" data-hex="{{ $colr->hexcode }}">{{$colr->name}} {{ $colr->hexcode ? "({$colr->hexcode})" : '' }}</option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+                                @endif
                                 <div class="col-md-3 col-6">
                                     <label class="form-label small fw-semibold mb-1">Factory Price (₹) <span class="text-danger">*</span></label>
                                     <div class="d-flex flex-wrap align-items-center gap-1">
@@ -872,13 +942,18 @@
                     <table class="table table-hover table-striped table-bordered align-middle mb-0" style="width:100%" id="variantsPricingTable">
                         <thead class="table-dark">
                             <tr>
-                                <th>Packing</th>
-                                <th>Color / Shade</th>
-                                <th>Group</th>
-                                <th style="min-width: 140px;">Factory Price (₹)</th>
-                                <th class="text-center" style="min-width: 130px;">GST Included?</th>
-                                <th style="min-width: 150px;">Display Price (₹)</th>
-                                <th style="min-width: 120px;">MRP Price (₹)</th>
+                                @if($isNonPaintProduct)
+                                    <th>{{ $resolvedTemplateCfg['ui_labels']['size_label'] ?? 'Size (Inch)' }} &amp; {{ $resolvedTemplateCfg['ui_labels']['size_mm_label'] ?? 'mm' }}</th>
+                                    <th>{{ $resolvedTemplateCfg['ui_labels']['spec_label'] ?? 'Series / Spec' }}</th>
+                                    <th>Std. Pkg. &amp; Finish</th>
+                                @else
+                                    <th>Packing</th>
+                                    <th>Color / Shade</th>
+                                    <th>Group</th>
+                                @endif
+                                <th style="min-width: 190px;">Factory Price (₹) &amp; GST</th>
+                                <th style="min-width: 140px;">Display Price (₹)</th>
+                                <th style="min-width: 115px;">MRP Price (₹)</th>
                                 <th style="min-width: 130px;" class="text-center">Actions</th>
                             </tr>
                         </thead>
@@ -898,61 +973,88 @@
                                     }
                                 @endphp
                                 <tr data-row-id="{{ $bxp->id }}" data-pack-id="{{ $bxp->quantity }}" data-pack-name="{{ $packName }}">
-                                    <td>
-                                        <select class="form-select form-select-sm pack-size-select fw-semibold" id="packing_id{{$bxp->id}}" style="min-width: 155px;">
-                                            @foreach($boxPackings as $bpOpt)
-                                                <option value="{{ $bpOpt->id }}" {{ (int)$bxp->quantity === (int)$bpOpt->id ? 'selected' : '' }}>{{ Helper::formatBoxPackingWithPcs($bpOpt->name, $bpOpt->pcs) }}</option>
-                                            @endforeach
-                                        </select>
-                                    </td>
-                                    <td>
-                                        <div class="d-flex align-items-center gap-2">
-                                            @if(!empty($hex))
-                                                @php
-                                                    $cleanHex = ltrim($hex, '#');
-                                                    $r = hexdec(substr($cleanHex, 0, 2) ?: 'ff');
-                                                    $g = hexdec(substr($cleanHex, 2, 2) ?: 'ff');
-                                                    $b = hexdec(substr($cleanHex, 4, 2) ?: 'ff');
-                                                    $yiq = (($r * 299) + ($g * 587) + ($b * 114)) / 1000;
-                                                    $textColor = ($yiq >= 140) ? '#111827' : '#ffffff';
-                                                @endphp
-                                                <div class="d-inline-flex align-items-center gap-2 px-2 py-1 rounded shadow-sm border" style="background-color: {{ $hex }}; color: {{ $textColor }}; min-width: 140px;">
-                                                    <span class="fw-bold">{{ $colorName }}</span>
-                                                    <span class="badge" style="background: rgba(0,0,0,0.22); color: inherit; font-family: monospace; font-size: 11px;">{{ $hex }}</span>
+                                    @if($isNonPaintProduct)
+                                        <td>
+                                            <div class="row g-1">
+                                                <div class="col-6">
+                                                    <input type="text" class="form-control form-control-sm fw-semibold" id="size_inch{{$bxp->id}}" value="{{ $bxp->size_inch ?? $packName }}" placeholder="Inch">
                                                 </div>
-                                            @else
-                                                <span class="fw-semibold text-dark">{{ $colorName }}</span>
-                                            @endif
-                                        </div>
-                                    </td>
-                                    <td>
-                                        <span class="badge bg-light-primary text-primary border">
-                                            {{ $bxp->group_name ?: 'Default' }}
-                                        </span>
-                                    </td>
+                                                <div class="col-6">
+                                                    <input type="text" class="form-control form-control-sm" id="size_mm{{$bxp->id}}" value="{{ $bxp->size_mm ?? '' }}" placeholder="mm">
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <div class="row g-1">
+                                                <div class="col-7">
+                                                    <input type="text" class="form-control form-control-sm" id="variant_spec{{$bxp->id}}" value="{{ $bxp->variant_spec ?? '' }}" placeholder="Series / SDR / Class">
+                                                </div>
+                                                <div class="col-5">
+                                                    <input type="text" class="form-control form-control-sm" id="item_code{{$bxp->id}}" value="{{ $bxp->item_code ?? '' }}" placeholder="Code">
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <div class="d-flex align-items-center gap-1">
+                                                <input type="number" min="1" class="form-control form-control-sm text-center" style="width: 72px;" id="pcs_per_box{{$bxp->id}}" value="{{ $bxp->pcs_per_box ?: Helper::getboxpackingpcsbyid($bxp->quantity) ?: 1 }}">
+                                                <span class="badge bg-light-primary text-primary border text-nowrap">{{ $bxp->group_name ?: 'Standard' }}</span>
+                                            </div>
+                                        </td>
+                                    @else
+                                        <td>
+                                            <select class="form-select form-select-sm pack-size-select fw-semibold" id="packing_id{{$bxp->id}}" style="min-width: 155px;">
+                                                @foreach($boxPackings as $bpOpt)
+                                                    <option value="{{ $bpOpt->id }}" {{ (int)$bxp->quantity === (int)$bpOpt->id ? 'selected' : '' }}>{{ Helper::formatBoxPackingWithPcs($bpOpt->name, $bpOpt->pcs) }}</option>
+                                                @endforeach
+                                            </select>
+                                        </td>
+                                        <td>
+                                            <div class="d-flex align-items-center gap-2">
+                                                @if(!empty($hex))
+                                                    @php
+                                                        $cleanHex = ltrim($hex, '#');
+                                                        $r = hexdec(substr($cleanHex, 0, 2) ?: 'ff');
+                                                        $g = hexdec(substr($cleanHex, 2, 2) ?: 'ff');
+                                                        $b = hexdec(substr($cleanHex, 4, 2) ?: 'ff');
+                                                        $yiq = (($r * 299) + ($g * 587) + ($b * 114)) / 1000;
+                                                        $textColor = ($yiq >= 140) ? '#111827' : '#ffffff';
+                                                    @endphp
+                                                    <div class="d-inline-flex align-items-center gap-2 px-2 py-1 rounded shadow-sm border" style="background-color: {{ $hex }}; color: {{ $textColor }}; min-width: 140px;">
+                                                        <span class="fw-bold">{{ $colorName }}</span>
+                                                        <span class="badge" style="background: rgba(0,0,0,0.22); color: inherit; font-family: monospace; font-size: 11px;">{{ $hex }}</span>
+                                                    </div>
+                                                @else
+                                                    <span class="fw-semibold text-dark">{{ $colorName }}</span>
+                                                @endif
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <span class="badge bg-light-primary text-primary border">
+                                                {{ $bxp->group_name ?: 'Default' }}
+                                            </span>
+                                        </td>
+                                    @endif
                                     <td>
                                         @php
                                             $exGstRowHint = ($isGst === 1 && is_numeric($factPrice) && (float)$factPrice > 0 && $gRate > 0)
                                                 ? number_format((float)$factPrice / (1 + ($gRate / 100)), 2, '.', '')
                                                 : '';
                                         @endphp
-                                        <div class="input-group input-group-sm">
-                                            <span class="input-group-text">₹</span>
-                                            <input type="number" step="0.01" min="0" value="{{ $factPrice }}" name="seller_price" id="factory_price{{$bxp->id}}" class="form-control factory-price-input" oninput="calculateDisplayPrice('{{$bxp->id}}')" placeholder="Factory Price">
-                                        </div>
-                                        <div class="small text-success fw-semibold mt-1" id="exgst_row_{{$bxp->id}}" style="font-size: 10px;">{{ $exGstRowHint ? 'Ex-GST: ₹' . $exGstRowHint : '' }}</div>
-                                    </td>
-                                    <td class="text-center">
-                                        <div class="d-flex flex-column align-items-center gap-1">
-                                            <div class="form-check mb-0">
-                                                <input type="checkbox" class="form-check-input gst-checkbox" id="gst_included{{$bxp->id}}" value="1" {{ $isGst === 1 ? 'checked' : '' }} onchange="toggleRowGstRate('{{$bxp->id}}', this.checked)">
-                                                <label class="form-check-label small text-muted" for="gst_included{{$bxp->id}}">Incl. GST</label>
+                                        <div class="d-flex flex-wrap align-items-center gap-1">
+                                            <div class="input-group input-group-sm" style="flex: 1 1 95px;">
+                                                <span class="input-group-text">₹</span>
+                                                <input type="number" step="0.01" min="0" value="{{ $factPrice }}" name="seller_price" id="factory_price{{$bxp->id}}" class="form-control factory-price-input" oninput="calculateDisplayPrice('{{$bxp->id}}')" placeholder="Factory Price">
                                             </div>
-                                            <div id="gst_rate_wrap{{$bxp->id}}" class="input-group input-group-sm" style="width: 82px; {{ $isGst === 1 ? '' : 'display:none;' }}">
-                                                <input type="number" step="0.01" min="0" max="100" id="gst_rate{{$bxp->id}}" class="form-control form-control-sm text-center" value="{{ $gRate }}" oninput="calculateDisplayPrice('{{$bxp->id}}')">
+                                            <input type="checkbox" class="btn-check gst-checkbox" id="gst_included{{$bxp->id}}" value="1" autocomplete="off" {{ $isGst === 1 ? 'checked' : '' }} onchange="toggleRowGstRate('{{$bxp->id}}', this.checked)">
+                                            <label class="btn btn-sm btn-outline-warning text-dark fw-semibold py-0 px-2 text-nowrap" for="gst_included{{$bxp->id}}" style="font-size: 11px;">
+                                                Incl. GST
+                                            </label>
+                                            <div id="gst_rate_wrap{{$bxp->id}}" class="input-group input-group-sm" style="width: 72px; {{ $isGst === 1 ? '' : 'display:none;' }}">
+                                                <input type="number" step="0.01" min="0" max="100" id="gst_rate{{$bxp->id}}" class="form-control form-control-sm text-center px-1" value="{{ $gRate }}" oninput="calculateDisplayPrice('{{$bxp->id}}')">
                                                 <span class="input-group-text p-1">%</span>
                                             </div>
                                         </div>
+                                        <div class="small text-success fw-semibold mt-1" id="exgst_row_{{$bxp->id}}" style="font-size: 10px;">{{ $exGstRowHint ? 'Ex-GST: ₹' . $exGstRowHint : '' }}</div>
                                     </td>
                                     <td>
                                         <div class="input-group input-group-sm">
@@ -1602,6 +1704,11 @@
         const mrpInput = document.getElementById('mrp' + id);
 
         const packingId = packingSelect ? packingSelect.value : null;
+        const sizeInchEl = document.getElementById('size_inch' + id);
+        const sizeMmEl = document.getElementById('size_mm' + id);
+        const variantSpecEl = document.getElementById('variant_spec' + id);
+        const itemCodeEl = document.getElementById('item_code' + id);
+        const pcsPerBoxEl = document.getElementById('pcs_per_box' + id);
         const factoryVal = factoryInput ? factoryInput.value.trim() : '';
         const isGst = gstCheckbox && gstCheckbox.checked ? 1 : 0;
         const gstRate = gstRateInput ? gstRateInput.value : defaultProductTax;
@@ -1621,6 +1728,22 @@
 
         const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}';
 
+        const payload = {
+            aid: id,
+            packing_id: packingId,
+            seller_price: factoryVal,
+            price: displayVal,
+            is_gst_included: isGst,
+            gst_rate: gstRate,
+            mrp: mrpVal,
+            _token: token
+        };
+        if (sizeInchEl) payload.size_inch = sizeInchEl.value;
+        if (sizeMmEl) payload.size_mm = sizeMmEl.value;
+        if (variantSpecEl) payload.variant_spec = variantSpecEl.value;
+        if (itemCodeEl) payload.item_code = itemCodeEl.value;
+        if (pcsPerBoxEl) payload.pcs_per_box = pcsPerBoxEl.value;
+
         fetch('/seller/updateattributeprice', {
             method: 'POST',
             headers: {
@@ -1628,16 +1751,7 @@
                 'Accept': 'application/json',
                 'X-CSRF-TOKEN': token
             },
-            body: JSON.stringify({
-                aid: id,
-                packing_id: packingId,
-                seller_price: factoryVal,
-                price: displayVal,
-                is_gst_included: isGst,
-                gst_rate: gstRate,
-                mrp: mrpVal,
-                _token: token
-            })
+            body: JSON.stringify(payload)
         })
         .then(res => res.json())
         .then(data => {

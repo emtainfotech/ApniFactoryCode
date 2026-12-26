@@ -36,6 +36,8 @@ class Product extends Model
         'user_id',
         'hsncode',
         'tax',
+        'catalogue_type',
+        'category_specifications',
         'shade_groups',
     ];
     
@@ -127,14 +129,15 @@ class Product extends Model
     }
 
     protected $casts = [
-        'shadecard'         => 'array',
-        'shade_groups'      => 'array',
-        'multipleimages'    => 'array',
-        'has_gst_included'  => 'boolean',
-        'show_on_home'      => 'boolean',
-        'submitted_at'      => 'datetime',
-        'reviewed_at'       => 'datetime',
-        'last_validated_at' => 'datetime',
+        'shadecard'               => 'array',
+        'shade_groups'            => 'array',
+        'category_specifications' => 'array',
+        'multipleimages'          => 'array',
+        'has_gst_included'        => 'boolean',
+        'show_on_home'            => 'boolean',
+        'submitted_at'            => 'datetime',
+        'reviewed_at'             => 'datetime',
+        'last_validated_at'       => 'datetime',
     ];
 
     public function getMultipleimagesAttribute($value)

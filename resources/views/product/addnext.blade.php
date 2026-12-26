@@ -6,6 +6,12 @@
     $catName = isset($category) && $category ? $category->name : 'General Category';
     $mainCatName = isset($mainCategory) && $mainCategory ? $mainCategory->name : '';
     $defaultTax = isset($formdata['tax']) ? (float)$formdata['tax'] : 18.00;
+    $resolvedCatType = $catalogueType ?? 'paints';
+    $resolvedTemplateCfg = $templateConfig ?? \App\Services\CategoryTemplateService::getTemplateConfig($resolvedCatType);
+    $resolvedSpecs = is_array($categorySpecifications ?? null) ? $categorySpecifications : [];
+    $resolvedSpecItems = \App\Services\CategoryTemplateService::formatSpecItemsForDisplay($resolvedCatType, $resolvedSpecs);
+    $incomingCategoryVariants = is_array($step1CategoryVariants ?? null) ? $step1CategoryVariants : [];
+    $isStructuredNonPaint = ($resolvedCatType !== 'paints') && !empty($incomingCategoryVariants);
 
     // Extract unique pack sizes and unique shades from Step 1 attributes
     $selectedPackMap = [];
@@ -151,6 +157,8 @@
                 <form method="post" action="{{ route('product.store') }}" enctype="multipart/form-data" id="productPricingForm" onsubmit="return handleFormSubmit(event)">
                     @csrf
                     <input type="hidden" name="previousdata" value="{{ json_encode($formdata) }}">
+                    <input type="hidden" name="catalogue_type" id="catalogueTypeField" value="{{ $resolvedCatType }}">
+                    <input type="hidden" name="category_specifications" id="categorySpecificationsField" value="{{ json_encode($resolvedSpecs) }}">
                     <input type="hidden" id="categoryCommissionRate" value="{{ $effectiveCommission }}">
                     <input type="hidden" name="shade_groups_data" id="shadeGroupsDataInput" value="">
 
@@ -194,8 +202,79 @@
                         </div>
                     </div>
 
+                    @if($isStructuredNonPaint)
+                        <!-- Non-Paint Category Specifications Summary + Variant Pricing Table -->
+                        <div id="nonPaintVariantSection" class="mb-4">
+                            @if(!empty($resolvedSpecItems))
+                                <div class="card border border-primary border-opacity-25 bg-light mb-3">
+                                    <div class="card-body py-2 px-3">
+                                        <div class="d-flex flex-wrap align-items-center gap-2">
+                                            <span class="badge bg-primary">{{ $resolvedTemplateCfg['label'] ?? 'Category Specs' }}</span>
+                                            @foreach($resolvedSpecItems as $sItem)
+                                                <span class="badge bg-white text-dark border small">
+                                                    <strong>{{ $sItem['label'] }}:</strong> {{ $sItem['value'] }}
+                                                </span>
+                                            @endforeach
+                                        </div>
+                                    </div>
+                                </div>
+                            @endif
+
+                            <div class="card border shadow-sm">
+                                <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                    <div>
+                                        <h6 class="mb-0 fw-bold text-dark">
+                                            <i class="fa-solid fa-table-list text-primary me-1"></i> {{ $resolvedTemplateCfg['ui_labels']['variant_section_title'] ?? 'Sizes & Pricing' }}
+                                        </h6>
+                                        <small class="text-muted">Enter Factory Price per size/Std. Pkg.; Customer Display Price calculates automatically.</small>
+                                    </div>
+                                    <div class="d-flex flex-wrap align-items-center gap-2">
+                                        <input type="checkbox" class="btn-check" id="nonPaintGstToggle" autocomplete="off" onchange="toggleNonPaintGst(this.checked)">
+                                        <label class="btn btn-sm btn-outline-warning text-dark fw-semibold" for="nonPaintGstToggle">
+                                            <i class="fa-solid fa-percent me-1"></i> GST Included in Price
+                                        </label>
+                                        <div id="nonPaintGstRateWrap" style="display: none; align-items: center; gap: 4px;">
+                                            <div class="input-group input-group-sm" style="width: 85px;">
+                                                <input type="number" step="0.01" min="0" max="100" id="nonPaintGstRate" class="form-control text-center fw-bold" value="{{ $defaultTax }}" oninput="recalcNonPaintAllRows()">
+                                                <span class="input-group-text p-1">%</span>
+                                            </div>
+                                        </div>
+                                        <button type="button" class="btn btn-outline-secondary btn-sm" onclick="copyFirstNonPaintPrice()">
+                                            <i class="fa-solid fa-copy me-1"></i> Copy 1st Price
+                                        </button>
+                                        <button type="button" class="btn btn-outline-primary btn-sm" onclick="addNonPaintPricingRow()">
+                                            <i class="fa-solid fa-plus me-1"></i> Add Row
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="card-body p-0">
+                                    <div class="table-responsive">
+                                        <table class="table table-bordered table-sm align-middle mb-0 text-center">
+                                            <thead class="table-dark small">
+                                                <tr>
+                                                    <th>#</th>
+                                                    <th>{{ $resolvedTemplateCfg['ui_labels']['size_label'] ?? 'Size (Inch)' }}</th>
+                                                    <th>{{ $resolvedTemplateCfg['ui_labels']['size_mm_label'] ?? 'Size (mm)' }}</th>
+                                                    <th>{{ $resolvedTemplateCfg['ui_labels']['spec_label'] ?? 'Series / Spec' }}</th>
+                                                    <th>{{ $resolvedTemplateCfg['ui_labels']['color_finish_label'] ?? 'Finish' }}</th>
+                                                    <th>{{ $resolvedTemplateCfg['ui_labels']['pcs_label'] ?? 'Std. Pkg.' }}</th>
+                                                    <th>{{ $resolvedTemplateCfg['ui_labels']['code_label'] ?? 'Code' }}</th>
+                                                    <th style="min-width: 125px;">Factory Price (₹)</th>
+                                                    <th style="min-width: 125px;">Display Price (₹ Locked)</th>
+                                                    <th style="min-width: 105px;">MRP (₹)</th>
+                                                    <th>Del</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="nonPaintPricingTbody"></tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    @endif
+
                     <!-- Container for Shade Groups -->
-                    <div id="shadeGroupsContainer" class="space-y-4">
+                    <div id="shadeGroupsContainer" class="space-y-4" style="{{ $isStructuredNonPaint ? 'display:none;' : '' }}">
                         <!-- Rendered dynamically by JavaScript -->
                     </div>
 
@@ -689,15 +768,120 @@ function renderGroups() {
     updateSubmitEstimateSummary();
 }
 
+const isStructuredNonPaint = @json($isStructuredNonPaint);
+let nonPaintVariants = @json($incomingCategoryVariants).map(v => ({
+    inch: v.inch || '',
+    mm: v.mm || '',
+    spec: v.spec || '',
+    finish: v.finish || '',
+    pcs: parseInt(v.pcs || 1, 10) || 1,
+    code: v.code || '',
+    seller_price: '',
+    price: '',
+    mrp: ''
+}));
+let nonPaintGstIncluded = false;
+let nonPaintGstRate = defaultTaxRate;
+
+function renderNonPaintVariantsTable() {
+    const tbody = document.getElementById('nonPaintPricingTbody');
+    if (!tbody || !isStructuredNonPaint) return;
+
+    tbody.innerHTML = nonPaintVariants.map((row, idx) => {
+        const dp = calcDisplayPrice(row.seller_price, nonPaintGstIncluded, nonPaintGstRate);
+        row.price = dp;
+        const exGst = nonPaintGstIncluded ? calcExGstBase(row.seller_price, nonPaintGstIncluded, nonPaintGstRate) : '';
+        return `
+            <tr>
+                <td class="text-muted small">${idx + 1}</td>
+                <td><input type="text" class="form-control form-control-sm" value="${escapeHtml(row.inch)}" oninput="nonPaintVariants[${idx}].inch=this.value"></td>
+                <td><input type="text" class="form-control form-control-sm" value="${escapeHtml(row.mm)}" oninput="nonPaintVariants[${idx}].mm=this.value"></td>
+                <td><input type="text" class="form-control form-control-sm" value="${escapeHtml(row.spec)}" oninput="nonPaintVariants[${idx}].spec=this.value"></td>
+                <td><input type="text" class="form-control form-control-sm" value="${escapeHtml(row.finish)}" oninput="nonPaintVariants[${idx}].finish=this.value"></td>
+                <td><input type="number" min="1" class="form-control form-control-sm text-center" value="${row.pcs}" oninput="nonPaintVariants[${idx}].pcs=parseInt(this.value,10)||1"></td>
+                <td><input type="text" class="form-control form-control-sm" value="${escapeHtml(row.code)}" oninput="nonPaintVariants[${idx}].code=this.value"></td>
+                <td>
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text">₹</span>
+                        <input type="number" step="0.01" min="0" class="form-control form-control-sm text-end fw-semibold" value="${row.seller_price}" placeholder="0.00" oninput="handleNonPaintPriceChange(${idx}, this.value)" required>
+                    </div>
+                    <div class="small text-success" id="np_exgst_${idx}" style="font-size:10px;">${exGst ? 'Ex-GST: ₹' + exGst : ''}</div>
+                </td>
+                <td>
+                    <input type="number" step="0.01" class="form-control form-control-sm text-end display-price-blocked" id="np_disp_${idx}" value="${dp}" placeholder="Auto" readonly tabindex="-1">
+                </td>
+                <td><input type="number" step="0.01" min="0" class="form-control form-control-sm text-end" value="${row.mrp}" placeholder="Optional" oninput="nonPaintVariants[${idx}].mrp=this.value"></td>
+                <td><button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="removeNonPaintPricingRow(${idx})">&times;</button></td>
+            </tr>
+        `;
+    }).join('');
+    updateSubmitEstimateSummary();
+}
+
+function handleNonPaintPriceChange(idx, val) {
+    if (!nonPaintVariants[idx]) return;
+    nonPaintVariants[idx].seller_price = val;
+    const dp = calcDisplayPrice(val, nonPaintGstIncluded, nonPaintGstRate);
+    nonPaintVariants[idx].price = dp;
+    const dispEl = document.getElementById(`np_disp_${idx}`);
+    if (dispEl) dispEl.value = dp;
+    const exEl = document.getElementById(`np_exgst_${idx}`);
+    if (exEl) {
+        const base = calcExGstBase(val, nonPaintGstIncluded, nonPaintGstRate);
+        exEl.textContent = (nonPaintGstIncluded && base) ? ('Ex-GST: ₹' + base) : '';
+    }
+}
+
+function toggleNonPaintGst(checked) {
+    nonPaintGstIncluded = !!checked;
+    const wrap = document.getElementById('nonPaintGstRateWrap');
+    if (wrap) wrap.style.display = nonPaintGstIncluded ? 'inline-flex' : 'none';
+    recalcNonPaintAllRows();
+}
+
+function recalcNonPaintAllRows() {
+    const rateEl = document.getElementById('nonPaintGstRate');
+    nonPaintGstRate = rateEl ? (parseFloat(rateEl.value) || 0) : defaultTaxRate;
+    nonPaintVariants.forEach((_, idx) => handleNonPaintPriceChange(idx, nonPaintVariants[idx].seller_price));
+}
+
+function addNonPaintPricingRow() {
+    nonPaintVariants.push({ inch: '', mm: '', spec: '', finish: '', pcs: 1, code: '', seller_price: '', price: '', mrp: '' });
+    renderNonPaintVariantsTable();
+}
+
+function removeNonPaintPricingRow(idx) {
+    if (nonPaintVariants.length <= 1) return;
+    nonPaintVariants.splice(idx, 1);
+    renderNonPaintVariantsTable();
+}
+
+function copyFirstNonPaintPrice() {
+    if (!nonPaintVariants.length || !nonPaintVariants[0].seller_price) return;
+    const firstPrice = nonPaintVariants[0].seller_price;
+    const firstMrp = nonPaintVariants[0].mrp;
+    nonPaintVariants.forEach((row, idx) => {
+        if (idx > 0 && !row.seller_price) {
+            row.seller_price = firstPrice;
+            if (!row.mrp && firstMrp) row.mrp = firstMrp;
+        }
+    });
+    renderNonPaintVariantsTable();
+}
+
 function updateSubmitEstimateSummary() {
     const pill = document.getElementById('skuEstimateSummaryPill');
     if (!pill) return;
 
     let totalSkus = 0;
-    groups.forEach(g => {
-        const gPacks = (g.pack_ids && g.pack_ids.length > 0) ? g.pack_ids : packIds;
-        totalSkus += (g.shades ? g.shades.length : 0) * gPacks.length;
-    });
+    if (isStructuredNonPaint) {
+        totalSkus = nonPaintVariants.length;
+    } else {
+        groups.forEach(g => {
+            const gPacks = (g.pack_ids && g.pack_ids.length > 0) ? g.pack_ids : packIds;
+            totalSkus += (g.shades ? g.shades.length : 0) * gPacks.length;
+        });
+    }
 
     const imgInput = document.querySelector('input[name="images[]"]');
     const imgCount = (imgInput && imgInput.files) ? imgInput.files.length : 0;
@@ -1115,19 +1299,101 @@ async function handleFormSubmit(event) {
 
     let hasError = false;
     let errorMessage = '';
+    const skuItems = [];
+    let cleanGroups = [];
 
-    groups.forEach(grp => {
-        if (grp.shades.length > 0) {
-            const gPackIds = (grp.pack_ids && grp.pack_ids.length > 0) ? grp.pack_ids.map(String) : packIds;
-            gPackIds.forEach(pid => {
-                const sp = grp.packs[pid] ? grp.packs[pid].seller_price : '';
-                if (!sp || parseFloat(sp) <= 0) {
-                    hasError = true;
-                    errorMessage = `Please enter a valid Factory Price for '${allPacks[pid] || 'Pack #' + pid}' in '${grp.name}'.`;
-                }
-            });
+    if (isStructuredNonPaint) {
+        if (!nonPaintVariants.length) {
+            alert('Please configure at least one size / variant row.');
+            return false;
         }
-    });
+        nonPaintVariants.forEach((row, idx) => {
+            if (!String(row.inch || '').trim() && !String(row.mm || '').trim()) {
+                hasError = true;
+                errorMessage = `Row #${idx + 1} requires a Size (Inch or mm).`;
+                return;
+            }
+            if (!row.seller_price || parseFloat(row.seller_price) <= 0) {
+                hasError = true;
+                errorMessage = `Please enter a valid Factory Price for '${row.inch || row.mm}' (Row #${idx + 1}).`;
+                return;
+            }
+            const label = [
+                row.inch && row.mm ? `${row.inch} (${row.mm})` : (row.inch || row.mm),
+                row.spec
+            ].filter(Boolean).join(' • ');
+
+            skuItems.push({
+                pack_id: 0,
+                color_id: 0,
+                variant_label: label,
+                size_inch: row.inch,
+                size_mm: row.mm,
+                pcs_per_box: parseInt(row.pcs || 1, 10) || 1,
+                variant_spec: row.spec,
+                item_code: row.code,
+                seller_price: row.seller_price,
+                price: calcDisplayPrice(row.seller_price, nonPaintGstIncluded, nonPaintGstRate),
+                is_gst_included: nonPaintGstIncluded ? 1 : 0,
+                gst_rate: nonPaintGstRate || defaultTaxRate,
+                group_name: row.finish || 'Standard',
+                mrp: row.mrp || ''
+            });
+        });
+        document.getElementById('shadeGroupsDataInput').value = '';
+    } else {
+        groups.forEach(grp => {
+            if (grp.shades.length > 0) {
+                const gPackIds = (grp.pack_ids && grp.pack_ids.length > 0) ? grp.pack_ids.map(String) : packIds;
+                gPackIds.forEach(pid => {
+                    const sp = grp.packs[pid] ? grp.packs[pid].seller_price : '';
+                    if (!sp || parseFloat(sp) <= 0) {
+                        hasError = true;
+                        errorMessage = `Please enter a valid Factory Price for '${allPacks[pid] || 'Pack #' + pid}' in '${grp.name}'.`;
+                    }
+                });
+            }
+        });
+
+        cleanGroups = groups.map(g => ({
+            group_id: g.id,
+            name: g.name,
+            shades: g.shades,
+            pack_ids: g.pack_ids,
+            is_gst_included: g.is_gst_included ? 1 : 0,
+            gst_rate: g.gst_rate || defaultTaxRate,
+            packs: g.packs
+        }));
+        document.getElementById('shadeGroupsDataInput').value = JSON.stringify(cleanGroups);
+
+        // Flatten SKU items for fast chunked saving
+        cleanGroups.forEach(grp => {
+            const isGst = grp.is_gst_included ? 1 : 0;
+            const gstRate = grp.gst_rate;
+            const gName = grp.name;
+            const gPackIds = (grp.pack_ids && grp.pack_ids.length > 0) ? grp.pack_ids.map(String) : packIds;
+
+            (grp.shades || []).forEach(shadeId => {
+                gPackIds.forEach(packId => {
+                    const pData = (grp.packs && grp.packs[packId]) ? grp.packs[packId] : {};
+                    const sPrice = pData.seller_price || 0;
+                    const dPrice = pData.price || calcDisplayPrice(sPrice, grp.is_gst_included, grp.gst_rate);
+                    const mrp = pData.mrp || '';
+
+                    skuItems.push({
+                        pack_id: packId,
+                        color_id: shadeId,
+                        seller_price: sPrice,
+                        price: dPrice,
+                        is_gst_included: isGst,
+                        gst_rate: gstRate,
+                        group_name: gName,
+                        mrp: mrp
+                    });
+                });
+            });
+        });
+    }
 
     if (hasError) {
         alert(errorMessage);
@@ -1143,46 +1409,6 @@ async function handleFormSubmit(event) {
     isSubmittingProduct = true;
     const submitBtn = document.getElementById('saveProductSubmitBtn');
     if (submitBtn) submitBtn.disabled = true;
-
-    const cleanGroups = groups.map(g => ({
-        group_id: g.id,
-        name: g.name,
-        shades: g.shades,
-        pack_ids: g.pack_ids,
-        is_gst_included: g.is_gst_included ? 1 : 0,
-        gst_rate: g.gst_rate || defaultTaxRate,
-        packs: g.packs
-    }));
-    document.getElementById('shadeGroupsDataInput').value = JSON.stringify(cleanGroups);
-
-    // Flatten SKU items for fast chunked saving
-    const skuItems = [];
-    cleanGroups.forEach(grp => {
-        const isGst = grp.is_gst_included ? 1 : 0;
-        const gstRate = grp.gst_rate;
-        const gName = grp.name;
-        const gPackIds = (grp.pack_ids && grp.pack_ids.length > 0) ? grp.pack_ids.map(String) : packIds;
-
-        (grp.shades || []).forEach(shadeId => {
-            gPackIds.forEach(packId => {
-                const pData = (grp.packs && grp.packs[packId]) ? grp.packs[packId] : {};
-                const sPrice = pData.seller_price || 0;
-                const dPrice = pData.price || calcDisplayPrice(sPrice, grp.is_gst_included, grp.gst_rate);
-                const mrp = pData.mrp || '';
-
-                skuItems.push({
-                    pack_id: packId,
-                    color_id: shadeId,
-                    seller_price: sPrice,
-                    price: dPrice,
-                    is_gst_included: isGst,
-                    gst_rate: gstRate,
-                    group_name: gName,
-                    mrp: mrp
-                });
-            });
-        });
-    });
 
     const totalSkus = skuItems.length;
     const chunkSize = 150;
@@ -1228,6 +1454,8 @@ async function handleFormSubmit(event) {
             body: JSON.stringify({
                 _token: token,
                 previousdata: document.querySelector('input[name="previousdata"]')?.value || '{}',
+                catalogue_type: document.getElementById('catalogueTypeField')?.value || 'paints',
+                category_specifications: document.getElementById('categorySpecificationsField')?.value || '{}',
                 shade_groups_data: JSON.stringify(cleanGroups),
                 show_on_home: (showOnHomeEl && showOnHomeEl.checked) ? 1 : 0
             })
@@ -1361,7 +1589,11 @@ async function handleFormSubmit(event) {
 
 // Initial render
 document.addEventListener('DOMContentLoaded', function () {
-    renderGroups();
+    if (isStructuredNonPaint) {
+        renderNonPaintVariantsTable();
+    } else {
+        renderGroups();
+    }
     const imgInput = document.querySelector('input[name="images[]"]');
     if (imgInput) {
         imgInput.addEventListener('change', updateSubmitEstimateSummary);

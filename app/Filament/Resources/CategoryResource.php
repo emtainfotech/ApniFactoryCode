@@ -52,6 +52,11 @@ class CategoryResource extends Resource
                     ->placeholder('Select a maincategory')
                     // ->options(MainCategory::all()->pluck('name', 'id'))
                     ->relationship("maincategory","name")->searchable(),
+                Select::make('catalogue_type')
+                    ->label('Product Process / Catalogue Template')
+                    ->placeholder('Inherit from Main Category / Auto-detect')
+                    ->options(\App\Services\CategoryTemplateService::catalogueTypeOptions())
+                    ->helperText('Overrides Main Category template when set (e.g. Pipes & Fittings, Water Tanks, Paints).'),
                 FileUpload::make('image')
                                                 ->label('Image')
                                                 ->image()
@@ -80,6 +85,24 @@ class CategoryResource extends Resource
                 Tables\Columns\ImageColumn::make('image')->square(),
                 Tables\Columns\TextColumn::make('name')->sortable()->searchable(),
                 Tables\Columns\TextColumn::make('maincategory.name'),
+                Tables\Columns\BadgeColumn::make('resolved_catalogue_type')
+                    ->label('Template')
+                    ->getStateUsing(fn (Category $record): string => \App\Services\CategoryTemplateService::resolveCatalogueType((int) ($record->maincategory_id ?? 0), (int) $record->id, $record->maincategory?->name, $record->name))
+                    ->enum([
+                        'paints'              => 'Paints',
+                        'pipes_fittings'      => 'Pipes & Fittings',
+                        'water_tanks'         => 'Water Tanks',
+                        'bath_fittings'       => 'Bath Fittings',
+                        'adhesives_chemicals' => 'Adhesives',
+                        'general'             => 'General',
+                    ])
+                    ->colors([
+                        'primary'   => 'paints',
+                        'success'   => 'pipes_fittings',
+                        'info'      => 'water_tanks',
+                        'warning'   => 'bath_fittings',
+                        'secondary' => 'adhesives_chemicals',
+                    ]),
                 TextInputColumn::make('commission_rate')
                     ->label('Commission %')
                     ->type('number')

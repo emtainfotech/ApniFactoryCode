@@ -87,7 +87,10 @@
                                 @csrf
                                 <input type="hidden" name="maincategory" id="maincategoryid" value="">
                                 <input type="hidden" name="category" id="categoryid" value="">
+                                <input type="hidden" name="catalogue_type" id="catalogueTypeInput" value="paints">
                                 <input type="hidden" name="selected_groups_json" id="selectedGroupsJsonInput" value="">
+                                <input type="hidden" name="category_specifications_json" id="categorySpecificationsJsonInput" value="{}">
+                                <input type="hidden" name="category_variants_json" id="categoryVariantsJsonInput" value="[]">
                                 
                                 <div id="hiddenAttributesContainer"></div>
 
@@ -124,6 +127,16 @@
                                             <label class="form-label fw-semibold">Category</label>
                                             <input type="text" class="form-control" id="category_display" readonly placeholder="Auto-populated from Brand" style="background-color: #f8f9fa;">
                                         </div>
+                                        <div class="col-12 mb-3" id="selectedCategoryTemplateBanner" style="display: none;">
+                                            <div class="alert alert-info py-2 px-3 mb-0 d-flex flex-wrap justify-content-between align-items-center gap-2 border">
+                                                <div class="small">
+                                                    <i class="fa-solid fa-layer-group me-1 text-primary"></i>
+                                                    <strong>Active Category Process:</strong>
+                                                    <span id="activeTemplateBadge" class="badge bg-primary ms-1">Paints &amp; Coatings</span>
+                                                    <span id="activeTemplateHint" class="text-muted ms-2"></span>
+                                                </div>
+                                            </div>
+                                        </div>
                                     </div>
 
                                     <div class="row">
@@ -156,6 +169,64 @@
                                         <label class="form-label fw-semibold">Product Description</label>
                                         <div class="text-editor">
                                             <textarea name="details" class="nic-edit-p" rows="5" style="width:100%">{{ old('details', $step1Data['details'] ?? '') }}</textarea> 
+                                        </div>
+                                    </div>
+
+                                    <!-- ======================================================== -->
+                                    <!-- CATEGORY-SPECIFIC BUILDER (PIPES / TANKS / BATH / ETC.) -->
+                                    <!-- ======================================================== -->
+                                    <div id="categoryDynamicSection" style="display: none;">
+                                        <div class="card border mb-4 shadow-sm">
+                                            <div class="card-header bg-light py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
+                                                <h6 class="mb-0 fw-bold text-dark">
+                                                    <i class="fa-solid fa-sliders text-primary me-2"></i>1. Category Technical Specifications
+                                                </h6>
+                                                <span class="badge bg-light text-primary border small">Shown to Buyers on App &amp; Web</span>
+                                            </div>
+                                            <div class="card-body p-3">
+                                                <div class="row g-3" id="dynamicSpecFieldsGrid"></div>
+                                            </div>
+                                        </div>
+
+                                        <div class="card border mb-4 shadow-sm">
+                                            <div class="card-header bg-light py-2 px-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                                <div>
+                                                    <h6 class="mb-0 fw-bold text-dark">
+                                                        <i class="fa-solid fa-ruler-combined text-primary me-2"></i><span id="dynamicVariantSectionTitle">2. Size &amp; Std. Pkg. Matrix</span>
+                                                    </h6>
+                                                    <small class="text-muted">Quick-add catalogue sizes (Inch / mm / Std. Pkg.) or enter custom rows below.</small>
+                                                </div>
+                                                <div class="d-flex flex-wrap gap-2">
+                                                    <button type="button" class="btn btn-outline-primary btn-sm" onclick="addDynamicVariantRow()">
+                                                        <i class="fa-solid fa-plus me-1"></i> Add Custom Row
+                                                    </button>
+                                                    <button type="button" class="btn btn-outline-danger btn-sm" onclick="clearDynamicVariantRows()">
+                                                        <i class="fa-solid fa-trash me-1"></i> Clear
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            <div class="card-body p-3">
+                                                <div id="dynamicPresetButtonsBar" class="d-flex flex-wrap gap-2 mb-2"></div>
+                                                <div id="dynamicIndividualSizesBar" class="d-flex flex-wrap gap-1 mb-3 p-2 bg-light rounded border"></div>
+
+                                                <div class="table-responsive">
+                                                    <table class="table table-bordered table-sm align-middle mb-0">
+                                                        <thead class="table-light text-center small fw-bold">
+                                                            <tr>
+                                                                <th style="width: 40px;">#</th>
+                                                                <th id="thSizeLabel" style="min-width: 120px;">Size (Inch)</th>
+                                                                <th id="thSizeMmLabel" style="min-width: 110px;">Size (mm)</th>
+                                                                <th id="thSpecLabel" style="min-width: 140px;">Series / Length / Spec</th>
+                                                                <th id="thFinishLabel" style="min-width: 130px;">Finish / Color</th>
+                                                                <th id="thPcsLabel" style="width: 115px;">Std. Pkg. (Pcs)</th>
+                                                                <th id="thCodeLabel" style="width: 115px;">Catalog Code</th>
+                                                                <th style="width: 55px;">Del</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody id="dynamicVariantTableBody"></tbody>
+                                                    </table>
+                                                </div>
+                                            </div>
                                         </div>
                                     </div>
 
@@ -248,6 +319,9 @@ let categoryShades = [];
 let categoryPackings = [];
 let step1Groups = [];
 let activePickerGroupId = null;
+let currentCatalogueType = 'paints';
+let currentTemplateConfig = {};
+let dynamicVariants = [];
 
 function parsePackNumExprJs(expr) {
     const clean = String(expr || '').trim();
@@ -351,26 +425,230 @@ $("document").ready(function(){
                 // Store shades alphabetically & packings small-to-high
                 categoryShades = sortShadesAlphaJs(response.shades || []);
                 categoryPackings = sortPackingsSmallToHighJs(response.packings || []);
+                currentCatalogueType = response.catalogue_type || 'paints';
+                currentTemplateConfig = response.template_config || {};
+                $("#catalogueTypeInput").val(currentCatalogueType);
 
-                // Initialize Group 1: By default, pack sizes and color shades are UNCHECKED
-                step1Groups = [
-                    {
-                        id: 's1_grp_1',
-                        name: 'Group 1',
-                        enabled: true,
-                        pack_ids: [],
-                        shades: []
-                    }
-                ];
-                activePickerGroupId = 's1_grp_1';
+                // Update Category Process banner
+                const bannerEl = document.getElementById('selectedCategoryTemplateBanner');
+                const badgeEl = document.getElementById('activeTemplateBadge');
+                const hintEl = document.getElementById('activeTemplateHint');
+                if (bannerEl && badgeEl && hintEl) {
+                    badgeEl.textContent = currentTemplateConfig.label || 'Paints & Coatings';
+                    hintEl.textContent = (currentCatalogueType === 'paints')
+                        ? 'Shade Cards + Paint Pack Sizes (Group Matrix)'
+                        : ((currentTemplateConfig.ui_labels && currentTemplateConfig.ui_labels.variant_section_title) || 'Category Sizes, Specs & Std. Pkg.');
+                    bannerEl.style.display = 'block';
+                }
 
-                renderStep1Groups();
-                $("#step1GroupSection").show();
-                $("#tableWrapperSection").show();
+                if (currentCatalogueType !== 'paints') {
+                    $("#step1GroupSection").hide();
+                    $("#tableWrapperSection").hide();
+                    renderDynamicCategoryBuilder();
+                    $("#categoryDynamicSection").show();
+                } else {
+                    $("#categoryDynamicSection").hide();
+                    // Initialize Group 1: By default, pack sizes and color shades are UNCHECKED
+                    step1Groups = [
+                        {
+                            id: 's1_grp_1',
+                            name: 'Group 1',
+                            enabled: true,
+                            pack_ids: [],
+                            shades: []
+                        }
+                    ];
+                    activePickerGroupId = 's1_grp_1';
+
+                    renderStep1Groups();
+                    $("#step1GroupSection").show();
+                    $("#tableWrapperSection").show();
+                }
             }
         });
     });
 });
+
+function renderDynamicCategoryBuilder() {
+    const cfg = currentTemplateConfig || {};
+    const ui = cfg.ui_labels || {};
+
+    const titleEl = document.getElementById('dynamicVariantSectionTitle');
+    if (titleEl) titleEl.textContent = '2. ' + (ui.variant_section_title || 'Size & Std. Pkg. Matrix');
+    if (document.getElementById('thSizeLabel')) document.getElementById('thSizeLabel').textContent = ui.size_label || 'Size (Inch)';
+    if (document.getElementById('thSizeMmLabel')) document.getElementById('thSizeMmLabel').textContent = ui.size_mm_label || 'Size (mm)';
+    if (document.getElementById('thSpecLabel')) document.getElementById('thSpecLabel').textContent = ui.spec_label || 'Series / Class';
+    if (document.getElementById('thFinishLabel')) document.getElementById('thFinishLabel').textContent = ui.color_finish_label || 'Finish / Color';
+    if (document.getElementById('thPcsLabel')) document.getElementById('thPcsLabel').textContent = ui.pcs_label || 'Std. Pkg. (Pcs)';
+    if (document.getElementById('thCodeLabel')) document.getElementById('thCodeLabel').textContent = ui.code_label || 'Catalog Code';
+
+    // Render Category Specification fields
+    const specGrid = document.getElementById('dynamicSpecFieldsGrid');
+    if (specGrid) {
+        const fields = cfg.spec_fields || [];
+        specGrid.innerHTML = fields.map(f => {
+            const fid = 'spec_field_' + f.key;
+            if (f.type === 'select' && Array.isArray(f.options) && f.options.length > 0) {
+                return `
+                    <div class="col-md-4 col-sm-6">
+                        <label class="form-label small fw-semibold mb-1" for="${fid}">${escapeHtml(f.label)}</label>
+                        <select class="form-select form-select-sm dynamic-spec-input" data-spec-key="${escapeHtml(f.key)}" id="${fid}">
+                            <option value="">-- Select ${escapeHtml(f.label)} --</option>
+                            ${f.options.map(opt => `<option value="${escapeHtml(opt)}">${escapeHtml(opt)}</option>`).join('')}
+                        </select>
+                    </div>
+                `;
+            }
+            return `
+                <div class="col-md-4 col-sm-6">
+                    <label class="form-label small fw-semibold mb-1" for="${fid}">${escapeHtml(f.label)}</label>
+                    <input type="text" class="form-control form-control-sm dynamic-spec-input" data-spec-key="${escapeHtml(f.key)}" id="${fid}" placeholder="Enter ${escapeHtml(f.label)}">
+                </div>
+            `;
+        }).join('');
+    }
+
+    // Render preset bulk group buttons
+    const presetBar = document.getElementById('dynamicPresetButtonsBar');
+    if (presetBar) {
+        const groupsObj = cfg.preset_groups || {};
+        presetBar.innerHTML = Object.keys(groupsObj).map(key => {
+            const grp = groupsObj[key];
+            return `<button type="button" class="btn btn-sm btn-outline-secondary fw-semibold" onclick="applyDynamicPresetGroup('${escapeHtml(key)}')">${escapeHtml(grp.label || key)}</button>`;
+        }).join('');
+    }
+
+    // Render quick single-size pills
+    const singleBar = document.getElementById('dynamicIndividualSizesBar');
+    if (singleBar) {
+        const items = cfg.individual_sizes || [];
+        if (items.length === 0 && categoryPackings.length > 0) {
+            singleBar.innerHTML = `<span class="small text-muted fw-semibold me-1 align-self-center">Quick Sizes:</span>` +
+                categoryPackings.slice(0, 24).map(p =>
+                    `<button type="button" class="btn btn-xs btn-light border py-0 px-2 small" onclick="addDynamicVariantPresetRow('${escapeHtml(p.name)}', '', ${parseInt(p.pcs || 1, 10)}, '')">+ ${escapeHtml(p.label || p.name)}</button>`
+                ).join('');
+        } else {
+            singleBar.innerHTML = `<span class="small text-muted fw-semibold me-1 align-self-center">Quick Add Size:</span>` +
+                items.map(it =>
+                    `<button type="button" class="btn btn-xs btn-light border py-0 px-2 small" onclick="addDynamicVariantPresetRow('${escapeHtml(it.inch)}', '${escapeHtml(it.mm || '')}', ${parseInt(it.pcs || 1, 10)}, '')">+ ${escapeHtml(it.inch)}${it.mm ? ' (' + escapeHtml(it.mm) + ')' : ''}</button>`
+                ).join('');
+        }
+    }
+
+    // Seed 1 blank row by default if empty
+    if (dynamicVariants.length === 0) {
+        dynamicVariants = [{ inch: '', mm: '', spec: '', finish: '', pcs: 1, code: '' }];
+    }
+    renderDynamicVariantRows();
+}
+
+function applyDynamicPresetGroup(groupKey) {
+    const groupsObj = (currentTemplateConfig && currentTemplateConfig.preset_groups) || {};
+    const grp = groupsObj[groupKey];
+    if (!grp || !Array.isArray(grp.items)) return;
+
+    const finishDefault = document.getElementById('spec_field_finish_color')?.value || '';
+    // Remove single initial blank row if untouched
+    if (dynamicVariants.length === 1 && !dynamicVariants[0].inch && !dynamicVariants[0].mm) {
+        dynamicVariants = [];
+    }
+
+    grp.items.forEach(item => {
+        const exists = dynamicVariants.some(v =>
+            String(v.inch || '').trim() === String(item.inch || '').trim() &&
+            String(v.mm || '').trim() === String(item.mm || '').trim() &&
+            String(v.spec || '').trim() === String(item.spec || '').trim()
+        );
+        if (!exists) {
+            dynamicVariants.push({
+                inch: item.inch || '',
+                mm: item.mm || '',
+                spec: item.spec || '',
+                finish: finishDefault,
+                pcs: parseInt(item.pcs || 1, 10) || 1,
+                code: ''
+            });
+        }
+    });
+    renderDynamicVariantRows();
+}
+
+function addDynamicVariantPresetRow(inch, mm, pcs, spec) {
+    const finishDefault = document.getElementById('spec_field_finish_color')?.value || '';
+    if (dynamicVariants.length === 1 && !dynamicVariants[0].inch && !dynamicVariants[0].mm) {
+        dynamicVariants = [];
+    }
+    dynamicVariants.push({
+        inch: inch || '',
+        mm: mm || '',
+        spec: spec || '',
+        finish: finishDefault,
+        pcs: parseInt(pcs || 1, 10) || 1,
+        code: ''
+    });
+    renderDynamicVariantRows();
+}
+
+function addDynamicVariantRow() {
+    const finishDefault = document.getElementById('spec_field_finish_color')?.value || '';
+    dynamicVariants.push({ inch: '', mm: '', spec: '', finish: finishDefault, pcs: 1, code: '' });
+    renderDynamicVariantRows();
+}
+
+function removeDynamicVariantRow(idx) {
+    if (dynamicVariants.length <= 1) {
+        dynamicVariants = [{ inch: '', mm: '', spec: '', finish: '', pcs: 1, code: '' }];
+    } else {
+        dynamicVariants.splice(idx, 1);
+    }
+    renderDynamicVariantRows();
+}
+
+function clearDynamicVariantRows() {
+    dynamicVariants = [{ inch: '', mm: '', spec: '', finish: '', pcs: 1, code: '' }];
+    renderDynamicVariantRows();
+}
+
+function updateDynamicVariantField(idx, field, val) {
+    if (dynamicVariants[idx]) {
+        dynamicVariants[idx][field] = field === 'pcs' ? (parseInt(val, 10) || 1) : val;
+    }
+}
+
+function renderDynamicVariantRows() {
+    const tbody = document.getElementById('dynamicVariantTableBody');
+    if (!tbody) return;
+
+    const finishOptions = (currentTemplateConfig && Array.isArray(currentTemplateConfig.finish_options))
+        ? currentTemplateConfig.finish_options
+        : [];
+    const finishListId = 'dynamicFinishDatalist';
+
+    tbody.innerHTML = dynamicVariants.map((row, idx) => `
+        <tr>
+            <td class="text-center small text-muted">${idx + 1}</td>
+            <td><input type="text" class="form-control form-control-sm" value="${escapeHtml(row.inch)}" placeholder="e.g. 1/2&quot;" oninput="updateDynamicVariantField(${idx}, 'inch', this.value)"></td>
+            <td><input type="text" class="form-control form-control-sm" value="${escapeHtml(row.mm)}" placeholder="e.g. 15 mm" oninput="updateDynamicVariantField(${idx}, 'mm', this.value)"></td>
+            <td><input type="text" class="form-control form-control-sm" value="${escapeHtml(row.spec)}" placeholder="e.g. SDR-11 (3m)" oninput="updateDynamicVariantField(${idx}, 'spec', this.value)"></td>
+            <td>
+                <input type="text" list="${finishListId}" class="form-control form-control-sm" value="${escapeHtml(row.finish)}" placeholder="Color/Finish" oninput="updateDynamicVariantField(${idx}, 'finish', this.value)">
+            </td>
+            <td><input type="number" min="1" class="form-control form-control-sm text-center" value="${parseInt(row.pcs || 1, 10)}" oninput="updateDynamicVariantField(${idx}, 'pcs', this.value)"></td>
+            <td><input type="text" class="form-control form-control-sm" value="${escapeHtml(row.code)}" placeholder="Optional" oninput="updateDynamicVariantField(${idx}, 'code', this.value)"></td>
+            <td class="text-center">
+                <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="removeDynamicVariantRow(${idx})">&times;</button>
+            </td>
+        </tr>
+    `).join('');
+
+    let dl = document.getElementById(finishListId);
+    if (!dl) {
+        dl = document.createElement('datalist');
+        dl.id = finishListId;
+        tbody.parentElement.appendChild(dl);
+    }
+    dl.innerHTML = finishOptions.map(opt => `<option value="${escapeHtml(opt)}">`).join('');
+}
 
 // Helper: Get shades assigned to any group EXCEPT the given groupId
 function getAssignedShadesAcrossGroups(excludeGroupId = null) {
@@ -773,6 +1051,39 @@ function escapeHtml(text) {
 
 // Validate and populate on submit
 function validateStep1Form(event) {
+    if (currentCatalogueType !== 'paints') {
+        const specsObj = {};
+        document.querySelectorAll('.dynamic-spec-input').forEach(el => {
+            const key = el.getAttribute('data-spec-key');
+            const val = (el.value || '').trim();
+            if (key && val) {
+                specsObj[key] = val;
+            }
+        });
+
+        const validRows = dynamicVariants
+            .map(r => ({
+                inch: String(r.inch || '').trim(),
+                mm: String(r.mm || '').trim(),
+                spec: String(r.spec || '').trim(),
+                finish: String(r.finish || '').trim(),
+                pcs: Math.max(1, parseInt(r.pcs || 1, 10) || 1),
+                code: String(r.code || '').trim()
+            }))
+            .filter(r => r.inch !== '' || r.mm !== '');
+
+        if (validRows.length === 0) {
+            alert('Please add at least one size / variant row (Inch or mm).');
+            return false;
+        }
+
+        document.getElementById('categorySpecificationsJsonInput').value = JSON.stringify(specsObj);
+        document.getElementById('categoryVariantsJsonInput').value = JSON.stringify(validRows);
+        document.getElementById('selectedGroupsJsonInput').value = '';
+        document.getElementById('hiddenAttributesContainer').innerHTML = '';
+        return true;
+    }
+
     const enabledGroups = step1Groups.filter(g => g.enabled);
 
     if (enabledGroups.length === 0) {

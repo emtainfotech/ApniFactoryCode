@@ -184,6 +184,21 @@ Route::group(['middleware' => ['auth']], function () {
             $data['step1Groups'] = !empty($request->input('selected_groups_json')) 
                 ? (is_string($request->input('selected_groups_json')) ? json_decode($request->input('selected_groups_json'), true) : $request->input('selected_groups_json')) 
                 : [];
+            $catalogueType = \App\Services\CategoryTemplateService::resolveCatalogueType(
+                (int) $mainCatId,
+                (int) $catId,
+                $data['mainCategory']?->name,
+                $data['category']?->name,
+                $request->input('catalogue_type')
+            );
+            $data['catalogueType'] = $catalogueType;
+            $data['templateConfig'] = \App\Services\CategoryTemplateService::getTemplateConfig($catalogueType);
+            $data['categorySpecifications'] = !empty($request->input('category_specifications_json'))
+                ? (is_string($request->input('category_specifications_json')) ? (json_decode($request->input('category_specifications_json'), true) ?: []) : (array) $request->input('category_specifications_json'))
+                : [];
+            $data['step1CategoryVariants'] = !empty($request->input('category_variants_json'))
+                ? (is_string($request->input('category_variants_json')) ? (json_decode($request->input('category_variants_json'), true) ?: []) : (array) $request->input('category_variants_json'))
+                : [];
             $data['allBoxPackings'] = \App\Helper\Helper::sortBoxPackings(
                 \App\Models\BoxPacking::whereIn('status', ['1', 'Active', 1])
                     ->get(['id', 'name', 'pcs'])

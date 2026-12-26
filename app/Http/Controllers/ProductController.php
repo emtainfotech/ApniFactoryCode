@@ -134,11 +134,30 @@ class ProductController extends Controller
           $pary['shade_groups'] = json_encode($parsedGroups);
       }
 
+      $resolvedCatType = \App\Services\CategoryTemplateService::resolveCatalogueType(
+          (int) $mid,
+          (int) $cid,
+          null,
+          null,
+          $request->input('catalogue_type') ?: ($previousdata->catalogue_type ?? null)
+      );
+      if (\Illuminate\Support\Facades\Schema::hasColumn('products', 'catalogue_type')) {
+          $pary['catalogue_type'] = $resolvedCatType;
+      }
+      $catSpecsRaw = $request->input('category_specifications');
+      if ($catSpecsRaw === null && isset($previousdata->category_specifications_json)) {
+          $catSpecsRaw = $previousdata->category_specifications_json;
+      }
+      if (!empty($catSpecsRaw) && \Illuminate\Support\Facades\Schema::hasColumn('products', 'category_specifications')) {
+          $specsArr = is_string($catSpecsRaw) ? (json_decode($catSpecsRaw, true) ?: []) : (array) $catSpecsRaw;
+          $pary['category_specifications'] = json_encode($specsArr);
+      }
+
       try {
           $pid = Product::insertGetId($pary);
       } catch (\Illuminate\Database\QueryException $e) {
           if ($e->getCode() == '42S22' || str_contains($e->getMessage(), 'Unknown column')) {
-              foreach (['home_image', 'show_on_home', 'has_gst_included', 'submitted_at', 'shade_groups'] as $col) {
+              foreach (['home_image', 'show_on_home', 'has_gst_included', 'submitted_at', 'shade_groups', 'catalogue_type', 'category_specifications'] as $col) {
                   if (str_contains($e->getMessage(), $col)) {
                       unset($pary[$col]);
                   }
@@ -177,13 +196,35 @@ class ProductController extends Controller
       $hasGstRateColumn = \Illuminate\Support\Facades\Schema::hasColumn('product_attributes', 'gst_rate');
       $hasGroupNameColumn = \Illuminate\Support\Facades\Schema::hasColumn('product_attributes', 'group_name');
       $hasMrpColumn = \Illuminate\Support\Facades\Schema::hasColumn('product_attributes', 'mrp');
+      $hasVariantLabelColumn = \Illuminate\Support\Facades\Schema::hasColumn('product_attributes', 'variant_label');
+      $hasSizeInchColumn = \Illuminate\Support\Facades\Schema::hasColumn('product_attributes', 'size_inch');
+      $hasSizeMmColumn = \Illuminate\Support\Facades\Schema::hasColumn('product_attributes', 'size_mm');
+      $hasPcsPerBoxColumn = \Illuminate\Support\Facades\Schema::hasColumn('product_attributes', 'pcs_per_box');
+      $hasVariantSpecColumn = \Illuminate\Support\Facades\Schema::hasColumn('product_attributes', 'variant_spec');
+      $hasItemCodeColumn = \Illuminate\Support\Facades\Schema::hasColumn('product_attributes', 'item_code');
 
+      $productObj = Product::find($productId);
       $packLitresCache = [];
       $rowsToInsert = [];
 
       foreach ($skuItems as $item) {
           $packId = $item['pack_id'] ?? $item['quantity'] ?? 0;
           $shadeId = $item['color_id'] ?? $item['color'] ?? null;
+          $sizeInch = trim((string) ($item['size_inch'] ?? ''));
+          $sizeMm = trim((string) ($item['size_mm'] ?? ''));
+          $variantSpec = trim((string) ($item['variant_spec'] ?? ''));
+          $itemCode = trim((string) ($item['item_code'] ?? ''));
+          $pcsPerBox = isset($item['pcs_per_box']) && is_numeric($item['pcs_per_box']) ? max(1, (int) $item['pcs_per_box']) : 0;
+
+          if (!$packId && ($sizeInch !== '' || $sizeMm !== '' || !empty($item['variant_label']))) {
+              $boxName = trim((string) ($item['variant_label'] ?? \App\Services\CategoryTemplateService::buildVariantLabel($sizeInch, $sizeMm, null)));
+              $boxRow = \App\Services\CategoryTemplateService::resolveOrCreateBoxPacking(
+                  $boxName,
+                  $pcsPerBox > 0 ? $pcsPerBox : 1,
+                  $productObj?->maincategory_id
+              );
+              $packId = $boxRow?->id ?? 0;
+          }
           if (!$packId) {
               continue;
           }
@@ -208,9 +249,9 @@ class ProductController extends Controller
 
           $patbu = [
               'product_id'      => $productId,
-              'color'           => $shadeId,
+              'color'           => $shadeId !== null && $shadeId !== '' ? $shadeId : 0,
               'quantity'        => $packId,
-              'oldprice'        => $customerPrice,
+              'oldprice'        => $mrp ?: $customerPrice,
               'seller_price'    => $sellerPrice,
               'commission_rate' => $commissionRate,
               'pack_litres'     => $packLitresCache[$packKey],
@@ -229,6 +270,24 @@ class ProductController extends Controller
           }
           if ($hasMrpColumn) {
               $patbu['mrp'] = $mrp;
+          }
+          if ($hasVariantLabelColumn) {
+              $patbu['variant_label'] = trim((string) ($item['variant_label'] ?? \App\Services\CategoryTemplateService::buildVariantLabel($sizeInch, $sizeMm, $variantSpec))) ?: null;
+          }
+          if ($hasSizeInchColumn) {
+              $patbu['size_inch'] = $sizeInch !== '' ? $sizeInch : null;
+          }
+          if ($hasSizeMmColumn) {
+              $patbu['size_mm'] = $sizeMm !== '' ? $sizeMm : null;
+          }
+          if ($hasPcsPerBoxColumn) {
+              $patbu['pcs_per_box'] = $pcsPerBox > 0 ? $pcsPerBox : null;
+          }
+          if ($hasVariantSpecColumn) {
+              $patbu['variant_spec'] = $variantSpec !== '' ? $variantSpec : null;
+          }
+          if ($hasItemCodeColumn) {
+              $patbu['item_code'] = $itemCode !== '' ? $itemCode : null;
           }
 
           $rowsToInsert[] = $patbu;
@@ -627,8 +686,20 @@ class ProductController extends Controller
         $data['commissionRate'] = $commissionRate;
         $data['companydetail'] = Company::where('user_id', $pro->user_id)->first();
 
-        // Pass structured shade groups
+        // Pass structured shade groups & category-driven template metadata
         $data['shadeGroups'] = $pricingService->formatShadeGroupsForProduct($pro);
+        $resolvedCatalogueType = \App\Services\CategoryTemplateService::resolveCatalogueType(
+            (int) ($pro->maincategory_id ?? 0),
+            (int) ($pro->category_id ?? 0),
+            null,
+            null,
+            $pro->catalogue_type ?? null
+        );
+        $data['catalogueType'] = $resolvedCatalogueType;
+        $data['templateConfig'] = \App\Services\CategoryTemplateService::getTemplateConfig($resolvedCatalogueType);
+        $rawSpecs = $pro->category_specifications ?? [];
+        $data['categorySpecifications'] = is_string($rawSpecs) ? (json_decode($rawSpecs, true) ?: []) : (array) $rawSpecs;
+        $data['allProductAttributes'] = $allAttributes;
 
         // Pass product review & revision audit histories for both panels
         $data['reviewHistories'] = \App\Models\ProductReviewHistory::where('product_id', $id)
@@ -1283,6 +1354,21 @@ class ProductController extends Controller
              return response()->json(['status' => false, 'message' => 'This company or product is currently unavailable'], 404);
          }
 
+         $catalogueType = \App\Services\CategoryTemplateService::resolveCatalogueType(
+             (int) ($rmn->maincategory_id ?? 0),
+             (int) ($rmn->category_id ?? 0),
+             null,
+             null,
+             $rmn->catalogue_type ?? null
+         );
+         $templateConfig = \App\Services\CategoryTemplateService::getTemplateConfig($catalogueType);
+         $rmn['catalogue_type'] = $catalogueType;
+         $rmn['catalogue_label'] = $templateConfig['label'];
+         $rmn['supports_shades'] = $templateConfig['supports_shades'];
+         $rmn['size_column_label'] = $templateConfig['ui_labels']['size_label'] ?? 'Pack Size';
+         $rmn['pcs_column_label'] = $templateConfig['ui_labels']['pcs_label'] ?? 'Pcs / Box';
+         $rmn['spec_items'] = \App\Services\CategoryTemplateService::formatSpecItemsForDisplay($catalogueType, $rmn->category_specifications ?? null);
+
          $images = [];
          if (!empty($rmn->multipleimages)) {
              $decoded = is_string($rmn->multipleimages) ? json_decode($rmn->multipleimages, true) : $rmn->multipleimages;
@@ -1296,7 +1382,12 @@ class ProductController extends Controller
          // Map to full universal URLs so mobile app and web clients load them without broken icons
          $rmn['multipleimages'] = array_values(array_map([Helper::class, 'imageUrl'], $images));
          $rmn['image'] = Helper::imageUrl($rmn->image);
-             $attribute = ProductAttributes::where("product_id",$request->get('productid'))->where("color",$request->get('colorid'))->get();
+             $reqColorId = $request->get('colorid');
+             if ($reqColorId !== null && $reqColorId !== '' && (string) $reqColorId !== '0') {
+                 $attribute = ProductAttributes::where("product_id", $request->get('productid'))->where("color", $reqColorId)->get();
+             } else {
+                 $attribute = collect();
+             }
               if ($attribute->isEmpty()) {
                   $firstColor = ProductAttributes::where("product_id", $request->get('productid'))->value('color');
                   if ($firstColor) {
@@ -1306,12 +1397,20 @@ class ProductController extends Controller
                   }
               }
               foreach($attribute as $atrbt){
-                   $color=ShadeCard::where("id",$atrbt->color)->first();
+                   $color = (!empty($atrbt->color) && (int)$atrbt->color > 0) ? ShadeCard::where("id",$atrbt->color)->first() : null;
                    $sbm['color']=$color ? $color->name : '';
                    $sbm['hexcode']=$color ? $color->hexcode : '';
                    $quantity=BoxPacking::where("id",$atrbt->quantity)->first();
-                   $sbm['boxpacking']=$quantity ? $quantity->name : '';
-                   $sbm['quantity']=$quantity ? $quantity->pcs : 1;
+                   $packName = trim((string) ($atrbt->variant_label ?: ($quantity ? $quantity->name : '')));
+                   $pcsCount = (!empty($atrbt->pcs_per_box) && (int)$atrbt->pcs_per_box > 0)
+                       ? (int)$atrbt->pcs_per_box
+                       : ($quantity ? (int)$quantity->pcs : 1);
+                   $sbm['boxpacking']=$packName;
+                   $sbm['quantity']=$pcsCount;
+                   $sbm['size_inch']=$atrbt->size_inch ?? null;
+                   $sbm['size_mm']=$atrbt->size_mm ?? null;
+                   $sbm['variant_spec']=$atrbt->variant_spec ?? null;
+                   $sbm['item_code']=$atrbt->item_code ?? null;
                    $sbm['pack_litres']=$atrbt->pack_litres ?: 1.0;
                    if ($canViewInternalPricing) {
                        $sbm['seller_price'] = $atrbt->seller_price ?: $atrbt->price;
@@ -1321,6 +1420,9 @@ class ProductController extends Controller
                    $sbm['attributeid']=$atrbt->id;
                    array_push($rt,$sbm);
               }
+              usort($rt, static function (array $a, array $b): int {
+                  return Helper::comparePackSize($a['boxpacking'] ?? '', $a['quantity'] ?? 1, $b['boxpacking'] ?? '', $b['quantity'] ?? 1);
+              });
               $rmn['attributes'] = $rt;
               /////////////////seller detail (confidential contact info restricted to authenticated admin/owner)
               $sellerdetail = Company::where("user_id",$rmn->user_id)->first();
@@ -1483,6 +1585,22 @@ class ProductController extends Controller
     }
     if ($request->has('hsncode')) {
         $detail->hsncode = $request->hsncode;
+    }
+    if (\Illuminate\Support\Facades\Schema::hasColumn('products', 'catalogue_type')) {
+        $detail->catalogue_type = \App\Services\CategoryTemplateService::resolveCatalogueType(
+            (int) ($detail->maincategory_id ?? 0),
+            (int) ($detail->category_id ?? 0),
+            null,
+            null,
+            $request->input('catalogue_type', $detail->catalogue_type ?? null)
+        );
+    }
+    if (\Illuminate\Support\Facades\Schema::hasColumn('products', 'category_specifications') && $request->has('category_specs')) {
+        $incomingSpecs = array_filter(
+            (array) $request->input('category_specs', []),
+            static fn ($v) => $v !== null && trim((string) $v) !== ''
+        );
+        $detail->category_specifications = $incomingSpecs;
     }
     $detail->save();
 
