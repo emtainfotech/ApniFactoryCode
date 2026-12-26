@@ -206,12 +206,28 @@
                             </div>
                             <div class="row g-2 mt-2">
                                 <div class="col-md-6">
-                                    <label for="new_images" class="form-label small text-muted">Add More Gallery Images:</label>
-                                    <input type="file" name="new_images[]" id="new_images" class="form-control form-control-sm" multiple accept="image/*">
+                                    <label for="new_images" class="form-label small text-muted">Add More Gallery Images (or Paste with Ctrl+V):</label>
+                                    <div class="input-group input-group-sm">
+                                        <input type="file" name="new_images[]" id="new_images" class="form-control form-control-sm" multiple accept="image/*">
+                                        <button type="button" class="btn btn-outline-primary" onclick="editPasteClipboardImages('gallery')" title="Paste copied image into Gallery">
+                                            <i class="fa-regular fa-paste me-1"></i> Paste Image
+                                        </button>
+                                    </div>
+                                    <div id="editNewImagesPreview" class="d-flex flex-wrap gap-2 mt-2"></div>
+                                    <small id="editPasteStatus" class="text-muted d-block mt-1">Supports Copy &amp; Paste (Ctrl+V) or Drag-Drop onto this box.</small>
                                 </div>
                                 <div class="col-md-6">
                                     <label for="home_image" class="form-label small text-muted">Custom Home Screen Display Image (Optional):</label>
-                                    <input type="file" name="home_image" id="home_image" class="form-control form-control-sm" accept="image/*">
+                                    <div class="input-group input-group-sm">
+                                        <input type="file" name="home_image" id="home_image" class="form-control form-control-sm" accept="image/*">
+                                        <button type="button" class="btn btn-outline-primary" onclick="editPasteClipboardImages('home')" title="Paste copied image into Home Image">
+                                            <i class="fa-regular fa-paste me-1"></i> Paste
+                                        </button>
+                                    </div>
+                                    <div id="editHomePreviewWrap" class="mt-2 d-none align-items-center gap-2">
+                                        <img id="editHomePreviewImg" src="" width="36" height="36" class="rounded border" style="object-fit: cover;">
+                                        <span id="editHomePreviewName" class="small text-success fw-semibold"></span>
+                                    </div>
                                     @if(!empty($detail->home_image))
                                         <div class="mt-1 d-flex align-items-center gap-2">
                                             <span class="small text-muted">Current Home Image:</span>
@@ -1737,5 +1753,151 @@
             alert('Error updating pricing. Please check connection and try again.');
         });
     }
+
+    // Clipboard Paste & Drag-Drop support for Edit Product images
+    let __editGalleryFiles = [];
+    let __editPasteTarget = 'gallery';
+
+    function editUniqueImageFile(blob, prefix = 'pasted-edit', idx = 0) {
+        const mime = (blob && blob.type && blob.type.startsWith('image/')) ? blob.type : 'image/png';
+        const ext = mime === 'image/jpeg' ? 'jpg' : (mime === 'image/webp' ? 'webp' : 'png');
+        return new File([blob], `${prefix}-${Date.now()}-${idx + 1}.${ext}`, { type: mime });
+    }
+
+    function editRenderGalleryPreviews() {
+        const input = document.getElementById('new_images');
+        const preview = document.getElementById('editNewImagesPreview');
+        if (!input || !preview) return;
+        if (typeof DataTransfer !== 'undefined') {
+            const dt = new DataTransfer();
+            __editGalleryFiles.forEach(f => dt.items.add(f));
+            input.files = dt.files;
+        }
+        preview.innerHTML = '';
+        __editGalleryFiles.forEach((file, idx) => {
+            const reader = new FileReader();
+            reader.onload = function (ev) {
+                const badge = document.createElement('div');
+                badge.className = 'position-relative d-inline-block';
+                badge.innerHTML = `<img src="${ev.target.result}" width="60" height="60" class="rounded border" style="object-fit:cover;"><button type="button" class="btn btn-danger btn-sm position-absolute top-0 end-0 p-0" style="width:18px;height:18px;line-height:16px;border-radius:50%;font-size:11px;" onclick="editRemoveStagedGallery(${idx})">&times;</button>`;
+                preview.appendChild(badge);
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    function editRemoveStagedGallery(idx) {
+        __editGalleryFiles.splice(idx, 1);
+        editRenderGalleryPreviews();
+    }
+
+    function editAppendGalleryFiles(rawFiles) {
+        const files = Array.from(rawFiles || []).filter(f => f && f.type && f.type.startsWith('image/'));
+        if (files.length === 0) return;
+        files.forEach((f, idx) => {
+            __editGalleryFiles.push(editUniqueImageFile(f, 'pasted-edit', idx));
+        });
+        editRenderGalleryPreviews();
+        const st = document.getElementById('editPasteStatus');
+        if (st) {
+            st.textContent = `Staged ${__editGalleryFiles.length} new image(s). Click "Update Product Info" to save.`;
+            st.className = 'text-success fw-semibold d-block mt-1';
+        }
+    }
+
+    function editSetHomeFile(rawFile) {
+        const homeEl = document.getElementById('home_image');
+        const wrap = document.getElementById('editHomePreviewWrap');
+        const img = document.getElementById('editHomePreviewImg');
+        const nameEl = document.getElementById('editHomePreviewName');
+        if (!homeEl || !rawFile || !rawFile.type || !rawFile.type.startsWith('image/')) return;
+        const f = editUniqueImageFile(rawFile, 'pasted-home', 0);
+        if (typeof DataTransfer !== 'undefined') {
+            const dt = new DataTransfer();
+            dt.items.add(f);
+            homeEl.files = dt.files;
+        }
+        if (wrap && img) {
+            const reader = new FileReader();
+            reader.onload = ev => {
+                img.src = ev.target.result;
+                if (nameEl) nameEl.textContent = f.name;
+                wrap.classList.remove('d-none');
+                wrap.classList.add('d-flex');
+            };
+            reader.readAsDataURL(f);
+        }
+    }
+
+    async function editPasteClipboardImages(target = 'gallery') {
+        __editPasteTarget = target;
+        const st = document.getElementById('editPasteStatus');
+        if (!navigator.clipboard || typeof navigator.clipboard.read !== 'function') {
+            if (st) { st.textContent = 'Press Ctrl+V directly to paste your copied image.'; st.className = 'text-warning fw-semibold d-block mt-1'; }
+            return;
+        }
+        try {
+            const items = await navigator.clipboard.read();
+            const blobs = [];
+            for (const item of items) {
+                const t = (item.types || []).find(x => x.startsWith('image/'));
+                if (t) blobs.push(await item.getType(t));
+            }
+            if (blobs.length === 0) {
+                if (st) { st.textContent = 'No image in clipboard. Copy an image first, then click Paste.'; st.className = 'text-danger fw-semibold d-block mt-1'; }
+                return;
+            }
+            if (target === 'home') {
+                editSetHomeFile(blobs[0]);
+            } else {
+                editAppendGalleryFiles(blobs);
+            }
+        } catch (err) {
+            if (st) { st.textContent = 'Clipboard permission blocked — press Ctrl+V directly on the page.'; st.className = 'text-warning fw-semibold d-block mt-1'; }
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        const newImg = document.getElementById('new_images');
+        if (newImg) {
+            newImg.addEventListener('change', function () {
+                const picked = Array.from(this.files || []).filter(f => f && f.type && f.type.startsWith('image/'));
+                picked.forEach(f => {
+                    const dup = __editGalleryFiles.some(x => x.name === f.name && x.size === f.size && x.lastModified === f.lastModified);
+                    if (!dup) __editGalleryFiles.push(f);
+                });
+                editRenderGalleryPreviews();
+            });
+        }
+        const homeImg = document.getElementById('home_image');
+        if (homeImg) {
+            homeImg.addEventListener('focus', () => { __editPasteTarget = 'home'; });
+        }
+        document.addEventListener('paste', function (e) {
+            const cd = e.clipboardData || window.clipboardData;
+            if (!cd) return;
+            const imgs = [];
+            if (cd.items) {
+                for (const item of cd.items) {
+                    if (item.type && item.type.startsWith('image/')) {
+                        const b = item.getAsFile();
+                        if (b) imgs.push(b);
+                    }
+                }
+            } else if (cd.files) {
+                for (const f of cd.files) {
+                    if (f.type && f.type.startsWith('image/')) imgs.push(f);
+                }
+            }
+            if (imgs.length === 0) return;
+            e.preventDefault();
+            if (__editPasteTarget === 'home') {
+                editSetHomeFile(imgs[0]);
+                __editPasteTarget = 'gallery';
+            } else {
+                editAppendGalleryFiles(imgs);
+            }
+        });
+    });
 </script>
 @endsection

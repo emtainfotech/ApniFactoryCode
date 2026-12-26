@@ -166,18 +166,29 @@
                     <div id="hiddenFlatAttributesContainer"></div>
 
                     <!-- Image Upload Box -->
-                    <div class="card border mb-4">
-                        <div class="card-header bg-light py-2 fw-semibold d-flex justify-content-between align-items-center">
+                    <div class="card border mb-4" id="productGalleryDropZone">
+                        <div class="card-header bg-light py-2 fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
                             <span><i class="fa-solid fa-images text-secondary me-2"></i>Product Gallery Images</span>
-                            <span class="badge bg-secondary">Upload product & packing photos</span>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge bg-info text-dark"><i class="fa-regular fa-clipboard me-1"></i>Supports Ctrl+V Paste &amp; Drag-Drop</span>
+                                <span class="badge bg-secondary">Upload product &amp; packing photos</span>
+                            </div>
                         </div>
                         <div class="card-body">
                             <div class="upload__box">
-                                <div class="upload__btn-box">
-                                    <label class="upload__btn">
+                                <div class="upload__btn-box d-flex flex-wrap align-items-center gap-2">
+                                    <label class="upload__btn mb-0">
                                         <p class="mb-0"><i class="fa-solid fa-cloud-arrow-up me-1"></i> Click to Upload Images</p>
-                                        <input type="file" multiple="" data-max_length="20" class="upload__inputfile" name="images[]" required="">
+                                        <input type="file" multiple="" data-max_length="20" class="upload__inputfile" id="galleryImagesInput" name="images[]" accept="image/*" required="">
                                     </label>
+                                    <button type="button" class="btn btn-outline-primary fw-semibold" id="pasteGalleryBtn" onclick="pasteImageFromClipboard('gallery')" style="padding: 9px 16px; border-radius: 6px;">
+                                        <i class="fa-regular fa-paste me-1"></i> Paste Image (Ctrl+V)
+                                    </button>
+                                </div>
+                                <div id="galleryPasteDropHint" tabindex="0" class="mt-2 p-2 rounded border border-2 text-center small text-muted bg-light" style="border-style: dashed !important; cursor: pointer;" title="Click here and press Ctrl+V, or drag & drop images">
+                                    <i class="fa-regular fa-clone me-1 text-primary"></i>
+                                    Copy any image or screenshot from PDF / Snipping Tool and press <strong>Ctrl+V</strong> (or drag &amp; drop images here).
+                                    <span id="galleryPasteStatus" class="ms-2 fw-semibold"></span>
                                 </div>
                                 <div class="upload__img-wrap mt-2"></div>
                             </div>
@@ -187,7 +198,17 @@
                                     <label class="form-label small fw-semibold text-muted">
                                         <i class="fa-solid fa-mobile-screen me-1 text-primary"></i> Home Screen Display Image (Optional)
                                     </label>
-                                    <input type="file" name="home_image" id="home_image" class="form-control form-control-sm" accept="image/*">
+                                    <div class="input-group input-group-sm">
+                                        <input type="file" name="home_image" id="home_image" class="form-control form-control-sm" accept="image/*">
+                                        <button type="button" class="btn btn-outline-primary" id="pasteHomeImageBtn" onclick="pasteImageFromClipboard('home')" title="Paste copied image from clipboard">
+                                            <i class="fa-regular fa-paste me-1"></i> Paste
+                                        </button>
+                                    </div>
+                                    <div id="homeImagePreviewWrap" class="mt-2 d-none align-items-center gap-2">
+                                        <img id="homeImagePreviewImg" src="" width="48" height="48" class="rounded border" style="object-fit: cover;">
+                                        <span id="homeImagePreviewName" class="small text-success fw-semibold"></span>
+                                        <button type="button" class="btn btn-link btn-sm text-danger p-0 ms-1" onclick="clearHomeImageSelection()">Remove</button>
+                                    </div>
                                     <small class="text-muted d-block mt-1">If not selected, the first uploaded product image will be used on the App home screen.</small>
                                 </div>
                                 <div class="col-md-6 d-flex align-items-center">
@@ -1587,16 +1608,254 @@ async function handleFormSubmit(event) {
     return false;
 }
 
-// Initial render
+// Initial render & Clipboard Paste / Drag-Drop Image Support
+let __galleryFiles = [];
+let __activePasteTarget = 'gallery';
+
+function syncGalleryInputFromStore() {
+    const imgInput = document.getElementById('galleryImagesInput') || document.querySelector('input[name="images[]"]');
+    if (!imgInput || typeof DataTransfer === 'undefined') return;
+    const dt = new DataTransfer();
+    __galleryFiles.forEach(f => dt.items.add(f));
+    imgInput.files = dt.files;
+    updateSubmitEstimateSummary();
+}
+
+function setGalleryPasteFeedback(msg, isError = false) {
+    const el = document.getElementById('galleryPasteStatus');
+    if (!el) return;
+    el.textContent = msg || '';
+    el.className = 'ms-2 fw-semibold ' + (isError ? 'text-danger' : 'text-success');
+}
+
+function makeUniquePastedImageFile(fileOrBlob, prefix = 'pasted-image', index = 0) {
+    const mime = (fileOrBlob && fileOrBlob.type && fileOrBlob.type.startsWith('image/')) ? fileOrBlob.type : 'image/png';
+    const extMap = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
+    const ext = extMap[mime] || 'png';
+    const uniqueName = `${prefix}-${Date.now()}-${index + 1}.${ext}`;
+    if (fileOrBlob instanceof File && fileOrBlob.name && fileOrBlob.name !== 'image.png' && fileOrBlob.name !== 'blob') {
+        const dotIdx = fileOrBlob.name.lastIndexOf('.');
+        const base = dotIdx > 0 ? fileOrBlob.name.slice(0, dotIdx) : fileOrBlob.name;
+        const origExt = dotIdx > 0 ? fileOrBlob.name.slice(dotIdx + 1) : ext;
+        return new File([fileOrBlob], `${base}-${Date.now()}.${origExt}`, { type: mime });
+    }
+    return new File([fileOrBlob], uniqueName, { type: mime });
+}
+
+function appendFilesToGallery(rawFiles) {
+    const files = Array.from(rawFiles || []).filter(f => f && f.type && f.type.startsWith('image/'));
+    if (files.length === 0) return 0;
+
+    const imgWrap = document.querySelector('#productGalleryDropZone .upload__img-wrap');
+    const maxLen = parseInt((document.getElementById('galleryImagesInput') || {}).dataset?.max_length || '20', 10) || 20;
+    let added = 0;
+
+    files.forEach((rawFile, idx) => {
+        if (__galleryFiles.length >= maxLen) return;
+        const f = makeUniquePastedImageFile(rawFile, 'pasted-product', idx);
+        __galleryFiles.push(f);
+        added++;
+
+        if (imgWrap) {
+            const reader = new FileReader();
+            reader.onload = function (ev) {
+                const countNow = imgWrap.querySelectorAll('.upload__img-close').length;
+                const boxHtml = `<div class='upload__img-box'><div style='background-image: url(${ev.target.result})' data-number='${countNow}' data-file='${escapeHtml(f.name)}' class='img-bg'><div class='upload__img-close'></div></div></div>`;
+                imgWrap.insertAdjacentHTML('beforeend', boxHtml);
+            };
+            reader.readAsDataURL(f);
+        }
+    });
+
+    syncGalleryInputFromStore();
+    if (added > 0) {
+        setGalleryPasteFeedback(`Added ${added} image(s) (${__galleryFiles.length} total).`);
+    }
+    return added;
+}
+
+function setHomeImageFile(rawFile) {
+    const homeEl = document.getElementById('home_image');
+    if (!homeEl || !rawFile || !rawFile.type || !rawFile.type.startsWith('image/')) return false;
+    const f = makeUniquePastedImageFile(rawFile, 'home-image', 0);
+    if (typeof DataTransfer !== 'undefined') {
+        const dt = new DataTransfer();
+        dt.items.add(f);
+        homeEl.files = dt.files;
+    }
+    renderHomeImagePreview(f);
+    updateSubmitEstimateSummary();
+    return true;
+}
+
+function renderHomeImagePreview(file) {
+    const wrap = document.getElementById('homeImagePreviewWrap');
+    const img = document.getElementById('homeImagePreviewImg');
+    const nameEl = document.getElementById('homeImagePreviewName');
+    if (!wrap || !img || !file) return;
+    const reader = new FileReader();
+    reader.onload = function (ev) {
+        img.src = ev.target.result;
+        if (nameEl) nameEl.textContent = file.name || 'Image selected';
+        wrap.classList.remove('d-none');
+        wrap.classList.add('d-flex');
+    };
+    reader.readAsDataURL(file);
+}
+
+function clearHomeImageSelection() {
+    const homeEl = document.getElementById('home_image');
+    const wrap = document.getElementById('homeImagePreviewWrap');
+    if (homeEl) homeEl.value = '';
+    if (wrap) {
+        wrap.classList.add('d-none');
+        wrap.classList.remove('d-flex');
+    }
+    updateSubmitEstimateSummary();
+}
+
+async function pasteImageFromClipboard(target = 'gallery') {
+    __activePasteTarget = target;
+    if (!navigator.clipboard || typeof navigator.clipboard.read !== 'function') {
+        setGalleryPasteFeedback('Press Ctrl+V directly on this page to paste your copied image.', true);
+        const hintEl = document.getElementById('galleryPasteDropHint');
+        if (hintEl) hintEl.focus();
+        return;
+    }
+
+    try {
+        const items = await navigator.clipboard.read();
+        const extracted = [];
+        for (const item of items) {
+            const imgType = (item.types || []).find(t => t.startsWith('image/'));
+            if (imgType) {
+                const blob = await item.getType(imgType);
+                extracted.push(blob);
+            }
+        }
+        if (extracted.length === 0) {
+            setGalleryPasteFeedback('No image found in clipboard. Copy an image or take a screenshot, then click Paste.', true);
+            return;
+        }
+        if (target === 'home') {
+            setHomeImageFile(extracted[0]);
+            setGalleryPasteFeedback('Pasted image into Home Screen Display Image!');
+        } else {
+            appendFilesToGallery(extracted);
+        }
+    } catch (err) {
+        setGalleryPasteFeedback('Clipboard prompt blocked — click inside the dashed box and press Ctrl+V.', true);
+        const hintEl = document.getElementById('galleryPasteDropHint');
+        if (hintEl) hintEl.focus();
+    }
+}
+
 document.addEventListener('DOMContentLoaded', function () {
     if (isStructuredNonPaint) {
         renderNonPaintVariantsTable();
     } else {
         renderGroups();
     }
-    const imgInput = document.querySelector('input[name="images[]"]');
+
+    const imgInput = document.getElementById('galleryImagesInput') || document.querySelector('input[name="images[]"]');
     if (imgInput) {
-        imgInput.addEventListener('change', updateSubmitEstimateSummary);
+        // Intercept native file picker selection so previously pasted images stay intact
+        imgInput.addEventListener('change', function () {
+            const picked = Array.from(this.files || []).filter(f => f && f.type && f.type.startsWith('image/'));
+            picked.forEach(f => {
+                const alreadyInStore = __galleryFiles.some(
+                    existing => existing.name === f.name && existing.size === f.size && existing.lastModified === f.lastModified
+                );
+                if (!alreadyInStore) {
+                    __galleryFiles.push(f);
+                }
+            });
+            setTimeout(syncGalleryInputFromStore, 30);
+        });
+    }
+
+    const homeInput = document.getElementById('home_image');
+    if (homeInput) {
+        homeInput.addEventListener('focus', () => { __activePasteTarget = 'home'; });
+        homeInput.addEventListener('change', function () {
+            if (this.files && this.files[0]) {
+                renderHomeImagePreview(this.files[0]);
+            } else {
+                clearHomeImageSelection();
+            }
+            updateSubmitEstimateSummary();
+        });
+    }
+
+    // Remove deleted thumbnails from __galleryFiles so deleted files aren't uploaded
+    document.body.addEventListener('click', function (e) {
+        const closeBtn = e.target.closest('#productGalleryDropZone .upload__img-close');
+        if (!closeBtn) return;
+        const bgEl = closeBtn.closest('.img-bg');
+        const fname = bgEl ? bgEl.getAttribute('data-file') : '';
+        if (fname) {
+            const idx = __galleryFiles.findIndex(f => f.name === fname);
+            if (idx !== -1) {
+                __galleryFiles.splice(idx, 1);
+                syncGalleryInputFromStore();
+            }
+        }
+    });
+
+    // Global Ctrl+V / Paste handler for clipboard images
+    document.addEventListener('paste', function (e) {
+        const cd = e.clipboardData || window.clipboardData;
+        if (!cd) return;
+        const imageFiles = [];
+        if (cd.items) {
+            for (const item of cd.items) {
+                if (item.type && item.type.startsWith('image/')) {
+                    const blob = item.getAsFile();
+                    if (blob) imageFiles.push(blob);
+                }
+            }
+        } else if (cd.files && cd.files.length > 0) {
+            for (const f of cd.files) {
+                if (f.type && f.type.startsWith('image/')) imageFiles.push(f);
+            }
+        }
+
+        if (imageFiles.length === 0) return;
+
+        e.preventDefault();
+        if (__activePasteTarget === 'home') {
+            setHomeImageFile(imageFiles[0]);
+            __activePasteTarget = 'gallery';
+            setGalleryPasteFeedback('Pasted image into Home Screen Display Image!');
+        } else {
+            appendFilesToGallery(imageFiles);
+        }
+    });
+
+    // Drag & Drop support on Product Gallery Card
+    const dropZone = document.getElementById('productGalleryDropZone');
+    const hintBox = document.getElementById('galleryPasteDropHint');
+    if (dropZone) {
+        ['dragenter', 'dragover'].forEach(evtName => {
+            dropZone.addEventListener(evtName, function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (hintBox) hintBox.classList.add('border-primary', 'bg-white');
+            });
+        });
+        ['dragleave', 'drop'].forEach(evtName => {
+            dropZone.addEventListener(evtName, function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (hintBox) hintBox.classList.remove('border-primary', 'bg-white');
+            });
+        });
+        dropZone.addEventListener('drop', function (e) {
+            const dt = e.dataTransfer;
+            if (dt && dt.files && dt.files.length > 0) {
+                appendFilesToGallery(dt.files);
+            }
+        });
     }
 });
 </script>
