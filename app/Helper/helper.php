@@ -512,36 +512,47 @@ class Helper {
      ];
  }
 
- public static function comparePackSize($aName, $aPcs, $bName, $bPcs): int
+ public static function comparePackSize($aName, $aPcs, $bName, $bPcs, bool $sizeDescending = true): int
  {
      $ka = self::buildPackSortKey($aName, $aPcs);
      $kb = self::buildPackSortKey($bName, $bPcs);
 
-     for ($i = 0; $i < 4; $i++) {
+     for ($i = 0; $i < 2; $i++) {
          if ($ka[$i] !== $kb[$i]) {
              return $ka[$i] <=> $kb[$i];
          }
      }
 
+     if ($ka[2] !== $kb[2]) {
+         if (!is_finite($ka[2]) || !is_finite($kb[2])) {
+             return is_finite($ka[2]) ? -1 : 1;
+         }
+         return $sizeDescending ? ($kb[2] <=> $ka[2]) : ($ka[2] <=> $kb[2]);
+     }
+
+     if ($ka[3] !== $kb[3]) {
+         return $ka[3] <=> $kb[3];
+     }
+
      return strnatcasecmp((string) $aName, (string) $bName);
  }
 
- public static function sortBoxPackings($packings)
+ public static function sortBoxPackings($packings, bool $sizeDescending = true)
  {
      $collection = $packings instanceof \Illuminate\Support\Collection
          ? $packings
          : collect($packings);
 
-     return $collection->sort(function ($a, $b) {
+     return $collection->sort(function ($a, $b) use ($sizeDescending) {
          $aName = is_array($a) ? ($a['name'] ?? '') : ($a->name ?? '');
          $aPcs  = is_array($a) ? ($a['pcs'] ?? null) : ($a->pcs ?? null);
          $bName = is_array($b) ? ($b['name'] ?? '') : ($b->name ?? '');
          $bPcs  = is_array($b) ? ($b['pcs'] ?? null) : ($b->pcs ?? null);
-         return self::comparePackSize($aName, $aPcs, $bName, $bPcs);
+         return self::comparePackSize($aName, $aPcs, $bName, $bPcs, $sizeDescending);
      })->values();
  }
 
- public static function sortPackArraySmallToHigh(array $packs): array
+ public static function sortPackArraySmallToHigh(array $packs, bool $sizeDescending = true): array
  {
      if (count($packs) <= 1) {
          return $packs;
@@ -558,7 +569,7 @@ class Helper {
          ? BoxPacking::whereIn('id', array_unique($missingIds))->get()->keyBy('id')
          : collect();
 
-     uksort($packs, function ($idA, $idB) use ($packs, $bpMap) {
+     uksort($packs, function ($idA, $idB) use ($packs, $bpMap, $sizeDescending) {
          $a = $packs[$idA] ?? [];
          $b = $packs[$idB] ?? [];
          $bpA = $bpMap->get((int) $idA);
@@ -569,7 +580,7 @@ class Helper {
          $bName = (is_array($b) && !empty($b['pack_name'])) ? $b['pack_name'] : ($bpB?->name ?? (string) $idB);
          $bPcs  = (is_array($b) && isset($b['pack_pcs'])) ? $b['pack_pcs'] : ($bpB?->pcs ?? null);
 
-         return self::comparePackSize($aName, $aPcs, $bName, $bPcs);
+         return self::comparePackSize($aName, $aPcs, $bName, $bPcs, $sizeDescending);
      });
 
      return $packs;

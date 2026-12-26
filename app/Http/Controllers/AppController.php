@@ -1028,7 +1028,7 @@ class AppController extends Controller
                 ];
             }
             usort($variants, static function (array $a, array $b): int {
-                return Helper::comparePackSize($a['pack_size'] ?? '', $a['pack_pcs'] ?? 0, $b['pack_size'] ?? '', $b['pack_pcs'] ?? 0);
+                return Helper::comparePackSize($a['pack_size'] ?? '', $a['pack_pcs'] ?? 0, $b['pack_size'] ?? '', $b['pack_pcs'] ?? 0, false);
             });
 
             $comp = isset($companiesByUserId[(int)$p->user_id]) ? $companiesByUserId[(int)$p->user_id] : null;
@@ -1529,7 +1529,7 @@ class AppController extends Controller
                           ];
                       }
                       usort($sizes, static function (array $a, array $b): int {
-                          return Helper::comparePackSize($a['pack_size'] ?? '', $a['pack_pcs'] ?? 0, $b['pack_size'] ?? '', $b['pack_pcs'] ?? 0);
+                          return Helper::comparePackSize($a['pack_size'] ?? '', $a['pack_pcs'] ?? 0, $b['pack_size'] ?? '', $b['pack_pcs'] ?? 0, false);
                       });
                       $items[] = [
                           'name' => $prod->name,

@@ -1421,7 +1421,7 @@ class ProductController extends Controller
                    array_push($rt,$sbm);
               }
               usort($rt, static function (array $a, array $b): int {
-                  return Helper::comparePackSize($a['boxpacking'] ?? '', $a['quantity'] ?? 1, $b['boxpacking'] ?? '', $b['quantity'] ?? 1);
+                  return Helper::comparePackSize($a['boxpacking'] ?? '', $a['quantity'] ?? 1, $b['boxpacking'] ?? '', $b['quantity'] ?? 1, false);
               });
               $rmn['attributes'] = $rt;
               /////////////////seller detail (confidential contact info restricted to authenticated admin/owner)

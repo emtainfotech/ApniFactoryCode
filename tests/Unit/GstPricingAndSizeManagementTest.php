@@ -109,7 +109,7 @@ class GstPricingAndSizeManagementTest extends TestCase
         }
     }
 
-    public function test_pack_size_and_pcs_sort_small_to_high(): void
+    public function test_pack_size_and_pcs_sort_high_to_low_for_seller_and_small_to_high_for_buyers(): void
     {
         $sample = collect([
             (object) ['id' => 1, 'name' => '20 Ltr', 'pcs' => 1],
@@ -123,24 +123,25 @@ class GstPricingAndSizeManagementTest extends TestCase
             (object) ['id' => 9, 'name' => '500 ML', 'pcs' => 8],
         ]);
 
-        $sorted = \App\Helper\Helper::sortBoxPackings($sample)
+        // Seller Edit & Add Product default: High-to-Low size (e.g. 20 Ltr -> 10 Ltr -> 4 Ltr -> 1 Ltr -> 500 ML -> 50 ML)
+        $sortedHighToLow = \App\Helper\Helper::sortBoxPackings($sample)
             ->map(fn ($p) => \App\Helper\Helper::formatBoxPackingWithPcs($p->name, $p->pcs))
             ->values()
             ->all();
 
         $this->assertSame([
-            '50 ML (10 pcs/ box)',
-            '500 ML (8 pcs/ box)',
-            '500 ML (24 pcs/ box)',
+            '20 Ltr (1 pc/ box)',
+            '10 Ltr (1 pc/ box)',
+            '4 Ltr (4 pcs/ box)',
             '1 Ltr (1 pc/ box)',
             '1 Ltr (6 pcs/ box)',
             '1 Ltr (20 pcs/ box)',
-            '4 Ltr (4 pcs/ box)',
-            '10 Ltr (1 pc/ box)',
-            '20 Ltr (1 pc/ box)',
-        ], $sorted);
+            '500 ML (8 pcs/ box)',
+            '500 ML (24 pcs/ box)',
+            '50 ML (10 pcs/ box)',
+        ], $sortedHighToLow);
 
-        // Pipe / fractional inches also sort numerically small-to-high
+        // Pipe / fractional inches also sort numerically high-to-low for Edit & Add Product
         $pipeSample = collect([
             (object) ['id' => 10, 'name' => '2 Inch (50 mm)', 'pcs' => 5],
             (object) ['id' => 11, 'name' => '1/2 Inch (15MM)', 'pcs' => 50],
@@ -149,11 +150,19 @@ class GstPricingAndSizeManagementTest extends TestCase
         ]);
         $sortedPipe = \App\Helper\Helper::sortBoxPackings($pipeSample)->pluck('name')->all();
         $this->assertSame([
-            '1/2 Inch (15MM)',
-            '3/4 Inch (20MM)',
-            '1 1/4 Inch (32 MM)',
             '2 Inch (50 mm)',
+            '1 1/4 Inch (32 MM)',
+            '3/4 Inch (20MM)',
+            '1/2 Inch (15MM)',
         ], $sortedPipe);
+
+        // Optional ascending mode for buyer catalog
+        $sortedAsc = \App\Helper\Helper::sortBoxPackings($sample, false)
+            ->map(fn ($p) => \App\Helper\Helper::formatBoxPackingWithPcs($p->name, $p->pcs))
+            ->values()
+            ->all();
+        $this->assertSame('50 ML (10 pcs/ box)', $sortedAsc[0]);
+        $this->assertSame('20 Ltr (1 pc/ box)', end($sortedAsc));
     }
 
     public function test_recently_updated_shade_group_sorts_last(): void

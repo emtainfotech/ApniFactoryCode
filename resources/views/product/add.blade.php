@@ -386,10 +386,17 @@ function sortPackingsSmallToHighJs(list) {
     return (list || []).slice().sort((a, b) => {
         const ka = buildPackSortKeyJs(a);
         const kb = buildPackSortKeyJs(b);
-        for (let i = 0; i < 4; i++) {
+        for (let i = 0; i < 2; i++) {
             if (ka[i] < kb[i]) return -1;
             if (ka[i] > kb[i]) return 1;
         }
+        if (ka[2] !== kb[2]) {
+            if (!Number.isFinite(ka[2]) || !Number.isFinite(kb[2])) {
+                return Number.isFinite(ka[2]) ? -1 : 1;
+            }
+            return kb[2] - ka[2]; // High-to-low size
+        }
+        if (ka[3] !== kb[3]) return ka[3] - kb[3];
         return String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' });
     });
 }
