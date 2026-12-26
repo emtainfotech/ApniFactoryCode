@@ -23,7 +23,10 @@ class ProductController extends Controller
   private function createProductFromStep2Request(Request $request): array
   {
       @set_time_limit(180);
-      $previousdata = json_decode($request->previousdata);
+      $previousdata = json_decode((string) $request->input('previousdata', '{}'));
+      if (!is_object($previousdata)) {
+          $previousdata = (object) [];
+      }
       $name = $previousdata->name ?? 'Untitled Product';
       $mid = $previousdata->maincategory ?? 0;
       $cid = $previousdata->category ?? 0;
@@ -31,9 +34,11 @@ class ProductController extends Controller
       $Brand = $previousdata->brand ?? 0;
       $tax = $previousdata->tax ?? 0;
       $hsncode = $previousdata->hsncode ?? '';
-      $delimiter = '-';
-      $slug = strtolower(trim(preg_replace('/[\s-]+/', $delimiter, preg_replace('/[^A-Za-z0-9-]+/', $delimiter, preg_replace('/[&]/', 'and', preg_replace('/[\']/', '', iconv('UTF-8', 'ASCII//TRANSLIT', $name))))), $delimiter));
-      $slug = $slug.'-'.rand(1000,999999);
+      $baseSlug = \Illuminate\Support\Str::slug((string) $name);
+      if ($baseSlug === '') {
+          $baseSlug = 'product';
+      }
+      $slug = $baseSlug . '-' . rand(1000, 999999);
       $images = [];
       $img = 'product/default.jpg';
       if ($files = $request->file('images')) {
@@ -250,6 +255,66 @@ class ProductController extends Controller
           return response()->json([
               'status'  => false,
               'message' => 'Failed to initialize product upload: ' . $e->getMessage(),
+          ], 500);
+      }
+  }
+
+  public function ajaxUploadImage(Request $request, $id)
+  {
+      @set_time_limit(120);
+      try {
+          $product = Product::findOrFail($id);
+          if ((int) $product->user_id !== Auth::user()->resolveSellerUserId() && !Auth::user()->isAdmin()) {
+              return response()->json(['status' => false, 'message' => 'Unauthorized.'], 403);
+          }
+
+          $file = $request->file('image');
+          if (!$file || !$file->isValid()) {
+              return response()->json(['status' => false, 'message' => 'Invalid or missing image file.'], 422);
+          }
+
+          $kind = $request->input('kind', 'gallery') === 'home' ? 'home' : 'gallery';
+          $prefix = $kind === 'home' ? 'home_' : '';
+          $savedPath = ProductImageService::saveUploadedProductImage($file, $prefix);
+
+          if (!$savedPath) {
+              return response()->json(['status' => false, 'message' => 'Failed to save product image.'], 422);
+          }
+
+          $hasHomeCol = \Illuminate\Support\Facades\Schema::hasColumn('products', 'home_image');
+
+          if ($kind === 'home') {
+              if ($hasHomeCol) {
+                  $product->home_image = $savedPath;
+              }
+          } else {
+              $gallery = $product->multipleimages;
+              if (!is_array($gallery)) {
+                  $gallery = [];
+              }
+              $gallery[] = $savedPath;
+              $product->multipleimages = array_values(array_unique(array_filter($gallery)));
+
+              $isPrimary = $request->boolean('is_primary') || empty($product->image) || $product->image === 'product/default.jpg';
+              if ($isPrimary) {
+                  $product->image = $savedPath;
+                  if ($hasHomeCol && (empty($product->home_image) || $product->home_image === 'product/default.jpg')) {
+                      $product->home_image = $savedPath;
+                  }
+              }
+          }
+
+          $product->saveQuietly();
+
+          return response()->json([
+              'status' => true,
+              'path'   => $savedPath,
+              'kind'   => $kind,
+          ]);
+      } catch (\Throwable $e) {
+          return response()->json([
+              'status'  => false,
+              'message' => 'Failed to upload product image: ' . $e->getMessage(),
           ], 500);
       }
   }

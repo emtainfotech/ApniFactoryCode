@@ -68,10 +68,12 @@ class GstPricingAndSizeManagementTest extends TestCase
     {
         $routes = app('router')->getRoutes();
         $this->assertNotNull($routes->getByName('seller.product.ajax-init'));
+        $this->assertNotNull($routes->getByName('seller.product.ajax-upload-image'));
         $this->assertNotNull($routes->getByName('seller.product.ajax-save-skus'));
         $this->assertNotNull($routes->getByName('seller.product.ajax-finalize'));
 
         $this->assertTrue(method_exists(ProductController::class, 'ajaxStoreInit'));
+        $this->assertTrue(method_exists(ProductController::class, 'ajaxUploadImage'));
         $this->assertTrue(method_exists(ProductController::class, 'ajaxStoreSkus'));
         $this->assertTrue(method_exists(ProductController::class, 'ajaxStoreFinalize'));
 
@@ -79,6 +81,9 @@ class GstPricingAndSizeManagementTest extends TestCase
         $this->assertStringContainsString('uploadProgressModal', $addNextView);
         $this->assertStringContainsString('uploadProgressEta', $addNextView);
         $this->assertStringContainsString('skuEstimateSummaryPill', $addNextView);
+        $this->assertStringContainsString('parseApiJsonResponse', $addNextView);
+        $this->assertStringContainsString('prepareImageFileForUpload', $addNextView);
+        $this->assertStringContainsString('ajax-upload-image', $addNextView);
     }
 
     public function test_box_packing_pcs_label_formatting(): void

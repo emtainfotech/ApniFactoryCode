@@ -1019,6 +1019,95 @@ function closeUploadProgressModal() {
     }
 }
 
+async function parseApiJsonResponse(res, stepLabel) {
+    const rawText = await res.text();
+    const cleaned = (rawText || '').replace(/^\uFEFF/, '').trim();
+    if (cleaned) {
+        try {
+            return JSON.parse(cleaned);
+        } catch (e) {
+            // Non-JSON response (e.g. HTML 413/419/500/504)
+        }
+    }
+
+    if (res.status === 413) {
+        throw new Error(`${stepLabel}: Uploaded file is too large for the server limit (HTTP 413). Please try smaller images.`);
+    }
+    if (res.status === 419) {
+        throw new Error(`${stepLabel}: Your session/CSRF token expired (HTTP 419). Please refresh the page and try again.`);
+    }
+    if (res.status === 401 || res.status === 302) {
+        throw new Error(`${stepLabel}: Your login session expired. Please refresh and sign in again.`);
+    }
+    if (res.status === 504 || res.status === 502) {
+        throw new Error(`${stepLabel}: Server timed out while processing (HTTP ${res.status}). Please retry.`);
+    }
+
+    const titleMatch = cleaned.match(/<title[^>]*>([^<]+)<\/title>/i);
+    const hint = titleMatch ? titleMatch[1].trim() : `Unexpected server response (HTTP ${res.status || 'unknown'})`;
+    throw new Error(`${stepLabel}: ${hint}`);
+}
+
+function prepareImageFileForUpload(file, maxDim = 1600, maxBytes = 850 * 1024) {
+    return new Promise((resolve) => {
+        if (!file || !file.type || !file.type.startsWith('image/') || file.size <= maxBytes) {
+            resolve(file);
+            return;
+        }
+
+        const reader = new FileReader();
+        reader.onerror = () => resolve(file);
+        reader.onload = () => {
+            const img = new Image();
+            img.onerror = () => resolve(file);
+            img.onload = () => {
+                try {
+                    const w = img.naturalWidth || img.width;
+                    const h = img.naturalHeight || img.height;
+                    if (!w || !h) {
+                        resolve(file);
+                        return;
+                    }
+                    const scale = Math.min(1, maxDim / Math.max(w, h));
+                    const targetW = Math.max(1, Math.round(w * scale));
+                    const targetH = Math.max(1, Math.round(h * scale));
+
+                    const canvas = document.createElement('canvas');
+                    canvas.width = targetW;
+                    canvas.height = targetH;
+                    const ctx = canvas.getContext('2d');
+                    if (!ctx) {
+                        resolve(file);
+                        return;
+                    }
+                    ctx.drawImage(img, 0, 0, targetW, targetH);
+
+                    const keepPng = file.type === 'image/png' || file.type === 'image/webp';
+                    const outMime = keepPng ? 'image/png' : 'image/jpeg';
+                    const outExt = keepPng ? '.png' : '.jpg';
+                    const origBase = (file.name || 'image').replace(/\.[^.]+$/, '');
+
+                    canvas.toBlob((blob) => {
+                        if (!blob || blob.size >= file.size) {
+                            resolve(file);
+                            return;
+                        }
+                        try {
+                            resolve(new File([blob], origBase + outExt, { type: outMime }));
+                        } catch (e) {
+                            resolve(blob);
+                        }
+                    }, outMime, 0.88);
+                } catch (e) {
+                    resolve(file);
+                }
+            };
+            img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+    });
+}
+
 // Chunked Asynchronous Submission Handler with Progress Loader & Live ETA
 async function handleFormSubmit(event) {
     if (event) event.preventDefault();
@@ -1098,8 +1187,11 @@ async function handleFormSubmit(event) {
     const totalSkus = skuItems.length;
     const chunkSize = 150;
     const totalBatches = Math.max(1, Math.ceil(totalSkus / chunkSize));
-    const imgCount = (imgInput && imgInput.files) ? imgInput.files.length : 0;
-    const initEta = Math.max(2, Math.round((imgCount * 1.2) + (totalBatches * 0.6)));
+    const galleryFiles = (imgInput && imgInput.files) ? Array.from(imgInput.files) : [];
+    const homeImgEl = document.getElementById('home_image');
+    const homeFile = (homeImgEl && homeImgEl.files && homeImgEl.files[0]) ? homeImgEl.files[0] : null;
+    const totalImageUploads = galleryFiles.length + (homeFile ? 1 : 0);
+    const initEta = Math.max(2, Math.round((totalImageUploads * 1.2) + (totalBatches * 0.6)));
 
     // Reset & Open Progress Modal
     const errEl = document.getElementById('uploadProgressError');
@@ -1112,7 +1204,7 @@ async function handleFormSubmit(event) {
         bar.classList.add('progress-bar-animated', 'bg-success');
     }
 
-    setUploadProgressUI(5, `Uploading product details & ${imgCount} image(s)...`, 0, totalSkus, `~${initEta} sec left`);
+    setUploadProgressUI(5, `Initializing product & preparing ${totalImageUploads} image(s)...`, 0, totalSkus, `~${initEta} sec left`);
     const modalEl = document.getElementById('uploadProgressModal');
     if (window.bootstrap && window.bootstrap.Modal) {
         window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
@@ -1123,40 +1215,86 @@ async function handleFormSubmit(event) {
     const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}';
 
     try {
-        // Step 1: Upload images + create Product record
-        const initFormData = new FormData();
-        initFormData.append('_token', token);
-        initFormData.append('previousdata', document.querySelector('input[name="previousdata"]')?.value || '{}');
-        initFormData.append('shade_groups_data', JSON.stringify(cleanGroups));
+        // Step 1: Create Product record with lightweight JSON payload (no binary files)
         const showOnHomeEl = document.getElementById('show_on_home');
-        initFormData.append('show_on_home', (showOnHomeEl && showOnHomeEl.checked) ? '1' : '0');
-
-        const homeImgEl = document.getElementById('home_image');
-        if (homeImgEl && homeImgEl.files && homeImgEl.files[0]) {
-            initFormData.append('home_image', homeImgEl.files[0]);
-        }
-        if (imgInput && imgInput.files) {
-            Array.from(imgInput.files).forEach(file => {
-                initFormData.append('images[]', file);
-            });
-        }
-
         const initRes = await fetch('{{ route('seller.product.ajax-init') }}', {
             method: 'POST',
-            headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': token },
-            body: initFormData
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': token
+            },
+            body: JSON.stringify({
+                _token: token,
+                previousdata: document.querySelector('input[name="previousdata"]')?.value || '{}',
+                shade_groups_data: JSON.stringify(cleanGroups),
+                show_on_home: (showOnHomeEl && showOnHomeEl.checked) ? 1 : 0
+            })
         });
-        const initData = await initRes.json();
+        const initData = await parseApiJsonResponse(initRes, 'Product initialization');
         if (!initRes.ok || !initData.status || !initData.product_id) {
             throw new Error(initData.message || `Product creation failed (HTTP ${initRes.status}).`);
         }
 
         const productId = initData.product_id;
+
+        // Step 2: Upload each image one-by-one to prevent multi-file body limits / timeouts
+        const uploadQueue = galleryFiles.map((file, idx) => ({
+            file,
+            kind: 'gallery',
+            isPrimary: idx === 0
+        }));
+        if (homeFile) {
+            uploadQueue.push({
+                file: homeFile,
+                kind: 'home',
+                isPrimary: false
+            });
+        }
+
+        const imgStartTime = Date.now();
+        for (let i = 0; i < uploadQueue.length; i++) {
+            const task = uploadQueue[i];
+            const pct = 10 + (((i + 1) / Math.max(1, uploadQueue.length)) * 30);
+            const elapsedSec = Math.max(0.2, (Date.now() - imgStartTime) / 1000);
+            const avgPerImg = i > 0 ? (elapsedSec / i) : 1.0;
+            const remSec = Math.max(1, Math.ceil((uploadQueue.length - i) * avgPerImg + (totalBatches * 0.5)));
+
+            setUploadProgressUI(
+                pct - 5,
+                `Uploading image ${i + 1} of ${uploadQueue.length}...`,
+                0,
+                totalSkus,
+                `~${remSec} sec left`
+            );
+
+            const preparedFile = await prepareImageFileForUpload(task.file);
+            const imgFormData = new FormData();
+            imgFormData.append('_token', token);
+            imgFormData.append('kind', task.kind);
+            imgFormData.append('is_primary', task.isPrimary ? '1' : '0');
+            imgFormData.append('image', preparedFile, preparedFile.name || task.file.name || 'image.png');
+
+            const imgRes = await fetch(`/seller/product/${productId}/ajax-upload-image`, {
+                method: 'POST',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-CSRF-TOKEN': token
+                },
+                body: imgFormData
+            });
+            const imgData = await parseApiJsonResponse(imgRes, `Image ${i + 1} upload`);
+            if (!imgRes.ok || !imgData.status) {
+                throw new Error(imgData.message || `Failed uploading image ${i + 1} (HTTP ${imgRes.status}).`);
+            }
+        }
+
         let savedSkus = 0;
+        setUploadProgressUI(42, 'Images saved! Saving shade & pack size pricing...', 0, totalSkus, `~${Math.max(1, Math.round(totalBatches * 0.6))} sec left`);
 
-        setUploadProgressUI(20, 'Images saved! Saving shade & pack size pricing...', 0, totalSkus, `~${Math.max(1, Math.round(totalBatches * 0.6))} sec left`);
-
-        // Step 2: Save SKU pricing in fast batches with real-time ETA
+        // Step 3: Save SKU pricing in fast batches with real-time ETA
         const skuStartTime = Date.now();
         for (let b = 0; b < totalSkus; b += chunkSize) {
             const batchNum = Math.floor(b / chunkSize) + 1;
@@ -1167,17 +1305,18 @@ async function handleFormSubmit(event) {
                 headers: {
                     'Content-Type': 'application/json',
                     'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
                     'X-CSRF-TOKEN': token
                 },
                 body: JSON.stringify({ skus: chunk, _token: token })
             });
-            const batchData = await batchRes.json();
+            const batchData = await parseApiJsonResponse(batchRes, `SKU batch ${batchNum}`);
             if (!batchRes.ok || !batchData.status) {
                 throw new Error(batchData.message || `Failed saving batch ${batchNum} of ${totalBatches}.`);
             }
 
             savedSkus += chunk.length;
-            const pct = 20 + ((savedSkus / Math.max(1, totalSkus)) * 72);
+            const pct = 42 + ((savedSkus / Math.max(1, totalSkus)) * 52);
             const elapsedSec = Math.max(0.1, (Date.now() - skuStartTime) / 1000);
             const rate = savedSkus / elapsedSec;
             const remainingSec = Math.max(0, Math.ceil((totalSkus - savedSkus) / Math.max(1, rate)));
@@ -1192,18 +1331,19 @@ async function handleFormSubmit(event) {
             );
         }
 
-        // Step 3: Finalize product & redirect
-        setUploadProgressUI(95, 'Finalizing product listing & review status...', totalSkus, totalSkus, '< 1 sec');
+        // Step 4: Finalize product & redirect
+        setUploadProgressUI(96, 'Finalizing product listing & review status...', totalSkus, totalSkus, '< 1 sec');
         const finRes = await fetch(`/seller/product/${productId}/ajax-finalize`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
                 'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
                 'X-CSRF-TOKEN': token
             },
             body: JSON.stringify({ _token: token })
         });
-        const finData = await finRes.json();
+        const finData = await parseApiJsonResponse(finRes, 'Product finalization');
         if (!finRes.ok || !finData.status) {
             throw new Error(finData.message || 'Finalization failed.');
         }
