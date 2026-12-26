@@ -848,8 +848,10 @@ public function verifyGST_registration(Request $request)
     }
 
     return response()->json([
-        'status'  => false,
-        'message' => $array['message'] ?? 'GST verification failed',
+        'status'           => false,
+        'message'          => $array['message'] ?? 'GST verification failed',
+        'gst_format_valid' => !empty($array['gst_format_valid']),
+        'inferred_state'   => $array['inferred_state'] ?? '',
     ]);
 }
     

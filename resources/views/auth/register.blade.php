@@ -444,7 +444,16 @@ $('#verifyGSTBtn').click(function () {
                 $('#gstDetailsPanel').removeClass('d-none');
             } else {
                 $('#verifyGSTBtn').text('Verify');
-                $('#gstMessage').html((response && response.message) || 'GST verification failed.').css('color', '#DC2626');
+                if (response && response.gst_format_valid) {
+                    if (response.inferred_state && $('#inputState').val().trim() === '') {
+                        $('#inputState').val(response.inferred_state);
+                    }
+                    $('#gstMessage')
+                        .html((response.message || 'GSTIN format is valid, but live lookup is unavailable.') + ' (State auto-detected where empty; you may enter address manually.)')
+                        .css('color', '#D97706');
+                } else {
+                    $('#gstMessage').html((response && response.message) || 'GST verification failed.').css('color', '#DC2626');
+                }
                 $('#gstDetailsPanel').addClass('d-none');
             }
         },

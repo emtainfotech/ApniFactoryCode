@@ -112,6 +112,41 @@ class GstVerificationService
         return (bool)preg_match(self::PAN_REGEX, strtoupper(trim($pan)));
     }
 
+    public function inferStateFromGstin(string $gst): string
+    {
+        $clean = strtoupper(trim($gst));
+        if (strlen($clean) < 2) {
+            return '';
+        }
+        return self::STATE_CODE_MAP[substr($clean, 0, 2)] ?? '';
+    }
+
+    /**
+     * Translate cryptic upstream parser errors (e.g. Python JSONDecodeError on empty/HTML responses)
+     * into actionable messages for Portal/App users.
+     */
+    public function sanitizeUpstreamError(string $message, int $httpCode = 0): string
+    {
+        $trimmed = trim($message);
+        $lower = strtolower($trimmed);
+
+        if (
+            $trimmed === ''
+            || str_contains($lower, 'expecting value: line 1 column 1')
+            || str_contains($lower, 'invalid json response')
+            || str_contains($lower, 'unexpected token')
+            || str_contains($lower, '<html')
+            || str_contains($lower, '<!doctype')
+        ) {
+            if ($httpCode === 403 || str_contains($lower, '403')) {
+                return 'Live GST registry rejected the lookup (HTTP 403). Please enter your company address manually or contact support.';
+            }
+            return 'Live GST registry returned an empty/invalid response. Please enter your company address manually and continue.';
+        }
+
+        return $trimmed;
+    }
+
     /**
      * Verify a GSTIN (or validate PAN fallback) using configured provider(s):
      * - SprintVerify (PaySprint) when configured
@@ -197,8 +232,10 @@ class GstVerificationService
         }
 
         return [
-            'status'  => false,
-            'message' => $lastError,
+            'status'           => false,
+            'message'          => $this->sanitizeUpstreamError($lastError),
+            'gst_format_valid' => true,
+            'inferred_state'   => $this->inferStateFromGstin($clean),
         ];
     }
 
@@ -208,7 +245,7 @@ class GstVerificationService
         return $key !== '' && !str_contains(strtolower($key), 'replace') && !str_contains(strtolower($key), 'placeholder');
     }
 
-    private function postJsonRequest(string $url, array $payload, array $headers, int $timeoutSeconds): array
+    protected function postJsonRequest(string $url, array $payload, array $headers, int $timeoutSeconds): array
     {
         if (function_exists('curl_init')) {
             $curlHeaders = [];
@@ -237,7 +274,10 @@ class GstVerificationService
             }
 
             $decoded = is_string($response) ? json_decode($response, true) : null;
-            return ['ok' => is_array($decoded), 'error' => is_array($decoded) ? null : 'Invalid JSON response.', 'http_code' => $httpCode, 'data' => $decoded];
+            $nonJsonErr = $response === '' || $response === false
+                ? "Empty response from GST upstream (HTTP {$httpCode})."
+                : "Invalid JSON response (HTTP {$httpCode}).";
+            return ['ok' => is_array($decoded), 'error' => is_array($decoded) ? null : $nonJsonErr, 'http_code' => $httpCode, 'data' => $decoded];
         }
 
         try {
@@ -254,7 +294,7 @@ class GstVerificationService
             $decoded = $resp->json();
             return [
                 'ok'        => is_array($decoded),
-                'error'     => is_array($decoded) ? null : 'Invalid JSON response.',
+                'error'     => is_array($decoded) ? null : ('Invalid JSON response (HTTP ' . $resp->status() . ').'),
                 'http_code' => $resp->status(),
                 'data'      => is_array($decoded) ? $decoded : null,
             ];
@@ -277,14 +317,19 @@ class GstVerificationService
         $res = $this->postJsonRequest($url, ['gst_number' => $gst], $headers, (int)$cfg['timeout']);
         $httpCode = (int)($res['http_code'] ?? 0);
         if (!$res['ok']) {
-            return ['status' => false, 'message' => 'CRM GST API error: ' . ($res['error'] ?? 'Invalid response from CRM GST API.'), 'http_code' => $httpCode];
+            return [
+                'status'    => false,
+                'message'   => $this->sanitizeUpstreamError((string)($res['error'] ?? 'Invalid response from CRM GST API.'), $httpCode),
+                'http_code' => $httpCode,
+            ];
         }
 
         $decoded = $res['data'];
         if (empty($decoded['status'])) {
+            $rawMsg = (string)($decoded['message'] ?? $decoded['msg'] ?? 'GST not found or inactive.');
             return [
                 'status'    => false,
-                'message'   => $decoded['message'] ?? $decoded['msg'] ?? 'GST not found or inactive.',
+                'message'   => $this->sanitizeUpstreamError($rawMsg, $httpCode),
                 'http_code' => $httpCode,
             ];
         }
@@ -314,6 +359,7 @@ class GstVerificationService
             [
                 'Content-Type'  => 'application/json',
                 'Accept'        => 'application/json',
+                'User-Agent'    => (string)($cfg['sprintverify_partner'] ?: 'CORP00001'),
                 'authorisedkey' => $cfg['sprintverify_key'],
                 'Token'         => $jwt,
             ],
@@ -322,7 +368,11 @@ class GstVerificationService
 
         $httpCode = (int)($res['http_code'] ?? 0);
         if (!$res['ok']) {
-            return ['status' => false, 'message' => 'SprintVerify GST API error: ' . ($res['error'] ?? 'Invalid response from SprintVerify GST API.'), 'http_code' => $httpCode];
+            return [
+                'status'    => false,
+                'message'   => $this->sanitizeUpstreamError((string)($res['error'] ?? 'Invalid response from SprintVerify GST API.'), $httpCode),
+                'http_code' => $httpCode,
+            ];
         }
 
         $decoded = $res['data'];
@@ -335,7 +385,7 @@ class GstVerificationService
         if (!$ok) {
             return [
                 'status'    => false,
-                'message'   => $decoded['message'] ?? 'GST verification failed on SprintVerify.',
+                'message'   => $this->sanitizeUpstreamError((string)($decoded['message'] ?? 'GST verification failed on SprintVerify.'), $httpCode),
                 'http_code' => $httpCode,
                 'raw'       => $decoded,
             ];

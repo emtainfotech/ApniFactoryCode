@@ -105,4 +105,45 @@ class GstVerificationCompanySyncTest extends TestCase
         $this->assertStringContainsString('name="state"', $registerView);
         $this->assertStringContainsString('name="pincode"', $registerView);
     }
+
+    public function test_upstream_json_decode_error_is_sanitized_and_infers_gst_state(): void
+    {
+        $service = new GstVerificationService();
+
+        $sanitized = $service->sanitizeUpstreamError('Expecting value: line 1 column 1 (char 0)', 400);
+        $this->assertStringNotContainsString('Expecting value', $sanitized);
+        $this->assertStringContainsString('empty/invalid response', $sanitized);
+
+        $sanitized403 = $service->sanitizeUpstreamError('Expecting value: line 1 column 1 (char 0)', 403);
+        $this->assertStringContainsString('HTTP 403', $sanitized403);
+
+        $this->assertSame('Madhya Pradesh', $service->inferStateFromGstin('23AAHCH5310E1Z5'));
+
+        $callCrm = new ReflectionMethod(GstVerificationService::class, 'callCrmGstCheck');
+        $callCrm->setAccessible(true);
+        $mock = $this->getMockBuilder(GstVerificationService::class)
+            ->onlyMethods(['postJsonRequest'])
+            ->getMock();
+        $mock->method('postJsonRequest')->willReturn([
+            'ok'        => true,
+            'http_code' => 400,
+            'error'     => null,
+            'data'      => [
+                'status'  => false,
+                'message' => 'Expecting value: line 1 column 1 (char 0)',
+            ],
+        ]);
+
+        // Swap reflection onto mock via anonymous subclass or invoke protected method directly:
+        $ref = new ReflectionMethod(GstVerificationService::class, 'callCrmGstCheck');
+        $ref->setAccessible(true);
+        $cfg = [
+            'crm_url'   => 'https://crm.apnifactory.co.in/core/api/mobile/gst-check/',
+            'crm_token' => '',
+            'timeout'   => 10,
+        ];
+        $res = $ref->invoke($mock, '23AAHCH5310E1Z5', $cfg);
+        $this->assertFalse($res['status']);
+        $this->assertStringNotContainsString('Expecting value', $res['message']);
+    }
 }
