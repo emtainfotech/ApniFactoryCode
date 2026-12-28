@@ -119,20 +119,24 @@ class Company extends Model
 
     /**
      * Resolve best visual image path for the factory/company:
-     * prefers the dedicated 500x500 Company Logo, falling back to Banner photo.
+     * prefers the dedicated 500x500 Company Logo, then owner's profilephoto
+     * (matching Admin CompanyResource Logo column), falling back to Banner photo.
      */
     public function preferredLogoOrPhotoPath(): string
     {
         $placeholders = ['default.png', 'default.jpg', 'default.jpeg', 'apni-factory-3.png', 'placeholder.png', 'null'];
 
-        $logo = trim((string) ($this->logo ?? ''));
-        if ($logo !== '' && !in_array(strtolower(basename($logo)), $placeholders, true)) {
-            return $logo;
-        }
+        $candidates = [
+            $this->logo ?? '',
+            $this->relationLoaded('user') || !empty($this->user_id) ? ($this->user?->profilephoto ?? '') : '',
+            $this->photo ?? '',
+        ];
 
-        $photo = trim((string) ($this->photo ?? ''));
-        if ($photo !== '' && !in_array(strtolower(basename($photo)), $placeholders, true)) {
-            return $photo;
+        foreach ($candidates as $raw) {
+            $val = trim((string) $raw);
+            if ($val !== '' && !in_array(strtolower(basename($val)), $placeholders, true)) {
+                return $val;
+            }
         }
 
         return '';

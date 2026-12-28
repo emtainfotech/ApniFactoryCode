@@ -1440,7 +1440,7 @@ class ProductController extends Controller
               });
               $rmn['attributes'] = $rt;
               /////////////////seller detail (confidential contact info restricted to authenticated admin/owner)
-              $sellerdetail = Company::where("user_id",$rmn->user_id)->first();
+              $sellerdetail = Company::with('user:id,profilephoto')->where("user_id",$rmn->user_id)->first();
               $isPurchasable = $sellerdetail ? $sellerdetail->isPurchaseAllowed() : true;
               $rmn['is_purchasable'] = $isPurchasable;
               $srh["company_id"] = $sellerdetail ? (int)$sellerdetail->id : 0;
@@ -1451,7 +1451,7 @@ class ProductController extends Controller
               }
               $srh["city"] =  $sellerdetail ? $sellerdetail->city : '';
               $srh["photo"] =  $sellerdetail ? ($sellerdetail->preferredLogoOrPhotoPath() ?: $sellerdetail->photo) : '';
-              $srh["logo"] =  $sellerdetail ? (string) ($sellerdetail->logo ?? '') : '';
+              $srh["logo"] =  $sellerdetail ? $sellerdetail->preferredLogoOrPhotoPath() : '';
               $srh["is_purchasable"] = $isPurchasable;
               $rmn['sellerdetail'] = $srh;
               

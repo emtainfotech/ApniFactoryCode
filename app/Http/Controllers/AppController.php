@@ -73,7 +73,8 @@ class AppController extends Controller
          if (Schema::hasColumn('companies', 'logo')) {
              $companyCols[] = 'logo';
          }
-         $matchingCompanies = Company::select($companyCols)
+         $matchingCompanies = Company::with('user:id,profilephoto')
+             ->select($companyCols)
              ->active()
              ->where("name", "like", "%{$search}%")
              ->get();
@@ -104,13 +105,13 @@ class AppController extends Controller
                  ->get();
          $matchingBrandIds = $matchingBrandsRaw->pluck('id')->unique()->values()->toArray();
          $brandCompanyIds = $matchingBrandsRaw->pluck('company_id')->filter()->unique()->values()->toArray();
-         $brandCompCols = ['id', 'name', 'photo'];
+         $brandCompCols = ['id', 'user_id', 'name', 'photo'];
          if (Schema::hasColumn('companies', 'logo')) {
              $brandCompCols[] = 'logo';
          }
          $brandCompaniesMap = empty($brandCompanyIds)
              ? collect()
-             : Company::active()->whereIn('id', $brandCompanyIds)->get($brandCompCols)->keyBy('id');
+             : Company::with('user:id,profilephoto')->active()->whereIn('id', $brandCompanyIds)->get($brandCompCols)->keyBy('id');
 
          $brandSearchResults = $matchingBrandsRaw
              ->filter(fn ($b) => $brandCompaniesMap->has($b->company_id))
@@ -449,14 +450,15 @@ class AppController extends Controller
 
              $hasCompanyLogoCol = Schema::hasColumn('companies', 'logo');
              $userIds = (clone $prodsQuery)->pluck('user_id')->filter()->unique()->toArray();
-             $compCols = ['id', 'name', 'photo', 'city', 'state', 'minordervalue'];
+             $compCols = ['id', 'user_id', 'name', 'photo', 'city', 'state', 'minordervalue'];
              if ($hasCompanyLogoCol) {
                  $compCols[] = 'logo';
              }
              if (Schema::hasColumn('companies', 'allow_purchase')) {
                  $compCols[] = 'allow_purchase';
              }
-             $companiesRaw = Company::whereIn("status", ["Active", "active", "1"])
+             $companiesRaw = Company::with('user:id,profilephoto')
+                 ->whereIn("status", ["Active", "active", "1"])
                  ->whereNotNull('name')
                  ->where('name', '!=', '')
                  ->whereIn('user_id', $userIds)
@@ -471,7 +473,7 @@ class AppController extends Controller
                      'id' => $comp->id,
                      'name' => $comp->name,
                      'photo' => Helper::imageUrl($bestPath),
-                     'logo' => $hasCompanyLogoCol && !empty($comp->logo) ? Helper::imageUrl($comp->logo) : '',
+                     'logo' => $bestPath !== '' ? Helper::imageUrl($bestPath) : '',
                      'city' => $this->cleanLocationValue($comp->city) ?: 'India',
                      'state' => $this->cleanLocationValue($comp->state),
                      'minordervalue' => $comp->minordervalue ? (float)$comp->minordervalue : 0.0,
@@ -608,14 +610,15 @@ class AppController extends Controller
 
              // 5. Fetch ALL Verified Active Factory Companies (so below section can display companies not shown above)
              $hasCompanyLogoCol = Schema::hasColumn('companies', 'logo');
-             $compCols = ['id', 'name', 'photo', 'city', 'state', 'minordervalue'];
+             $compCols = ['id', 'user_id', 'name', 'photo', 'city', 'state', 'minordervalue'];
              if ($hasCompanyLogoCol) {
                  $compCols[] = 'logo';
              }
              if (Schema::hasColumn('companies', 'allow_purchase')) {
                  $compCols[] = 'allow_purchase';
              }
-             $companiesRaw = Company::whereIn("status", ["Active", "active", "1"])
+             $companiesRaw = Company::with('user:id,profilephoto')
+                 ->whereIn("status", ["Active", "active", "1"])
                  ->whereNotNull('name')
                  ->where('name', '!=', '')
                  ->orderByDesc('id')
@@ -628,7 +631,7 @@ class AppController extends Controller
                      'id' => $comp->id,
                      'name' => $comp->name,
                      'photo' => Helper::imageUrl($bestPath),
-                     'logo' => $hasCompanyLogoCol && !empty($comp->logo) ? Helper::imageUrl($comp->logo) : '',
+                     'logo' => $bestPath !== '' ? Helper::imageUrl($bestPath) : '',
                      'city' => $this->cleanLocationValue($comp->city) ?: 'India',
                      'state' => $this->cleanLocationValue($comp->state),
                      'minordervalue' => $comp->minordervalue ? (float)$comp->minordervalue : 0.0,
@@ -938,7 +941,7 @@ class AppController extends Controller
         if (Schema::hasColumn('companies', 'allow_purchase')) {
             $cols[] = 'allow_purchase';
         }
-        $companies = Company::active()->whereIn('user_id', $cleanIds)
+        $companies = Company::with('user:id,profilephoto')->active()->whereIn('user_id', $cleanIds)
             ->orderByDesc('id')
             ->get($cols);
         $map = [];
@@ -1226,7 +1229,7 @@ class AppController extends Controller
               }
               return strcmp(strtolower((string) ($a['name'] ?? '')), strtolower((string) ($b['name'] ?? '')));
           });
-          $company = Company::whereIn("status", ["Active", "active", "1"])->where("maincategory_id",$request->get('mid'))->orderby("id","desc")->get();
+          $company = Company::with('user:id,profilephoto')->whereIn("status", ["Active", "active", "1"])->where("maincategory_id",$request->get('mid'))->orderby("id","desc")->get();
           foreach($company as $cmp){
               $cm['name']=$cmp->name;
               $cm['image']=$cmp->preferredLogoOrPhotoPath();
@@ -1265,7 +1268,7 @@ class AppController extends Controller
      public function brandlist_bycompanyid(Request $request){
         $cmpid = (int)$request->get('cmpid', 0);
         $cid = (int)$request->get('cid', 0);
-        $comp = Company::active()->where("id", $cmpid)->first();
+        $comp = Company::with('user:id,profilephoto')->active()->where("id", $cmpid)->first();
         if (!$comp) {
             return json_encode([
                 "status" => true,
@@ -1419,7 +1422,7 @@ class AppController extends Controller
             'id' => (int)$comp->id,
             'name' => (string)$comp->name,
             'photo' => $comp->preferredLogoOrPhotoPath(),
-            'logo' => (string)($comp->logo ?: ''),
+            'logo' => $comp->preferredLogoOrPhotoPath(),
             'city' => (string)($comp->city ?: 'India'),
             'state' => (string)($comp->state ?: ''),
             'minordervalue' => $comp->minordervalue ? (float)$comp->minordervalue : 0.0,
@@ -1455,10 +1458,11 @@ class AppController extends Controller
          }
          $rmn['company'] = empty($prid)
              ? []
-             : Company::whereIn("status", ["Active", "active", "1"])->whereIn("user_id", $prid)->orderby("id","desc")->get()->map(static function (Company $cmp) {
+             : Company::with('user:id,profilephoto')->whereIn("status", ["Active", "active", "1"])->whereIn("user_id", $prid)->orderby("id","desc")->get()->map(static function (Company $cmp) {
                  $bestPath = $cmp->preferredLogoOrPhotoPath();
                  if ($bestPath !== '') {
                      $cmp->setAttribute('photo', $bestPath);
+                     $cmp->setAttribute('logo', $bestPath);
                  }
                  return $cmp;
              })->values();

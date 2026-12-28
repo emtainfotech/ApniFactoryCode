@@ -257,13 +257,22 @@ class CategoryTemplateCatalogueTest extends TestCase
         $c1 = new \App\Models\Company(['logo' => 'company-logos/emta.png', 'photo' => '']);
         $this->assertSame('company-logos/emta.png', $c1->preferredLogoOrPhotoPath());
 
+        $cUserLogo = new \App\Models\Company(['user_id' => 108, 'logo' => null, 'photo' => null]);
+        $ownerUser = new \App\Models\User(['id' => 108]);
+        $ownerUser->profilephoto = 'product/tarun-emta-logo.png';
+        $cUserLogo->setRelation('user', $ownerUser);
+        $this->assertSame('product/tarun-emta-logo.png', $cUserLogo->preferredLogoOrPhotoPath());
+
         $c2 = new \App\Models\Company(['logo' => null, 'photo' => 'product/shriram-banner.png']);
+        $c2->setRelation('user', new \App\Models\User(['profilephoto' => '']));
         $this->assertSame('product/shriram-banner.png', $c2->preferredLogoOrPhotoPath());
 
         $c3 = new \App\Models\Company(['logo' => 'default.png', 'photo' => 'img/Apni-Factory-3.png']);
+        $c3->setRelation('user', new \App\Models\User(['profilephoto' => 'default.png']));
         $this->assertSame('', $c3->preferredLogoOrPhotoPath());
 
         $appCtrl = file_get_contents(app_path('Http/Controllers/AppController.php'));
         $this->assertStringContainsString('preferredLogoOrPhotoPath()', $appCtrl);
+        $this->assertStringContainsString("with('user:id,profilephoto')", $appCtrl);
     }
 }
