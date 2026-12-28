@@ -251,4 +251,19 @@ class CategoryTemplateCatalogueTest extends TestCase
         $productCtrlCode = file_get_contents(app_path('Http/Controllers/ProductController.php'));
         $this->assertStringContainsString('array_unique(array_filter(array_map([Helper::class, \'imageUrl\'], $images)))', $productCtrlCode);
     }
+
+    public function test_company_preferred_logo_or_photo_prefers_logo_then_banner(): void
+    {
+        $c1 = new \App\Models\Company(['logo' => 'company-logos/emta.png', 'photo' => '']);
+        $this->assertSame('company-logos/emta.png', $c1->preferredLogoOrPhotoPath());
+
+        $c2 = new \App\Models\Company(['logo' => null, 'photo' => 'product/shriram-banner.png']);
+        $this->assertSame('product/shriram-banner.png', $c2->preferredLogoOrPhotoPath());
+
+        $c3 = new \App\Models\Company(['logo' => 'default.png', 'photo' => 'img/Apni-Factory-3.png']);
+        $this->assertSame('', $c3->preferredLogoOrPhotoPath());
+
+        $appCtrl = file_get_contents(app_path('Http/Controllers/AppController.php'));
+        $this->assertStringContainsString('preferredLogoOrPhotoPath()', $appCtrl);
+    }
 }

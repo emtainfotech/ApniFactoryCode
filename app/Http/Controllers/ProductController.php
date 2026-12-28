@@ -1450,7 +1450,8 @@ class ProductController extends Controller
                   $srh["mobile"] =  $sellerdetail ? $sellerdetail->mobile : '';
               }
               $srh["city"] =  $sellerdetail ? $sellerdetail->city : '';
-              $srh["photo"] =  $sellerdetail ? $sellerdetail->photo : '';
+              $srh["photo"] =  $sellerdetail ? ($sellerdetail->preferredLogoOrPhotoPath() ?: $sellerdetail->photo) : '';
+              $srh["logo"] =  $sellerdetail ? (string) ($sellerdetail->logo ?? '') : '';
               $srh["is_purchasable"] = $isPurchasable;
               $rmn['sellerdetail'] = $srh;
               

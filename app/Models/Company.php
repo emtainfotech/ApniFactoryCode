@@ -114,6 +114,27 @@ class Company extends Model
     }
 
     /**
+     * Resolve best visual image path for the factory/company:
+     * prefers the dedicated 500x500 Company Logo, falling back to Banner photo.
+     */
+    public function preferredLogoOrPhotoPath(): string
+    {
+        $placeholders = ['default.png', 'default.jpg', 'default.jpeg', 'apni-factory-3.png', 'placeholder.png', 'null'];
+
+        $logo = trim((string) ($this->logo ?? ''));
+        if ($logo !== '' && !in_array(strtolower(basename($logo)), $placeholders, true)) {
+            return $logo;
+        }
+
+        $photo = trim((string) ($this->photo ?? ''));
+        if ($photo !== '' && !in_array(strtolower(basename($photo)), $placeholders, true)) {
+            return $photo;
+        }
+
+        return '';
+    }
+
+    /**
      * Check if a given seller subtotal satisfies this seller's configured MOV
      */
     public function isMovSatisfied(float $amount): bool
