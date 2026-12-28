@@ -285,10 +285,10 @@ class UserResource extends Resource
                                 '1' => 'Active',
                                 '0' => 'Deactive',
                             ])
-                            ->default('1'),
+                            ->default('0'),
                         Toggle::make('seller_allow_purchase')
                             ->label('Allow Customer Purchases')
-                            ->default(true),
+                            ->default(false),
                         TextInput::make('seller_gst_legal_name')->label('GST Legal Name'),
                         TextInput::make('seller_gst_trade_name')->label('GST Trade Name'),
                         TextInput::make('seller_gst_status')->label('GST Status'),

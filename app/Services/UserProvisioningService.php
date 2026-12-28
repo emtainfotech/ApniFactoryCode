@@ -130,7 +130,7 @@ class UserProvisioningService
             $data['seller_minordervalue'] = $company->getRawOriginal('minordervalue') ?? $company->minordervalue ?? '9999';
             $data['seller_comission'] = $company->getRawOriginal('comission') ?? $company->comission ?? '0';
             $data['seller_status'] = in_array(strtolower(trim((string) $company->getRawOriginal('status'))), ['1', 'active', 'true'], true) ? '1' : '0';
-            $data['seller_allow_purchase'] = $company->allow_purchase ?? true;
+            $data['seller_allow_purchase'] = $company->allow_purchase ?? false;
             $data['seller_gst_legal_name'] = $company->gst_legal_name;
             $data['seller_gst_trade_name'] = $company->gst_trade_name;
             $data['seller_gst_status'] = $company->gst_status;
@@ -206,6 +206,12 @@ class UserProvisioningService
         $pincode = preg_replace('/\D+/', '', (string) ($formData['pincode'] ?? $user->pincode ?? ''));
 
         if ($role === self::ROLE_SELLER) {
+            $existingCompany = Company::where('user_id', $user->id)->first();
+            $defaultStatus = $existingCompany
+                ? (in_array(strtolower(trim((string) $existingCompany->getRawOriginal('status'))), ['1', 'active', 'true'], true) ? '1' : '0')
+                : '0';
+            $defaultAllowPurchase = $existingCompany ? (bool) ($existingCompany->allow_purchase ?? false) : false;
+
             $companyAttrs = [
                 'user_id'         => $user->id,
                 'name'            => trim((string) ($formData['seller_company_name'] ?? '')) ?: $user->name,
@@ -216,8 +222,8 @@ class UserProvisioningService
                 'crn'             => trim((string) ($formData['seller_crn'] ?? '0')) ?: '0',
                 'minordervalue'   => is_numeric($formData['seller_minordervalue'] ?? null) ? $formData['seller_minordervalue'] : 9999,
                 'comission'       => is_numeric($formData['seller_comission'] ?? null) ? $formData['seller_comission'] : 0,
-                'status'          => ($formData['seller_status'] ?? (($user->status ?? 'active') === 'inactive' ? '0' : '1')),
-                'allow_purchase'  => array_key_exists('seller_allow_purchase', $formData) ? (bool) $formData['seller_allow_purchase'] : true,
+                'status'          => $formData['seller_status'] ?? $defaultStatus,
+                'allow_purchase'  => array_key_exists('seller_allow_purchase', $formData) ? (bool) $formData['seller_allow_purchase'] : $defaultAllowPurchase,
                 'city'            => $city !== '' ? $city : null,
                 'state'           => $state !== '' ? $state : null,
                 'pincode'         => $pincode !== '' ? $pincode : '0',

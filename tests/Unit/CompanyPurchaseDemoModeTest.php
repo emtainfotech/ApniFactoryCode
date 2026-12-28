@@ -20,9 +20,12 @@ class CompanyPurchaseDemoModeTest extends TestCase
         $this->assertFalse($demoActive->isPurchaseAllowed());
         $this->assertFalse($demoActive->isPurchasable());
 
-        // Null allow_purchase falls back to true so pre-existing companies stay purchasable
+        // Null allow_purchase on pre-existing row stays purchasable, while default status is '0'
         $this->assertTrue($defaultNull->isPurchaseAllowed());
         $this->assertTrue($defaultNull->isPurchasable());
+
+        $defaultNew = new Company();
+        $this->assertFalse($defaultNew->isActiveStatus());
 
         $this->assertTrue($disabledInactive->isPurchaseAllowed());
         $this->assertFalse($disabledInactive->isPurchasable());
@@ -32,7 +35,11 @@ class CompanyPurchaseDemoModeTest extends TestCase
     {
         $migration = file_get_contents(database_path('migrations/2026_12_19_100002_add_allow_purchase_to_companies_table.php'));
         $this->assertStringContainsString('allow_purchase', $migration);
-        $this->assertStringContainsString('->default(true)', $migration);
+        $this->assertStringContainsString('->default(false)', $migration);
+
+        $regCtrl = file_get_contents(app_path('Http/Controllers/Auth/RegisterController.php'));
+        $this->assertStringContainsString("'status'          => '0'", $regCtrl);
+        $this->assertStringContainsString("'allow_purchase'  => false", $regCtrl);
 
         $resource = file_get_contents(app_path('Filament/Resources/CompanyResource.php'));
         $this->assertStringContainsString("Toggle::make('allow_purchase')", $resource);

@@ -152,12 +152,13 @@ class CompanyResource extends Resource
                                 '1' => 'Active',
                                 '0' => 'Deactive',
                             ])
+                            ->default('0')
                             ->formatStateUsing(fn ($state) => in_array(strtolower(trim((string)$state)), ['1', 'active', 'true'], true) ? '1' : ($state !== null && $state !== '' ? '0' : null)),
                         TextInput::make('comission')->numeric()->required(),
                         Toggle::make('allow_purchase')
                             ->label('Allow Customer Purchases')
                             ->helperText('Turn OFF for Seller Demo Mode: products still display on the app marked as "Currently Unavailable / Not Purchasable" and cannot be ordered.')
-                            ->default(true)
+                            ->default(false)
                             ->onColor('success')
                             ->offColor('warning'),
                     ]),

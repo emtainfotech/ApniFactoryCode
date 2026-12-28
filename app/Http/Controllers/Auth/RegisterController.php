@@ -134,7 +134,8 @@ protected function redirectTo()
             'pincode'         => !empty($gstAttrs['pincode']) ? (int) $gstAttrs['pincode'] : ($submittedPin !== '' ? (int) $submittedPin : 0),
             'address'         => !empty($gstAttrs['address']) ? $gstAttrs['address'] : ($submittedAddress !== '' ? $submittedAddress : null),
             'user_id'         => $user->id,
-            'status'          => '1',
+            'status'          => '0',
+            'allow_purchase'  => false,
             'minordervalue'   => '9999',
             'maincategory_id' => $data['category_id'],
         ]);

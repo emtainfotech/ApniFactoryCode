@@ -14,7 +14,7 @@ return new class extends Migration
 
         Schema::table('companies', function (Blueprint $table) {
             if (!Schema::hasColumn('companies', 'allow_purchase')) {
-                $table->boolean('allow_purchase')->default(true)->after('status');
+                $table->boolean('allow_purchase')->default(false)->after('status');
             }
         });
     }

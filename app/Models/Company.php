@@ -25,6 +25,10 @@ class Company extends Model
         'allow_purchase'      => 'boolean',
     ];
 
+    protected $attributes = [
+        'status' => '0',
+    ];
+
     public function user(){
         return $this->belongsTo(User::class);
     }
@@ -179,7 +183,7 @@ class Company extends Model
 
     public function isActiveStatus(): bool
     {
-        $raw = strtolower(trim((string) ($this->getRawOriginal('status') ?? $this->attributes['status'] ?? '')));
+        $raw = strtolower(trim((string) ($this->attributes['status'] ?? $this->getRawOriginal('status') ?? '')));
         return in_array($raw, ['active', '1', 'true'], true);
     }
 
@@ -188,7 +192,9 @@ class Company extends Model
      */
     public function isPurchaseAllowed(): bool
     {
-        $raw = $this->getRawOriginal('allow_purchase') ?? ($this->attributes['allow_purchase'] ?? true);
+        $raw = array_key_exists('allow_purchase', $this->attributes)
+            ? $this->attributes['allow_purchase']
+            : ($this->getRawOriginal('allow_purchase') ?? true);
         if ($raw === null || $raw === '') {
             return true;
         }
