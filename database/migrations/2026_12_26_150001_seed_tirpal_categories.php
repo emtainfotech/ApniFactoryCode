@@ -3,7 +3,7 @@
 use Database\Seeders\TirpalCategorySeeder;
 use Illuminate\Database\Migrations\Migration;
 
-class SeedTirpalCategories extends Migration
+return new class extends Migration
 {
     public function up()
     {
@@ -17,4 +17,4 @@ class SeedTirpalCategories extends Migration
     {
         // Non-destructive seed migration
     }
-}
+};

@@ -211,4 +211,20 @@ class CategoryTemplateCatalogueTest extends TestCase
         $this->assertSame('Active', CategoryTemplateService::resolveTableStatusValue('categories', true));
         $this->assertSame('Deactive', CategoryTemplateService::resolveTableStatusValue('categories', false));
     }
+
+    public function test_dynamically_included_migrations_return_object_instances(): void
+    {
+        $migrationPaths = [
+            'database/migrations/2026_12_26_100001_add_category_template_and_variant_fields.php',
+            'database/migrations/2026_12_26_100002_seed_pipes_test_categories.php',
+            'database/migrations/2026_12_26_100003_backfill_null_product_timestamps.php',
+            'database/migrations/2026_12_26_150001_seed_tirpal_categories.php',
+        ];
+
+        foreach ($migrationPaths as $relPath) {
+            $instance = include base_path($relPath);
+            $this->assertTrue(is_object($instance), "{$relPath} must return an anonymous migration object when included.");
+            $this->assertTrue(method_exists($instance, 'up'), "{$relPath} migration instance must define up().");
+        }
+    }
 }

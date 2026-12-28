@@ -3,7 +3,7 @@
 use Database\Seeders\PipesCategorySeeder;
 use Illuminate\Database\Migrations\Migration;
 
-class SeedPipesTestCategories extends Migration
+return new class extends Migration
 {
     public function up()
     {
@@ -22,4 +22,4 @@ class SeedPipesTestCategories extends Migration
     {
         // Non-destructive seed migration
     }
-}
+};

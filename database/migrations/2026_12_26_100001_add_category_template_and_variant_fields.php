@@ -4,7 +4,7 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
-class AddCategoryTemplateAndVariantFields extends Migration
+return new class extends Migration
 {
     public function up()
     {
@@ -119,4 +119,4 @@ class AddCategoryTemplateAndVariantFields extends Migration
             });
         }
     }
-}
+};
