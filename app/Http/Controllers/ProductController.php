@@ -1374,17 +1374,28 @@ class ProductController extends Controller
          $rmn['spec_items'] = \App\Services\CategoryTemplateService::formatSpecItemsForDisplay($catalogueType, $rmn->category_specifications ?? null);
 
          $images = [];
-         if (!empty($rmn->multipleimages)) {
-             $decoded = is_string($rmn->multipleimages) ? json_decode($rmn->multipleimages, true) : $rmn->multipleimages;
-             if (is_array($decoded)) {
-                 $images = array_values(array_filter(array_map('strval', $decoded)));
+         $primaryRaw = trim((string) ($rmn->image ?? ''));
+         $isPlaceholder = static fn (string $path): bool => $path === '' || in_array(strtolower(basename($path)), ['default.png', 'default.jpg', 'default.jpeg', 'placeholder.png'], true);
+         if (!$isPlaceholder($primaryRaw)) {
+             $images[] = $primaryRaw;
+         }
+         $decodedGallery = $rmn->multipleimages;
+         if (is_string($decodedGallery)) {
+             $decodedGallery = json_decode($decodedGallery, true) ?: [];
+         }
+         if (is_array($decodedGallery)) {
+             foreach ($decodedGallery as $gItem) {
+                 $gPath = trim((string) $gItem);
+                 if (!$isPlaceholder($gPath)) {
+                     $images[] = $gPath;
+                 }
              }
          }
-         if (empty($images) && !empty($rmn->image)) {
-             $images = [(string)$rmn->image];
+         if (empty($images) && $primaryRaw !== '') {
+             $images[] = $primaryRaw;
          }
-         // Map to full universal URLs so mobile app and web clients load them without broken icons
-         $rmn['multipleimages'] = array_values(array_map([Helper::class, 'imageUrl'], $images));
+         // Map to full universal URLs and deduplicate so mobile app slider displays every product photo
+         $rmn['multipleimages'] = array_values(array_unique(array_filter(array_map([Helper::class, 'imageUrl'], $images))));
          $rmn['image'] = Helper::imageUrl($rmn->image);
              $reqColorId = $request->get('colorid');
              if ($reqColorId !== null && $reqColorId !== '' && (string) $reqColorId !== '0') {

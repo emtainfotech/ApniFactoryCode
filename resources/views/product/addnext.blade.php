@@ -275,15 +275,8 @@
                                         </button>
                                     </div>
                                 </div>
-                                @if(!empty($resolvedTemplateCfg['supports_sqft_pricing']) && !empty($resolvedTemplateCfg['rate_sqft_presets']))
-                                    <div class="px-3 py-2 bg-light border-bottom d-flex flex-wrap align-items-center gap-2">
-                                        <span class="small fw-semibold text-dark"><i class="fa-solid fa-calculator text-primary me-1"></i> Quick Rate Per Sq. Ft.:</span>
-                                        @foreach($resolvedTemplateCfg['rate_sqft_presets'] as $presetRate)
-                                            <button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 small fw-semibold" onclick="applyTirpalRatePerSqft({{ (float) $presetRate['rate'] }}, '{{ addslashes((string) $presetRate['gsm']) }}')">
-                                                {{ $presetRate['label'] }}
-                                            </button>
-                                        @endforeach
-                                    </div>
+                                @if(!empty($resolvedTemplateCfg['supports_sqft_pricing']))
+                                    <div id="tirpalQuickRateBar" class="px-3 py-2 bg-light border-bottom d-flex flex-wrap align-items-center gap-2"></div>
                                 @endif
                                 <div class="card-body p-0">
                                     <div class="table-responsive">
@@ -820,6 +813,31 @@ let nonPaintVariants = @json($incomingCategoryVariants).map(v => ({
 let nonPaintGstIncluded = false;
 let nonPaintGstRate = defaultTaxRate;
 
+const isTirpalMode = '{{ $resolvedCatType }}' === 'tirpal_tarpaulin';
+const tirpalRatePresets = @json($resolvedTemplateCfg['rate_sqft_presets'] ?? []);
+const tirpalGsmRateInputs = {};
+let tirpalCurrentGsmGroups = [];
+
+function normalizeGsmKey(val) {
+    return String(val || '').trim().replace(/\s+/g, ' ').toUpperCase();
+}
+
+function parseGsmNumeric(val) {
+    const m = String(val || '').match(/(\d+(?:\.\d+)?)/);
+    return m ? parseFloat(m[1]) : Number.MAX_SAFE_INTEGER;
+}
+
+function getPresetRateForGsm(gsmStr) {
+    const num = parseGsmNumeric(gsmStr);
+    if (!Number.isFinite(num) || num === Number.MAX_SAFE_INTEGER) return null;
+    for (const p of tirpalRatePresets) {
+        if (parseGsmNumeric(p.gsm) === num && parseFloat(p.rate) > 0) {
+            return parseFloat(p.rate);
+        }
+    }
+    return null;
+}
+
 function extractTirpalAreaSqFt(row) {
     const mmStr = String((row && row.mm) || '');
     const areaMatch = mmStr.match(/([0-9]+(?:\.[0-9]+)?)\s*(?:sq\.?\s*ft|sqft)?/i);
@@ -832,6 +850,93 @@ function extractTirpalAreaSqFt(row) {
         return Math.round(parseFloat(dimMatch[1]) * parseFloat(dimMatch[2]) * 100) / 100;
     }
     return 0;
+}
+
+function renderTirpalQuickRateBar() {
+    const bar = document.getElementById('tirpalQuickRateBar');
+    if (!bar || !isTirpalMode) return;
+
+    const gsmMap = new Map();
+    nonPaintVariants.forEach(row => {
+        const rawLabel = String((row && row.spec) || '').trim();
+        if (!rawLabel) return;
+        const key = normalizeGsmKey(rawLabel);
+        if (!gsmMap.has(key)) {
+            gsmMap.set(key, { key, label: rawLabel, count: 0, detectedRate: null });
+        }
+        const entry = gsmMap.get(key);
+        entry.count += 1;
+        if (entry.detectedRate === null) {
+            const area = extractTirpalAreaSqFt(row);
+            const sp = parseFloat(row.seller_price);
+            if (area > 0 && sp > 0) {
+                entry.detectedRate = Math.round((sp / area) * 100) / 100;
+            }
+        }
+    });
+
+    const groups = Array.from(gsmMap.values()).sort((a, b) => {
+        const na = parseGsmNumeric(a.label);
+        const nb = parseGsmNumeric(b.label);
+        if (na !== nb) return na - nb;
+        return a.label.localeCompare(b.label);
+    });
+    tirpalCurrentGsmGroups = groups;
+
+    if (!groups.length) {
+        bar.innerHTML = '<span class="small fw-semibold text-dark"><i class="fa-solid fa-calculator text-primary me-1"></i> Quick Rate Per Sq. Ft.:</span> <span class="small text-muted">Enter GSM / Grade in the rows below to show GSM-wise ₹/Sq.Ft quick controls.</span>';
+        return;
+    }
+
+    const headerHtml = '<span class="small fw-semibold text-dark"><i class="fa-solid fa-calculator text-primary me-1"></i> Quick Rate Per Sq. Ft. (Row GSMs):</span>';
+    const itemsHtml = groups.map((g, gIdx) => {
+        const preset = getPresetRateForGsm(g.label);
+        const savedRate = tirpalGsmRateInputs[g.key] !== undefined
+            ? tirpalGsmRateInputs[g.key]
+            : (g.detectedRate !== null ? g.detectedRate.toFixed(2) : (preset !== null ? preset.toFixed(2) : ''));
+        return `
+            <div class="input-group input-group-sm" style="width: auto;">
+                <span class="input-group-text bg-white fw-bold text-primary border-primary">${escapeHtml(g.label)} <span class="badge bg-light text-dark ms-1 border">${g.count}</span></span>
+                <span class="input-group-text bg-light px-2">₹</span>
+                <input type="number" step="0.01" min="0"
+                    id="tirpal_gsm_rate_${gIdx}"
+                    class="form-control text-center fw-bold"
+                    style="width: 78px;"
+                    value="${escapeHtml(savedRate)}"
+                    placeholder="${preset !== null ? preset.toFixed(2) : 'Rate'}"
+                    oninput="if(tirpalCurrentGsmGroups[${gIdx}]){ tirpalGsmRateInputs[tirpalCurrentGsmGroups[${gIdx}].key] = this.value; }"
+                    onkeydown="if(event.key==='Enter'){event.preventDefault(); applyTirpalRateForGsmIndex(${gIdx}, this.value);}">
+                <button type="button" class="btn btn-outline-primary fw-semibold" onclick="applyTirpalRateForGsmIndex(${gIdx}, document.getElementById('tirpal_gsm_rate_${gIdx}').value)">Apply</button>
+            </div>
+        `;
+    }).join('');
+
+    bar.innerHTML = headerHtml + itemsHtml;
+}
+
+function applyTirpalRateForGsmIndex(gIdx, rateVal) {
+    const group = tirpalCurrentGsmGroups[gIdx];
+    if (!group) return;
+    applyTirpalRateForGsm(group.label, rateVal);
+}
+
+function applyTirpalRateForGsm(gsmLabel, rateVal) {
+    const rate = parseFloat(rateVal);
+    if (!rate || rate <= 0) {
+        alert('Please enter a valid ₹/Sq.Ft rate for ' + gsmLabel + '.');
+        return;
+    }
+    const targetKey = normalizeGsmKey(gsmLabel);
+    tirpalGsmRateInputs[targetKey] = rate.toFixed(2);
+    nonPaintVariants.forEach(row => {
+        if (normalizeGsmKey(row.spec) !== targetKey) return;
+        const sqft = extractTirpalAreaSqFt(row);
+        if (sqft > 0) {
+            row.seller_price = Math.round(sqft * rate).toString();
+            if (!row.mm) row.mm = sqft + ' sq.ft';
+        }
+    });
+    renderNonPaintVariantsTable();
 }
 
 function applyTirpalRatePerSqft(rateOverride = null, gsmOverride = '') {
@@ -860,8 +965,6 @@ function renderNonPaintVariantsTable() {
     const tbody = document.getElementById('nonPaintPricingTbody');
     if (!tbody || !isStructuredNonPaint) return;
 
-    const isTirpalMode = '{{ $resolvedCatType }}' === 'tirpal_tarpaulin';
-
     tbody.innerHTML = nonPaintVariants.map((row, idx) => {
         const dp = calcDisplayPrice(row.seller_price, nonPaintGstIncluded, nonPaintGstRate);
         row.price = dp;
@@ -875,7 +978,7 @@ function renderNonPaintVariantsTable() {
                 <td class="text-muted small">${idx + 1}</td>
                 <td><input type="text" class="form-control form-control-sm" value="${escapeHtml(row.inch)}" oninput="nonPaintVariants[${idx}].inch=this.value"></td>
                 <td><input type="text" class="form-control form-control-sm" value="${escapeHtml(row.mm)}" oninput="nonPaintVariants[${idx}].mm=this.value"></td>
-                <td><input type="text" class="form-control form-control-sm" value="${escapeHtml(row.spec)}" oninput="nonPaintVariants[${idx}].spec=this.value"></td>
+                <td><input type="text" class="form-control form-control-sm" value="${escapeHtml(row.spec)}" oninput="nonPaintVariants[${idx}].spec=this.value; if(typeof renderTirpalQuickRateBar==='function') renderTirpalQuickRateBar();"></td>
                 <td><input type="text" class="form-control form-control-sm" value="${escapeHtml(row.finish)}" oninput="nonPaintVariants[${idx}].finish=this.value"></td>
                 <td><input type="number" min="1" class="form-control form-control-sm text-center" value="${row.pcs}" oninput="nonPaintVariants[${idx}].pcs=parseInt(this.value,10)||1"></td>
                 <td>
@@ -893,6 +996,7 @@ function renderNonPaintVariantsTable() {
             </tr>
         `;
     }).join('');
+    renderTirpalQuickRateBar();
     updateSubmitEstimateSummary();
 }
 
@@ -906,7 +1010,15 @@ function handleNonPaintPriceChange(idx, val) {
     const exEl = document.getElementById(`np_exgst_${idx}`);
     if (exEl) {
         const base = calcExGstBase(val, nonPaintGstIncluded, nonPaintGstRate);
-        exEl.textContent = (nonPaintGstIncluded && base) ? ('Ex-GST: ₹' + base) : '';
+        if (nonPaintGstIncluded && base) {
+            exEl.textContent = 'Ex-GST: ₹' + base;
+        } else if (isTirpalMode) {
+            const area = extractTirpalAreaSqFt(nonPaintVariants[idx]);
+            const sp = parseFloat(val);
+            exEl.textContent = (area > 0 && sp > 0) ? ('₹' + (sp / area).toFixed(2) + '/sq.ft') : '';
+        } else {
+            exEl.textContent = '';
+        }
     }
 }
 

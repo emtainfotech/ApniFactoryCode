@@ -242,5 +242,13 @@ class CategoryTemplateCatalogueTest extends TestCase
         foreach ($expectedImages as $relImg) {
             $this->assertFileExists(storage_path('app/public/' . $relImg));
         }
+
+        $addNextCode = file_get_contents(resource_path('views/product/addnext.blade.php'));
+        $this->assertStringContainsString('id="tirpalQuickRateBar"', $addNextCode);
+        $this->assertStringContainsString('renderTirpalQuickRateBar()', $addNextCode);
+        $this->assertStringContainsString('applyTirpalRateForGsm(', $addNextCode);
+
+        $productCtrlCode = file_get_contents(app_path('Http/Controllers/ProductController.php'));
+        $this->assertStringContainsString('array_unique(array_filter(array_map([Helper::class, \'imageUrl\'], $images)))', $productCtrlCode);
     }
 }
