@@ -70,7 +70,7 @@ HTML)
 
         // Self-healing schema check: runs once per deployment (cached via sentinel file) to avoid per-request metadata queries
         try {
-            $schemaFlag = storage_path('framework/schema_bootstrapped_20261226_v21.flag');
+            $schemaFlag = storage_path('framework/schema_bootstrapped_20261228_v22.flag');
             $shouldRunSchemaCheck = app()->runningUnitTests() || !file_exists($schemaFlag);
 
             if ($shouldRunSchemaCheck) {
@@ -86,6 +86,10 @@ HTML)
                     if (\Illuminate\Support\Facades\Schema::hasTable('categories') &&
                         (!\Illuminate\Support\Facades\DB::table('categories')->where('name', 'CPVC Pipes & Fittings')->exists() ||
                          \Illuminate\Support\Facades\DB::table('categories')->where('name', 'uPVC Plumbing Pipes & Fittings')->where('status', 'Active')->exists() ||
+                         \Illuminate\Support\Facades\DB::table('categories')->where('title', 'LIKE', '%PARAS%')->exists() ||
+                         \Illuminate\Support\Facades\DB::table('main_categories')->where('title', 'LIKE', '%PARAS%')->exists() ||
+                         (\Illuminate\Support\Facades\Schema::hasTable('sub_categories') &&
+                          \Illuminate\Support\Facades\DB::table('sub_categories')->where('name', 'LIKE', '%PARAS%')->exists()) ||
                          (\Illuminate\Support\Facades\Schema::hasTable('box_packings') &&
                           \Illuminate\Support\Facades\DB::table('box_packings')->where('name', '1/2" (15 mm)')->exists()))) {
                         $m12 = include base_path('database/migrations/2026_12_26_100002_seed_pipes_test_categories.php');
@@ -278,6 +282,9 @@ HTML)
                     \Illuminate\Support\Facades\DB::table('main_categories')->where('name', 'Tirpal / Tarpaulin')->exists() &&
                     \Illuminate\Support\Facades\DB::table('categories')->where('name', 'HDPE & LDPE Tirpal (Tarpaulin)')->exists() &&
                     !\Illuminate\Support\Facades\DB::table('categories')->where('name', 'uPVC Plumbing Pipes & Fittings')->where('status', 'Active')->exists() &&
+                    !\Illuminate\Support\Facades\DB::table('categories')->where('title', 'LIKE', '%PARAS%')->exists() &&
+                    !\Illuminate\Support\Facades\DB::table('main_categories')->where('title', 'LIKE', '%PARAS%')->exists() &&
+                    (!\Illuminate\Support\Facades\Schema::hasTable('sub_categories') || !\Illuminate\Support\Facades\DB::table('sub_categories')->where('name', 'LIKE', '%PARAS%')->exists()) &&
                     !\Illuminate\Support\Facades\DB::table('products')->whereNull('created_at')->exists()) {
                     @file_put_contents($schemaFlag, date('c'));
                 }

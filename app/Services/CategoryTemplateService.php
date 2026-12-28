@@ -46,7 +46,7 @@ class CategoryTemplateService
     }
 
     /**
-     * Human-readable labels for Admin Filament & Seller UI selectors (strictly PARAS standard + Paints).
+     * Human-readable labels for Admin Filament & Seller UI selectors.
      *
      * @return array<string, string>
      */
@@ -54,7 +54,7 @@ class CategoryTemplateService
     {
         return [
             self::TYPE_PAINTS              => 'Paints & Coatings (Shade Cards & Pack Litres)',
-            self::TYPE_PIPES_FITTINGS      => 'PARAS Pipes & Fittings (CPVC, SWR & Eco-Drain)',
+            self::TYPE_PIPES_FITTINGS      => 'Pipes & Fittings (CPVC, SWR & Eco-Drain)',
             self::TYPE_TIRPAL              => 'Tirpal / Tarpaulin (Cut Sizes Ft × Ft, Area Sq.Ft & GSM)',
             self::TYPE_ADHESIVES_CHEMICALS => 'CPVC Solvent Cement, PTFE Tape & Rubber Lubricant',
             self::TYPE_GENERAL             => 'General Hardware & Industrial',
@@ -135,19 +135,18 @@ class CategoryTemplateService
     }
 
     /**
-     * Master template definition per catalogue type, modelled exclusively on
-     * PARAS catalogues:
-     *   1. PARAS CPVC Pipes & Fittings (IS 15778 / IS 17546 / ASTM F441 / ASTM D2846 / F439)
-     *   2. PARAS SWR Drainage System (IS 13592 / IS 14735 Superfit 'O' Ring, Selfit & Aqua)
-     *   3. PARAS ECO-DRAIN & uPVC Underground Drainage System
+     * Master template definition per catalogue type:
+     *   1. CPVC Pipes & Fittings (IS 15778 / IS 17546 / ASTM F441 / ASTM D2846 / F439)
+     *   2. SWR Drainage System (IS 13592 / IS 14735 Superfit 'O' Ring, Selfit & Aqua)
+     *   3. ECO-DRAIN & uPVC Underground Drainage System
      */
     public static function getTemplateConfig(string $catalogueType): array
     {
         return match ($catalogueType) {
             self::TYPE_PIPES_FITTINGS => [
                 'catalogue_type'  => self::TYPE_PIPES_FITTINGS,
-                'label'           => 'PARAS Pipes & Fittings (CPVC, SWR & Eco-Drain)',
-                'badge_text'      => 'PARAS PIPES & FITTINGS',
+                'label'           => 'Pipes & Fittings (CPVC, SWR & Eco-Drain)',
+                'badge_text'      => 'PIPES & FITTINGS',
                 'supports_shades' => false,
                 'ui_labels'       => [
                     'variant_section_title' => 'Pipe / Fitting Sizes & Std. Pkg. Matrix',
@@ -162,20 +161,20 @@ class CategoryTemplateService
                 'finish_options' => [
                     'Cream / Ivory (CPVC)',
                     'Grey (SWR Superfit / Selfit)',
-                    'Aqua Grey / White (PARAS Aqua SWR)',
+                    'Aqua Grey / White (Aqua SWR)',
                     'Orange / Terracotta (Eco-Drain)',
                     'Brass Insert Threaded (CPVC Brass)',
                 ],
                 'spec_fields' => [
                     [
                         'key'     => 'pipe_system',
-                        'label'   => 'PARAS System',
+                        'label'   => 'Pipe System',
                         'type'    => 'select',
                         'options' => [
                             'CPVC Plumbing System (Hot & Cold Water)',
                             "SWR Superfit ('O' Ring) Drainage System",
                             'SWR Selfit Drainage System',
-                            "PARAS Aqua SWR Fittings ('O' Ring / Selfit)",
+                            "Aqua SWR Fittings ('O' Ring / Selfit)",
                             'Common SWR Traps, Jalis & Floor Drains',
                             'Eco-Drain Underground Drainage System',
                             "uPVC Underground Drainage ('O' Ring / Selfit)",
@@ -193,7 +192,7 @@ class CategoryTemplateService
                             'SCH-80',
                             'Type A (4 kg)',
                             'Type B (6 kg)',
-                            'Paras (2.5 kg)',
+                            'Standard (2.5 kg)',
                             'Special HI-TECH Compound (Eco-Drain)',
                         ],
                     ],
@@ -261,7 +260,7 @@ class CategoryTemplateService
                     ],
                     [
                         'key'     => 'hsn_code',
-                        'label'   => 'HSN Code (PARAS Standard)',
+                        'label'   => 'HSN Code',
                         'type'    => 'select',
                         'options' => [
                             '39172390 (CPVC / SWR / Eco-Drain Pipes & Waste Pipe)',
@@ -279,7 +278,7 @@ class CategoryTemplateService
                         'options' => [
                             'Cream / Ivory (CPVC)',
                             'Grey (SWR)',
-                            'Aqua Grey / White (PARAS Aqua)',
+                            'Aqua Grey / White (Aqua)',
                             'Orange / Terracotta (Eco-Drain)',
                             'White & Brass Insert',
                         ],
@@ -338,7 +337,7 @@ class CategoryTemplateService
                         ],
                     ],
                     'reducers_traps' => [
-                        'label' => '+ PARAS Reducing & Trap Sizes',
+                        'label' => '+ Reducing & Trap Sizes',
                         'items' => [
                             ['inch' => '3/4 x 1/2"', 'mm' => '20x15 mm', 'pcs' => 250, 'spec' => 'CPVC Reducer'],
                             ['inch' => '1 x 3/4"', 'mm' => '25x20 mm', 'pcs' => 300, 'spec' => 'CPVC Reducer'],
@@ -512,7 +511,7 @@ class CategoryTemplateService
                 'badge_text'      => 'SOLVENT, TAPE & LUBRICANT',
                 'supports_shades' => false,
                 'ui_labels'       => [
-                    'variant_section_title' => 'Pack Size & Std. Pkg. Matrix (PARAS Accessories)',
+                    'variant_section_title' => 'Pack Size & Std. Pkg. Matrix (Accessories)',
                     'size_label'            => 'Capacity / Weight / Size',
                     'size_mm_label'         => 'Pack Type',
                     'pcs_label'             => 'Std. Pkg.',
@@ -531,7 +530,7 @@ class CategoryTemplateService
                 'spec_fields' => [
                     [
                         'key'     => 'chemical_system',
-                        'label'   => 'PARAS Accessory Type',
+                        'label'   => 'Accessory Type',
                         'type'    => 'select',
                         'options' => [
                             'CPVC Solvent Cement (HSN 35061000)',

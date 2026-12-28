@@ -35,7 +35,7 @@ class MainCategoryResource extends Resource
                     ->label('Product Process / Catalogue Template')
                     ->placeholder('Auto-detect from Main Category Name')
                     ->options(\App\Services\CategoryTemplateService::catalogueTypeOptions())
-                    ->helperText('Controls add/edit UI & mobile app display (PARAS Pipes & Fittings vs Solvent/Lubricant vs Paints).')
+                    ->helperText('Controls add/edit UI & mobile app display (Pipes & Fittings vs Tirpal vs Solvent/Lubricant vs Paints).')
                     ->dehydrated(function () {
                         \App\Services\CategoryTemplateService::ensureSchemaColumnsExist();
                         return \Illuminate\Support\Facades\Schema::hasColumn('main_categories', 'catalogue_type');
@@ -67,7 +67,7 @@ class MainCategoryResource extends Resource
                     ->getStateUsing(fn (MainCategory $record): string => \App\Services\CategoryTemplateService::resolveCatalogueType((int) $record->id, null, $record->name))
                     ->enum([
                         'paints'              => 'Paints',
-                        'pipes_fittings'      => 'PARAS Pipes & Fittings',
+                        'pipes_fittings'      => 'Pipes & Fittings',
                         'tirpal_tarpaulin'    => 'Tirpal / Tarpaulin',
                         'adhesives_chemicals' => 'Solvent / Lubricant',
                         'general'             => 'General',

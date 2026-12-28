@@ -7,7 +7,7 @@ use Tests\TestCase;
 
 class CategoryTemplateCatalogueTest extends TestCase
 {
-    public function test_category_template_resolution_follows_paras_catalogues_exclusively(): void
+    public function test_category_template_resolution_follows_pipes_and_tirpal_standards(): void
     {
         $options = CategoryTemplateService::catalogueTypeOptions();
         $this->assertArrayHasKey(CategoryTemplateService::TYPE_PAINTS, $options);
@@ -17,6 +17,7 @@ class CategoryTemplateCatalogueTest extends TestCase
         $this->assertArrayHasKey(CategoryTemplateService::TYPE_GENERAL, $options);
         $this->assertArrayNotHasKey('water_tanks', $options);
         $this->assertArrayNotHasKey('bath_fittings', $options);
+        $this->assertSame('Pipes & Fittings (CPVC, SWR & Eco-Drain)', $options[CategoryTemplateService::TYPE_PIPES_FITTINGS]);
 
         $this->assertSame(
             CategoryTemplateService::TYPE_PIPES_FITTINGS,
@@ -58,10 +59,12 @@ class CategoryTemplateCatalogueTest extends TestCase
         );
     }
 
-    public function test_pipes_template_config_matches_paras_cpvc_swr_and_ecodrain_standards(): void
+    public function test_pipes_template_config_matches_cpvc_swr_and_ecodrain_standards(): void
     {
         $cfg = CategoryTemplateService::getTemplateConfig(CategoryTemplateService::TYPE_PIPES_FITTINGS);
 
+        $this->assertSame('Pipes & Fittings (CPVC, SWR & Eco-Drain)', $cfg['label']);
+        $this->assertSame('PIPES & FITTINGS', $cfg['badge_text']);
         $this->assertFalse($cfg['supports_shades']);
         $this->assertSame('Size (Inch)', $cfg['ui_labels']['size_label']);
         $this->assertSame('Size (mm)', $cfg['ui_labels']['size_mm_label']);
@@ -72,7 +75,7 @@ class CategoryTemplateCatalogueTest extends TestCase
             $this->assertContains($key, $specKeys);
         }
 
-        // Verify exact PARAS systems & no Plasto-only tank/agri/conduit clutter
+        // Verify exact Plumbing/Drainage systems & no Plasto-only tank/agri/conduit clutter
         $pipeSystems = $cfg['spec_fields'][0]['options'];
         $this->assertContains('CPVC Plumbing System (Hot & Cold Water)', $pipeSystems);
         $this->assertContains("SWR Superfit ('O' Ring) Drainage System", $pipeSystems);
@@ -101,7 +104,7 @@ class CategoryTemplateCatalogueTest extends TestCase
         ]);
 
         $this->assertCount(2, $specItems);
-        $this->assertSame('PARAS System', $specItems[0]['label']);
+        $this->assertSame('Pipe System', $specItems[0]['label']);
         $this->assertSame('CPVC Plumbing System (Hot & Cold Water)', $specItems[0]['value']);
         $this->assertSame('Class / SDR / Schedule', $specItems[1]['label']);
         $this->assertSame('SDR-11', $specItems[1]['value']);
@@ -137,7 +140,7 @@ class CategoryTemplateCatalogueTest extends TestCase
         $this->assertSame(-1, \App\Helper\Helper::comparePackSize('9 x 6 ft / 54 sq.ft', 1, '80 x 30 ft / 2400 sq.ft', 1, false));
     }
 
-    public function test_admin_seller_api_and_seeder_align_exclusively_with_paras_standard(): void
+    public function test_admin_seller_api_and_seeder_exclude_brand_names_and_plasto(): void
     {
         $mainCatRes = file_get_contents(app_path('Filament/Resources/MainCategoryResource.php'));
         $catRes = file_get_contents(app_path('Filament/Resources/CategoryResource.php'));
@@ -168,6 +171,10 @@ class CategoryTemplateCatalogueTest extends TestCase
         $this->assertStringContainsString('Eco-Drain Underground Pipes', $seederCode);
         $this->assertStringContainsString("update(['status' => 'Deactive'", $seederCode);
         $this->assertStringNotContainsString('PLASTO', $seederCode);
+        $this->assertStringNotContainsString('PARAS', strtoupper($seederCode));
+
+        $templateServiceCode = file_get_contents(app_path('Services/CategoryTemplateService.php'));
+        $this->assertStringNotContainsString('PARAS', strtoupper($templateServiceCode));
 
         $tirpalSeederCode = file_get_contents(database_path('seeders/TirpalCategorySeeder.php'));
         $this->assertStringContainsString('Tirpal / Tarpaulin', $tirpalSeederCode);

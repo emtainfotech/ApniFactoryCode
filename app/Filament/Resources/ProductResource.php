@@ -139,7 +139,7 @@ class ProductResource extends Resource
                                     ->required()
                                     ->unique(Product::class, 'slug', ignoreRecord: true),
                 Forms\Components\Section::make('Category Process & Technical Specifications')
-                    ->description('Adapts automatically from Main Category / Category (PARAS CPVC/SWR/Eco-Drain Pipes & Fittings, Solvent/Lubricant, or Paints).')
+                    ->description('Adapts automatically from Main Category / Category (CPVC/SWR/Eco-Drain Pipes & Fittings, Tirpal, Solvent/Lubricant, or Paints).')
                     ->schema([
                         Select::make('catalogue_type')
                             ->label('Product Catalogue Template')

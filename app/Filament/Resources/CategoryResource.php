@@ -56,7 +56,7 @@ class CategoryResource extends Resource
                     ->label('Product Process / Catalogue Template')
                     ->placeholder('Inherit from Main Category / Auto-detect')
                     ->options(\App\Services\CategoryTemplateService::catalogueTypeOptions())
-                    ->helperText('Overrides Main Category template when set (PARAS Pipes & Fittings, Solvent/Sealants, or Paints).')
+                    ->helperText('Overrides Main Category template when set (Pipes & Fittings, Tirpal / Tarpaulin, Solvent/Sealants, or Paints).')
                     ->dehydrated(function () {
                         \App\Services\CategoryTemplateService::ensureSchemaColumnsExist();
                         return \Illuminate\Support\Facades\Schema::hasColumn('categories', 'catalogue_type');
@@ -94,7 +94,7 @@ class CategoryResource extends Resource
                     ->getStateUsing(fn (Category $record): string => \App\Services\CategoryTemplateService::resolveCatalogueType((int) ($record->maincategory_id ?? 0), (int) $record->id, $record->maincategory?->name, $record->name))
                     ->enum([
                         'paints'              => 'Paints',
-                        'pipes_fittings'      => 'PARAS Pipes & Fittings',
+                        'pipes_fittings'      => 'Pipes & Fittings',
                         'tirpal_tarpaulin'    => 'Tirpal / Tarpaulin',
                         'adhesives_chemicals' => 'Solvent / Lubricant',
                         'general'             => 'General',
