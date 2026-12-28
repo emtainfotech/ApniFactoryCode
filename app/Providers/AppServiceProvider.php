@@ -70,7 +70,7 @@ HTML)
 
         // Self-healing schema check: runs once per deployment (cached via sentinel file) to avoid per-request metadata queries
         try {
-            $schemaFlag = storage_path('framework/schema_bootstrapped_20261228_v24.flag');
+            $schemaFlag = storage_path('framework/schema_bootstrapped_20261228_v25.flag');
             $shouldRunSchemaCheck = app()->runningUnitTests() || !file_exists($schemaFlag);
 
             if ($shouldRunSchemaCheck) {
@@ -85,7 +85,9 @@ HTML)
                 try {
                     if (\Illuminate\Support\Facades\Schema::hasTable('main_categories') &&
                         (!\Illuminate\Support\Facades\DB::table('main_categories')->where('name', 'Tirpal / Tarpaulin')->exists() ||
-                         !\Illuminate\Support\Facades\DB::table('categories')->where('name', 'HDPE & LDPE Tirpal (Tarpaulin)')->exists())) {
+                         \Illuminate\Support\Facades\DB::table('main_categories')->where('name', 'Tirpal / Tarpaulin')->where(function ($q) { $q->whereNull('image')->orWhere('image', '')->orWhere('image', 'default.png'); })->exists() ||
+                         !\Illuminate\Support\Facades\DB::table('categories')->where('name', 'HDPE & LDPE Tirpal (Tarpaulin)')->exists() ||
+                         \Illuminate\Support\Facades\DB::table('categories')->where('name', 'HDPE & LDPE Tirpal (Tarpaulin)')->where(function ($q) { $q->whereNull('image')->orWhere('image', '')->orWhere('image', 'default.png'); })->exists())) {
                         $mTirpal = include base_path('database/migrations/2026_12_26_150001_seed_tirpal_categories.php');
                         if (is_object($mTirpal) && method_exists($mTirpal, 'up')) {
                             $mTirpal->up();
@@ -97,6 +99,7 @@ HTML)
                 try {
                     if (\Illuminate\Support\Facades\Schema::hasTable('categories') &&
                         (!\Illuminate\Support\Facades\DB::table('categories')->where('name', 'CPVC Pipes & Fittings')->exists() ||
+                         \Illuminate\Support\Facades\DB::table('categories')->where('name', 'CPVC Pipes & Fittings')->where(function ($q) { $q->whereNull('image')->orWhere('image', '')->orWhere('image', 'default.png'); })->exists() ||
                          \Illuminate\Support\Facades\DB::table('categories')->where('name', 'uPVC Plumbing Pipes & Fittings')->whereIn('status', [1, '1', 'Active', 'active'])->exists() ||
                          \Illuminate\Support\Facades\DB::table('categories')->where('title', 'LIKE', '%PARAS%')->exists() ||
                          \Illuminate\Support\Facades\DB::table('main_categories')->where('title', 'LIKE', '%PARAS%')->exists() ||

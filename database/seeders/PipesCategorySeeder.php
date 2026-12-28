@@ -43,6 +43,9 @@ class PipesCategorySeeder extends Seeder
                 'status'     => $mainActiveStatus,
                 'updated_at' => $now,
             ];
+            if (empty($existingMain->image) || $existingMain->image === 'default.png') {
+                $mainUpdate['image'] = 'category/pipes-main-plumbing-fittings.png';
+            }
             if ($hasMainCatTemplate) {
                 $mainUpdate['catalogue_type'] = 'pipes_fittings';
             }
@@ -51,7 +54,7 @@ class PipesCategorySeeder extends Seeder
             $mainPayload = [
                 'name'       => 'Pipes & Plumbing Fittings',
                 'title'      => 'CPVC, SWR & Eco-Drain Plumbing & Drainage Systems',
-                'image'      => 'default.png',
+                'image'      => 'category/pipes-main-plumbing-fittings.png',
                 'status'     => $mainActiveStatus,
                 'created_at' => $now,
                 'updated_at' => $now,
@@ -78,20 +81,24 @@ class PipesCategorySeeder extends Seeder
                 'name'          => 'CPVC Pipes & Fittings',
                 'title'         => 'CPVC Plumbing System for Hot & Cold Water (IS 15778 / IS 17546 / ASTM F441)',
                 'catalogue_type'=> 'pipes_fittings',
+                'image'         => 'category/pipes-cpvc-system.png',
             ],
             [
                 'name'          => 'SWR Drainage Pipes & Fittings',
                 'title'         => "Superfit SWR Pipes (IS 13592), 'O' Ring / Selfit & Aqua Fittings (IS 14735)",
                 'catalogue_type'=> 'pipes_fittings',
+                'image'         => 'category/pipes-swr-drainage.png',
             ],
             [
                 'name'          => 'Eco-Drain Underground Pipes',
                 'title'         => "Eco-Drain & uPVC Underground Drainage System ('O' Ring & Selfit — 110/160/200mm)",
                 'catalogue_type'=> 'pipes_fittings',
+                'image'         => 'category/pipes-ecodrain-underground.png',
             ],
         ];
 
         $categoryIdsByName = [];
+        $categoryImagesByName = [];
         foreach ($categories as $idx => $cat) {
             $existingCat = DB::table('categories')
                 ->whereRaw('LOWER(TRIM(name)) = ?', [strtolower($cat['name'])])
@@ -117,17 +124,21 @@ class PipesCategorySeeder extends Seeder
             }
 
             if ($existingCat) {
+                if (empty($existingCat->image) || $existingCat->image === 'default.png') {
+                    $payload['image'] = $cat['image'];
+                }
                 DB::table('categories')->where('id', $existingCat->id)->update($payload);
                 $categoryIdsByName[$cat['name']] = (int) $existingCat->id;
             } else {
                 $payload['name'] = $cat['name'];
-                $payload['image'] = 'default.png';
+                $payload['image'] = $cat['image'];
                 if (Schema::hasColumn('categories', 'sequence')) {
                     $payload['sequence'] = $idx + 1;
                 }
                 $payload['created_at'] = $now;
                 $categoryIdsByName[$cat['name']] = (int) DB::table('categories')->insertGetId($payload);
             }
+            $categoryImagesByName[$cat['name']] = $cat['image'];
         }
 
         // 3. SubCategories matching the 3 Plumbing & Drainage Systems
@@ -160,13 +171,16 @@ class PipesCategorySeeder extends Seeder
                     ->whereRaw('LOWER(TRIM(name)) = ?', [strtolower($sc['name'])])
                     ->first();
 
+                $subImg = $categoryImagesByName[$sc['cat']] ?? 'category/pipes-main-plumbing-fittings.png';
                 $subPayload = [
                     'name'       => $sc['name'],
                     'title'      => $sc['title'],
-                    'image'      => 'default.png',
                     'status'     => $subActiveStatus,
                     'updated_at' => $now,
                 ];
+                if (!$exists || empty($exists->image) || $exists->image === 'default.png') {
+                    $subPayload['image'] = $subImg;
+                }
                 if ($hasSubMid) {
                     $subPayload['mid'] = $pipesMainId;
                 }

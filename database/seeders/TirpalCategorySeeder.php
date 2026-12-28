@@ -42,6 +42,9 @@ class TirpalCategorySeeder extends Seeder
                 'status'     => $mainActiveStatus,
                 'updated_at' => $now,
             ];
+            if (empty($existingMain->image) || $existingMain->image === 'default.png') {
+                $mainUpdate['image'] = 'category/tirpal-main-tarpaulin.png';
+            }
             if ($hasMainCatTemplate) {
                 $mainUpdate['catalogue_type'] = 'tirpal_tarpaulin';
             }
@@ -50,7 +53,7 @@ class TirpalCategorySeeder extends Seeder
             $mainPayload = [
                 'name'       => 'Tirpal / Tarpaulin',
                 'title'      => 'HDPE, LDPE, Silpaulin, PVC Coated & Cotton Canvas Waterproof Tirpal Sheets',
-                'image'      => 'default.png',
+                'image'      => 'category/tirpal-main-tarpaulin.png',
                 'status'     => $mainActiveStatus,
                 'created_at' => $now,
                 'updated_at' => $now,
@@ -70,26 +73,32 @@ class TirpalCategorySeeder extends Seeder
             [
                 'name'  => 'HDPE & LDPE Tirpal (Tarpaulin)',
                 'title' => 'Woven Laminated Waterproof HDPE & LDPE Tirpal Sheets (90–300 GSM, 9x6 ft to 80x30 ft)',
+                'image' => 'category/tirpal-hdpe-ldpe.png',
             ],
             [
                 'name'  => 'Silpaulin Cross-Laminated Tirpal',
                 'title' => 'Multilayer Cross-Laminated UV Stabilized Tarpaulin Sheets (IS 14611 / 70–250 GSM)',
+                'image' => 'category/tirpal-silpaulin-cross-laminated.png',
             ],
             [
                 'name'  => 'PVC Coated Nylon Tirpal',
                 'title' => 'Heavy-Duty Truck, Tempo, Industrial & Fire-Retardant PVC Tarpaulin (400–650 GSM)',
+                'image' => 'category/tirpal-pvc-coated-nylon.png',
             ],
             [
                 'name'  => 'Cotton Canvas Waterproof Tirpal',
                 'title' => 'Wax-Proofed & Rot-Resistant Breathable Cotton Canvas Tarpaulin Sheets',
+                'image' => 'category/tirpal-cotton-canvas.png',
             ],
             [
                 'name'  => 'Agri Pond Liner, Shade Net & UV Film',
                 'title' => 'Biofloc / Agriculture Pond Liners (300–500 Micron), Shade Nets & Greenhouse UV Films',
+                'image' => 'category/tirpal-agri-pond-liner-shade-net.png',
             ],
         ];
 
         $categoryIdsByName = [];
+        $categoryImagesByName = [];
         foreach ($categories as $idx => $cat) {
             $existingCat = DB::table('categories')
                 ->whereRaw('LOWER(TRIM(name)) = ?', [strtolower($cat['name'])])
@@ -115,17 +124,21 @@ class TirpalCategorySeeder extends Seeder
             }
 
             if ($existingCat) {
+                if (empty($existingCat->image) || $existingCat->image === 'default.png') {
+                    $payload['image'] = $cat['image'];
+                }
                 DB::table('categories')->where('id', $existingCat->id)->update($payload);
                 $categoryIdsByName[$cat['name']] = (int) $existingCat->id;
             } else {
                 $payload['name'] = $cat['name'];
-                $payload['image'] = 'default.png';
+                $payload['image'] = $cat['image'];
                 if (Schema::hasColumn('categories', 'sequence')) {
                     $payload['sequence'] = $idx + 1;
                 }
                 $payload['created_at'] = $now;
                 $categoryIdsByName[$cat['name']] = (int) DB::table('categories')->insertGetId($payload);
             }
+            $categoryImagesByName[$cat['name']] = $cat['image'];
         }
 
         // 3. 4th-tier SubCategories under Tirpal
@@ -158,13 +171,16 @@ class TirpalCategorySeeder extends Seeder
                     ->whereRaw('LOWER(TRIM(name)) = ?', [strtolower($sc['name'])])
                     ->first();
 
+                $subImg = $categoryImagesByName[$sc['cat']] ?? 'category/tirpal-main-tarpaulin.png';
                 $subPayload = [
                     'name'       => $sc['name'],
                     'title'      => $sc['title'],
-                    'image'      => 'default.png',
                     'status'     => $subActiveStatus,
                     'updated_at' => $now,
                 ];
+                if (!$exists || empty($exists->image) || $exists->image === 'default.png') {
+                    $subPayload['image'] = $subImg;
+                }
                 if ($hasSubMid) {
                     $subPayload['mid'] = $tirpalMainId;
                 }

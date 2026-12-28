@@ -226,5 +226,21 @@ class CategoryTemplateCatalogueTest extends TestCase
             $this->assertTrue(is_object($instance), "{$relPath} must return an anonymous migration object when included.");
             $this->assertTrue(method_exists($instance, 'up'), "{$relPath} migration instance must define up().");
         }
+
+        $expectedImages = [
+            'category/tirpal-main-tarpaulin.png',
+            'category/tirpal-hdpe-ldpe.png',
+            'category/tirpal-silpaulin-cross-laminated.png',
+            'category/tirpal-pvc-coated-nylon.png',
+            'category/tirpal-cotton-canvas.png',
+            'category/tirpal-agri-pond-liner-shade-net.png',
+            'category/pipes-main-plumbing-fittings.png',
+            'category/pipes-cpvc-system.png',
+            'category/pipes-swr-drainage.png',
+            'category/pipes-ecodrain-underground.png',
+        ];
+        foreach ($expectedImages as $relImg) {
+            $this->assertFileExists(storage_path('app/public/' . $relImg));
+        }
     }
 }
