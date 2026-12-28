@@ -1483,6 +1483,10 @@ class AppController extends Controller
           $pids = $productlist->pluck('id')->toArray();
           $prodUserIds = $productlist->pluck('user_id')->filter()->unique()->toArray();
           $companiesByUserId = $this->resolveCompaniesByUserId($prodUserIds);
+          $prodBrandIds = $productlist->pluck('brand_id')->filter()->unique()->values()->toArray();
+          $brandsById = empty($prodBrandIds)
+              ? collect()
+              : Brand::whereIn('id', $prodBrandIds)->get(['id', 'name', 'image'])->keyBy('id');
           $hasVarCols = Schema::hasColumn('product_attributes', 'variant_label');
           $hydrateCols = ['id', 'product_id', 'color', 'quantity', 'pack_litres', 'price', 'oldprice'];
           if ($hasVarCols) {
@@ -1543,6 +1547,12 @@ class AppController extends Controller
               $prodTemplateCfg = \App\Services\CategoryTemplateService::getTemplateConfig($prodCatType);
               $prodComp = $companiesByUserId[(int)($prod->user_id ?? 0)] ?? null;
               $isProdPurchasable = $prodComp ? $prodComp->isPurchaseAllowed() : true;
+              $prodBrand = !empty($prod->brand_id) ? $brandsById->get((int)$prod->brand_id) : null;
+              $prodBrandName = $prodBrand ? trim((string)($prodBrand->name ?? '')) : '';
+              $rawBrandImg = $prodBrand ? trim((string)($prodBrand->image ?? '')) : '';
+              $resolvedBrandImg = ($rawBrandImg !== '' && !in_array(strtolower(basename($rawBrandImg)), ['default.png', 'default.jpg'], true))
+                  ? Helper::imageUrl($rawBrandImg)
+                  : (($prodComp && $prodComp->preferredLogoOrPhotoPath() !== '') ? Helper::imageUrl($prodComp->preferredLogoOrPhotoPath()) : '');
               if ($prodAttrs->isEmpty()) {
                   $items[] = [
                       'name' => $prod->name,
@@ -1554,6 +1564,9 @@ class AppController extends Controller
                       'supports_shades' => (bool)($prodTemplateCfg['supports_shades'] ?? true),
                       'spec_items' => \App\Services\CategoryTemplateService::formatSpecItemsForDisplay($prodCatType, $prod->category_specifications ?? null),
                       'pid' => $prod->id,
+                      'brand_id' => (int)($prod->brand_id ?? 0),
+                      'brand_name' => $prodBrandName,
+                      'brand_image' => $resolvedBrandImg,
                       'color' => '',
                       'hexcode' => '',
                       'hexcode_image' => '',
@@ -1598,6 +1611,9 @@ class AppController extends Controller
                           'supports_shades' => (bool)($prodTemplateCfg['supports_shades'] ?? true),
                           'spec_items' => \App\Services\CategoryTemplateService::formatSpecItemsForDisplay($prodCatType, $prod->category_specifications ?? null),
                           'pid' => $prod->id,
+                          'brand_id' => (int)($prod->brand_id ?? 0),
+                          'brand_name' => $prodBrandName,
+                          'brand_image' => $resolvedBrandImg,
                           'color' => $colorName,
                           'hexcode' => $hexcode,
                           'hexcode_image' => ($hexcode == '' && $sc) ? ($sc->image ?? '') : '',
@@ -1844,6 +1860,38 @@ class AppController extends Controller
               : Helper::getcatname($cid);
 
           $rmn['product'] = $this->hydrateCategoryProducts($productlist, $catName);
+
+          // Aggregate distinct brands inside this category's product list so UI can show Brand cards first when >= 2 brands exist
+          $matrixBrandsMap = [];
+          foreach ($rmn['product'] as $pItem) {
+              $bId = (int) ($pItem['brand_id'] ?? 0);
+              $bName = trim((string) ($pItem['brand_name'] ?? ''));
+              if ($bId <= 0 && $bName === '') {
+                  continue;
+              }
+              $bKey = $bName !== '' ? strtolower($bName) : ('id:' . $bId);
+              if (!isset($matrixBrandsMap[$bKey])) {
+                  $matrixBrandsMap[$bKey] = [
+                      'id'            => $bId,
+                      'name'          => $bName !== '' ? $bName : ('Brand #' . $bId),
+                      'image'         => (string) ($pItem['brand_image'] ?? ''),
+                      'product_ids'   => [],
+                  ];
+              }
+              $matrixBrandsMap[$bKey]['product_ids'][(int) ($pItem['pid'] ?? 0)] = true;
+              if ($matrixBrandsMap[$bKey]['image'] === '' && !empty($pItem['brand_image'])) {
+                  $matrixBrandsMap[$bKey]['image'] = (string) $pItem['brand_image'];
+              }
+          }
+          $rmn['brands'] = array_values(array_map(static function (array $bRow): array {
+              return [
+                  'id'            => $bRow['id'],
+                  'name'          => $bRow['name'],
+                  'image'         => $bRow['image'],
+                  'product_count' => count($bRow['product_ids']),
+              ];
+          }, $matrixBrandsMap));
+
           $userid = $scopedUserId > 0
               ? $scopedUserId
               : ($productlist->isNotEmpty() ? $productlist->first()->user_id : '');

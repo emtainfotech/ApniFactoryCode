@@ -274,5 +274,7 @@ class CategoryTemplateCatalogueTest extends TestCase
         $appCtrl = file_get_contents(app_path('Http/Controllers/AppController.php'));
         $this->assertStringContainsString('preferredLogoOrPhotoPath()', $appCtrl);
         $this->assertStringContainsString("with('user:id,profilephoto')", $appCtrl);
+        $this->assertStringContainsString("'brand_name' => \$prodBrandName", $appCtrl);
+        $this->assertStringContainsString("\$rmn['brands'] =", $appCtrl);
     }
 }
