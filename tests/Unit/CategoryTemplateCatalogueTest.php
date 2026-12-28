@@ -169,7 +169,8 @@ class CategoryTemplateCatalogueTest extends TestCase
         $this->assertStringContainsString('CPVC Pipes & Fittings', $seederCode);
         $this->assertStringContainsString('SWR Drainage Pipes & Fittings', $seederCode);
         $this->assertStringContainsString('Eco-Drain Underground Pipes', $seederCode);
-        $this->assertStringContainsString("update(['status' => 'Deactive'", $seederCode);
+        $this->assertStringContainsString("update(['status' => \$catDeactiveStatus", $seederCode);
+        $this->assertStringNotContainsString("'status'     => 'Active'", $seederCode);
         $this->assertStringNotContainsString('PLASTO', $seederCode);
         $this->assertStringNotContainsString('PARAS', strtoupper($seederCode));
 
@@ -183,9 +184,31 @@ class CategoryTemplateCatalogueTest extends TestCase
         $this->assertStringContainsString('PVC Coated Nylon Tirpal', $tirpalSeederCode);
         $this->assertStringContainsString('Cotton Canvas Waterproof Tirpal', $tirpalSeederCode);
         $this->assertStringContainsString('Agri Pond Liner, Shade Net & UV Film', $tirpalSeederCode);
+        $this->assertStringNotContainsString("'status'     => 'Active'", $tirpalSeederCode);
+        $this->assertStringContainsString('resolveTableStatusValue', $tirpalSeederCode);
 
         $brandCtrl = file_get_contents(app_path('Http/Controllers/BrandController.php'));
         $this->assertStringNotContainsString("Category::where('status', 1)", $brandCtrl);
         $this->assertStringContainsString("Category::whereIn('status', [1, '1', 'Active', 'active'])", $brandCtrl);
+    }
+
+    public function test_resolve_table_status_value_handles_mysql_integer_and_enum_columns(): void
+    {
+        \Illuminate\Support\Facades\DB::shouldReceive('getDriverName')
+            ->times(4)
+            ->andReturn('mysql');
+        \Illuminate\Support\Facades\DB::shouldReceive('selectOne')
+            ->with("SHOW COLUMNS FROM `main_categories` LIKE 'status'")
+            ->twice()
+            ->andReturn((object) ['Type' => 'int(11)']);
+        \Illuminate\Support\Facades\DB::shouldReceive('selectOne')
+            ->with("SHOW COLUMNS FROM `categories` LIKE 'status'")
+            ->twice()
+            ->andReturn((object) ['Type' => "enum('Active','Deactive')"]);
+
+        $this->assertSame(1, CategoryTemplateService::resolveTableStatusValue('main_categories', true));
+        $this->assertSame(0, CategoryTemplateService::resolveTableStatusValue('main_categories', false));
+        $this->assertSame('Active', CategoryTemplateService::resolveTableStatusValue('categories', true));
+        $this->assertSame('Deactive', CategoryTemplateService::resolveTableStatusValue('categories', false));
     }
 }

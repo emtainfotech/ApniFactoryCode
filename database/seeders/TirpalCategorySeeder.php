@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Services\CategoryTemplateService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +20,10 @@ class TirpalCategorySeeder extends Seeder
         $hasMainCatTemplate = Schema::hasColumn('main_categories', 'catalogue_type');
         $hasCatTemplate = Schema::hasColumn('categories', 'catalogue_type');
         $hasCatMid = Schema::hasColumn('categories', 'mid');
+        $hasCatAddby = Schema::hasColumn('categories', 'addby');
         $hasCatAdminStatus = Schema::hasColumn('categories', 'adminstatus');
+        $mainActiveStatus = CategoryTemplateService::resolveTableStatusValue('main_categories', true);
+        $catActiveStatus = CategoryTemplateService::resolveTableStatusValue('categories', true);
 
         // 1. Reuse existing Tirpal / Tarpaulin main category if present, otherwise create it
         $existingMain = DB::table('main_categories')
@@ -35,7 +39,7 @@ class TirpalCategorySeeder extends Seeder
             $tirpalMainId = (int) $existingMain->id;
             $mainUpdate = [
                 'title'      => 'HDPE, LDPE, Silpaulin, PVC Coated & Cotton Canvas Waterproof Tirpal Sheets',
-                'status'     => 'Active',
+                'status'     => $mainActiveStatus,
                 'updated_at' => $now,
             ];
             if ($hasMainCatTemplate) {
@@ -47,7 +51,7 @@ class TirpalCategorySeeder extends Seeder
                 'name'       => 'Tirpal / Tarpaulin',
                 'title'      => 'HDPE, LDPE, Silpaulin, PVC Coated & Cotton Canvas Waterproof Tirpal Sheets',
                 'image'      => 'default.png',
-                'status'     => 'Active',
+                'status'     => $mainActiveStatus,
                 'created_at' => $now,
                 'updated_at' => $now,
             ];
@@ -94,11 +98,14 @@ class TirpalCategorySeeder extends Seeder
             $payload = [
                 'title'           => $cat['title'],
                 'maincategory_id' => $tirpalMainId,
-                'status'          => 'Active',
+                'status'          => $catActiveStatus,
                 'updated_at'      => $now,
             ];
             if ($hasCatMid) {
                 $payload['mid'] = $tirpalMainId;
+            }
+            if ($hasCatAddby) {
+                $payload['addby'] = 0;
             }
             if ($hasCatAdminStatus) {
                 $payload['adminstatus'] = 'approved';
@@ -140,6 +147,7 @@ class TirpalCategorySeeder extends Seeder
             $hasSubCid = Schema::hasColumn('sub_categories', 'cid');
             $hasSubMainId = Schema::hasColumn('sub_categories', 'maincategory_id');
             $hasSubCatId = Schema::hasColumn('sub_categories', 'category_id');
+            $subActiveStatus = CategoryTemplateService::resolveTableStatusValue('sub_categories', true);
 
             foreach ($subCategories as $sc) {
                 $cid = $categoryIdsByName[$sc['cat']] ?? null;
@@ -148,21 +156,13 @@ class TirpalCategorySeeder extends Seeder
                 }
                 $exists = DB::table('sub_categories')
                     ->whereRaw('LOWER(TRIM(name)) = ?', [strtolower($sc['name'])])
-                    ->where(function ($q) use ($cid, $hasSubCid, $hasSubCatId) {
-                        if ($hasSubCatId) {
-                            $q->where('category_id', $cid);
-                        }
-                        if ($hasSubCid) {
-                            $hasSubCatId ? $q->orWhere('cid', $cid) : $q->where('cid', $cid);
-                        }
-                    })
                     ->first();
 
                 $subPayload = [
                     'name'       => $sc['name'],
                     'title'      => $sc['title'],
                     'image'      => 'default.png',
-                    'status'     => 'Active',
+                    'status'     => $subActiveStatus,
                     'updated_at' => $now,
                 ];
                 if ($hasSubMid) {
@@ -217,6 +217,8 @@ class TirpalCategorySeeder extends Seeder
                 '80 x 30 ft / 2400 sq.ft',
             ];
 
+            $boxActiveStatus = CategoryTemplateService::resolveTableStatusValue('box_packings', true);
+
             foreach ($tirpalSizes as $szName) {
                 $exists = DB::table('box_packings')
                     ->whereRaw('LOWER(TRIM(name)) = ?', [strtolower($szName)])
@@ -225,7 +227,7 @@ class TirpalCategorySeeder extends Seeder
                 $bpPayload = [
                     'name'            => $szName,
                     'pcs'             => 1,
-                    'status'          => 'Active',
+                    'status'          => $boxActiveStatus,
                     'maincategory_id' => $tirpalMainId,
                     'updated_at'      => $now,
                 ];

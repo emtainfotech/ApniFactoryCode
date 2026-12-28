@@ -7,6 +7,9 @@ class SeedTirpalCategories extends Migration
 {
     public function up()
     {
+        if (!class_exists(TirpalCategorySeeder::class, false)) {
+            require_once base_path('database/seeders/TirpalCategorySeeder.php');
+        }
         (new TirpalCategorySeeder())->run();
     }
 

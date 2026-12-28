@@ -12,6 +12,9 @@ class SeedPipesTestCategories extends Migration
                 ->where('name', 'LIKE', '%PARAS%')
                 ->update(['name' => "SWR Superfit 'O' Ring & Aqua Fittings", 'updated_at' => now()]);
         }
+        if (!class_exists(PipesCategorySeeder::class, false)) {
+            require_once base_path('database/seeders/PipesCategorySeeder.php');
+        }
         (new PipesCategorySeeder())->run();
     }
 

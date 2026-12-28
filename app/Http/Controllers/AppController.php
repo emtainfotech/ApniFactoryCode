@@ -1838,15 +1838,24 @@ class AppController extends Controller
      }
      ////////////////////////////////////////////////////////old functions
      public function category(Request $request){ 
-         $rmn = MainCategory::where("status","active")->get();
+         $activeStatuses = [1, "1", "Active", "active"];
+         $rmn = MainCategory::whereIn("status", $activeStatuses)->get();
          if(!empty($request->get('mid'))){
-             $rmn = Category::where("status","active")->where("mid",$request->get('mid'))->get();
+             $rmn = Category::whereIn("status", $activeStatuses)
+                 ->where(function ($q) use ($request) {
+                     $q->where("maincategory_id", $request->get('mid'))->orWhere("mid", $request->get('mid'));
+                 })
+                 ->get();
          }
          if(!empty($request->get('cid'))){
-             $rmn = SubCatgory::where("status","active")->where("cid",$request->get('cid'))->get();
+             $rmn = SubCatgory::whereIn("status", $activeStatuses)
+                 ->where(function ($q) use ($request) {
+                     $q->where("category_id", $request->get('cid'))->orWhere("cid", $request->get('cid'));
+                 })
+                 ->get();
          }
          if(!empty($request->get('sid'))){
-             $rmn = Product::where("status","active")->where("sid",$request->get('sid'))->get();
+             $rmn = Product::whereIn("status", $activeStatuses)->where("sid",$request->get('sid'))->get();
          }
          return json_encode(["status"=>true,"code"=>100,"msg"=>"Successfully Show","data"=>$rmn]);
      }

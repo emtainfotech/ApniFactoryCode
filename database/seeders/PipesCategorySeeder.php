@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Services\CategoryTemplateService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +20,11 @@ class PipesCategorySeeder extends Seeder
         $hasMainCatTemplate = Schema::hasColumn('main_categories', 'catalogue_type');
         $hasCatTemplate = Schema::hasColumn('categories', 'catalogue_type');
         $hasCatMid = Schema::hasColumn('categories', 'mid');
+        $hasCatAddby = Schema::hasColumn('categories', 'addby');
         $hasCatAdminStatus = Schema::hasColumn('categories', 'adminstatus');
+        $mainActiveStatus = CategoryTemplateService::resolveTableStatusValue('main_categories', true);
+        $catActiveStatus = CategoryTemplateService::resolveTableStatusValue('categories', true);
+        $catDeactiveStatus = CategoryTemplateService::resolveTableStatusValue('categories', false);
 
         // 1. Reuse existing Pipes main category if present, otherwise create it
         $existingMain = DB::table('main_categories')
@@ -35,7 +40,7 @@ class PipesCategorySeeder extends Seeder
             $pipesMainId = (int) $existingMain->id;
             $mainUpdate = [
                 'title'      => 'CPVC, SWR & Eco-Drain Plumbing & Drainage Systems',
-                'status'     => 'Active',
+                'status'     => $mainActiveStatus,
                 'updated_at' => $now,
             ];
             if ($hasMainCatTemplate) {
@@ -47,7 +52,7 @@ class PipesCategorySeeder extends Seeder
                 'name'       => 'Pipes & Plumbing Fittings',
                 'title'      => 'CPVC, SWR & Eco-Drain Plumbing & Drainage Systems',
                 'image'      => 'default.png',
-                'status'     => 'Active',
+                'status'     => $mainActiveStatus,
                 'created_at' => $now,
                 'updated_at' => $now,
             ];
@@ -65,7 +70,7 @@ class PipesCategorySeeder extends Seeder
         DB::table('categories')
             ->where('maincategory_id', $pipesMainId)
             ->whereRaw('LOWER(TRIM(name)) = ?', ['upvc plumbing pipes & fittings'])
-            ->update(['status' => 'Deactive', 'updated_at' => $now]);
+            ->update(['status' => $catDeactiveStatus, 'updated_at' => $now]);
 
         // 2. The 3 Plumbing & Drainage Categories under Pipes Main Category
         $categories = [
@@ -95,11 +100,14 @@ class PipesCategorySeeder extends Seeder
             $payload = [
                 'title'           => $cat['title'],
                 'maincategory_id' => $pipesMainId,
-                'status'          => 'Active',
+                'status'          => $catActiveStatus,
                 'updated_at'      => $now,
             ];
             if ($hasCatMid) {
                 $payload['mid'] = $pipesMainId;
+            }
+            if ($hasCatAddby) {
+                $payload['addby'] = 0;
             }
             if ($hasCatAdminStatus) {
                 $payload['adminstatus'] = 'approved';
@@ -141,6 +149,7 @@ class PipesCategorySeeder extends Seeder
             $hasSubCid = Schema::hasColumn('sub_categories', 'cid');
             $hasSubMainId = Schema::hasColumn('sub_categories', 'maincategory_id');
             $hasSubCatId = Schema::hasColumn('sub_categories', 'category_id');
+            $subActiveStatus = CategoryTemplateService::resolveTableStatusValue('sub_categories', true);
 
             foreach ($subCategories as $sc) {
                 $cid = $categoryIdsByName[$sc['cat']] ?? null;
@@ -149,21 +158,13 @@ class PipesCategorySeeder extends Seeder
                 }
                 $exists = DB::table('sub_categories')
                     ->whereRaw('LOWER(TRIM(name)) = ?', [strtolower($sc['name'])])
-                    ->where(function ($q) use ($cid, $hasSubCid, $hasSubCatId) {
-                        if ($hasSubCatId) {
-                            $q->where('category_id', $cid);
-                        }
-                        if ($hasSubCid) {
-                            $hasSubCatId ? $q->orWhere('cid', $cid) : $q->where('cid', $cid);
-                        }
-                    })
                     ->first();
 
                 $subPayload = [
                     'name'       => $sc['name'],
                     'title'      => $sc['title'],
                     'image'      => 'default.png',
-                    'status'     => 'Active',
+                    'status'     => $subActiveStatus,
                     'updated_at' => $now,
                 ];
                 if ($hasSubMid) {
@@ -225,6 +226,8 @@ class PipesCategorySeeder extends Seeder
                 ['name' => '8 inch / 200 mm', 'pcs' => 1],
             ];
 
+            $boxActiveStatus = CategoryTemplateService::resolveTableStatusValue('box_packings', true);
+
             foreach ($pipePackings as $pp) {
                 $exists = DB::table('box_packings')
                     ->whereRaw('LOWER(TRIM(name)) = ?', [strtolower($pp['name'])])
@@ -233,7 +236,7 @@ class PipesCategorySeeder extends Seeder
                 $bpPayload = [
                     'name'            => $pp['name'],
                     'pcs'             => $pp['pcs'],
-                    'status'          => 'Active',
+                    'status'          => $boxActiveStatus,
                     'maincategory_id' => $pipesMainId,
                     'updated_at'      => $now,
                 ];

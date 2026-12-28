@@ -46,6 +46,50 @@ class CategoryTemplateService
     }
 
     /**
+     * Resolve compatible status value for tables that are int(11) (1/0) in production MySQL
+     * and enum('Active','Deactive') in fresh migration schemas / SQLite tests.
+     *
+     * @return int|string
+     */
+    public static function resolveTableStatusValue(string $table, bool $active = true)
+    {
+        try {
+            $driver = \Illuminate\Support\Facades\DB::getDriverName();
+            if ($driver === 'mysql') {
+                $col = \Illuminate\Support\Facades\DB::selectOne("SHOW COLUMNS FROM `{$table}` LIKE 'status'");
+                $type = strtolower((string) ($col->Type ?? ''));
+                if ($type !== '' && str_contains($type, 'enum(')) {
+                    return $active ? 'Active' : 'Deactive';
+                }
+                if ($type !== '' && preg_match('/int|bit|bool/', $type)) {
+                    return $active ? 1 : 0;
+                }
+            }
+
+            if ($driver === 'sqlite') {
+                $cols = \Illuminate\Support\Facades\DB::select("PRAGMA table_info('{$table}')");
+                foreach ($cols as $c) {
+                    if (strtolower((string) ($c->name ?? '')) === 'status') {
+                        $type = strtolower((string) ($c->type ?? ''));
+                        if (preg_match('/int|bool/', $type)) {
+                            return $active ? 1 : 0;
+                        }
+                        return $active ? 'Active' : 'Deactive';
+                    }
+                }
+            }
+
+            $schemaType = strtolower((string) Schema::getColumnType($table, 'status'));
+            if (in_array($schemaType, ['integer', 'int', 'bigint', 'smallint', 'tinyint', 'boolean'], true)) {
+                return $active ? 1 : 0;
+            }
+        } catch (\Throwable $e) {
+        }
+
+        return $active ? 'Active' : 'Deactive';
+    }
+
+    /**
      * Human-readable labels for Admin Filament & Seller UI selectors.
      *
      * @return array<string, string>
